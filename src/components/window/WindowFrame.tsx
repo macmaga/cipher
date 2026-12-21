@@ -59,36 +59,52 @@ export function WindowFrame({
   );
 
   useEffect(() => {
-    void controls.show();
+    controls.show().catch((e: unknown) => console.error("show failed", e));
     void play("open");
   }, [controls, play]);
+
+  const restore = useCallback(() => {
+    if (!minimized.current) return;
+    minimized.current = false;
+    void play("restore");
+  }, [play]);
 
   useEffect(() => {
     let disposed = false;
     let unlisten: (() => void) | undefined;
-    void controls
+    controls
       .onFocusChanged((isFocused) => {
         setFocused(isFocused);
-        if (isFocused && minimized.current) {
-          minimized.current = false;
-          void play("restore");
-        }
+        if (isFocused) restore();
       })
       .then((fn) => {
         if (disposed) fn();
         else unlisten = fn;
-      });
+      })
+      .catch((e: unknown) => console.error("focus subscription failed", e));
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") restore();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       disposed = true;
       unlisten?.();
+      document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [controls, play]);
+  }, [controls, restore]);
 
   async function onClose() {
     if (exiting.current) return;
     exiting.current = true;
-    await play("close");
-    await controls.close();
+    try {
+      await play("close");
+      await controls.close();
+      return; // window is closing: keep ignoring further clicks
+    } catch (e) {
+      console.error("close failed", e);
+      await play("restore");
+      exiting.current = false;
+    }
   }
 
   async function onMinimize() {
@@ -98,6 +114,10 @@ export function WindowFrame({
       await play("minimize");
       minimized.current = true;
       await controls.minimize();
+    } catch (e) {
+      console.error("minimize failed", e);
+      minimized.current = false;
+      await play("restore");
     } finally {
       exiting.current = false;
     }

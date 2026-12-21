@@ -98,6 +98,38 @@ describe("WindowFrame", () => {
     await waitFor(() => expect(frame.style.opacity).toBe("1"));
   });
 
+  it("restores content when minimize fails", async () => {
+    const { spies, frame, user } = setup();
+    spies.minimize.mockRejectedValueOnce(new Error("boom"));
+    await user.click(screen.getByRole("button", { name: "Réduire" }));
+    await waitFor(() => expect(spies.minimize).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(frame.style.opacity).toBe("1"));
+    await user.click(screen.getByRole("button", { name: "Réduire" }));
+    await waitFor(() => expect(spies.minimize).toHaveBeenCalledTimes(2));
+  });
+
+  it("recovers when close fails", async () => {
+    const { spies, frame, user } = setup();
+    spies.close.mockRejectedValueOnce(new Error("boom"));
+    await user.click(screen.getByRole("button", { name: "Fermer" }));
+    await waitFor(() => expect(spies.close).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(frame.style.opacity).toBe("1"));
+    await user.click(screen.getByRole("button", { name: "Fermer" }));
+    await waitFor(() => expect(spies.close).toHaveBeenCalledTimes(2));
+  });
+
+  it("restores content when the document becomes visible after minimize", async () => {
+    const { spies, frame, user } = setup();
+    await user.click(screen.getByRole("button", { name: "Réduire" }));
+    await waitFor(() => expect(spies.minimize).toHaveBeenCalled());
+    await waitFor(() => expect(frame.style.opacity).toBe("0"));
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await waitFor(() => expect(frame.style.opacity).toBe("1"));
+  });
+
   it("marks the frame inactive when the window loses focus", async () => {
     const { emit } = setup();
     expect(screen.getByRole("group")).not.toHaveAttribute("data-inactive");
