@@ -132,6 +132,8 @@ export interface CopyResult {
 export const copyEntryField = (id: string, field: CopyField) =>
   invoke<CopyResult>("copy_entry_field", { id, field });
 export const copyGenerated = (text: string) => invoke<CopyResult>("copy_generated", { text });
+/** Rust reads the entry website, validates it (http/https) and opens it itself. */
+export const openEntryUrl = (id: string) => invoke<void>("open_entry_url", { id });
 
 export const getWindowStyle = () => invoke<WindowStyle>("get_window_style");
 export const setWindowStyle = (style: WindowStyle) =>

@@ -26,6 +26,7 @@ const COMMANDS: &[&str] = &[
     "generate_password",
     "copy_entry_field",
     "copy_generated",
+    "open_entry_url",
 ];
 
 fn main() {

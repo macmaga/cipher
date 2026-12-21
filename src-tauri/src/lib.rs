@@ -34,6 +34,8 @@ pub fn run() {
         }
     }));
     let app = builder
+        // Opener: called from Rust only (`open_entry_url`); no `opener:*` permission is granted.
+        .plugin(tauri_plugin_opener::init())
         // The window is shown by the front-end once mounted, so never persist visibility.
         .plugin(
             tauri_plugin_window_state::Builder::default()
@@ -63,7 +65,8 @@ pub fn run() {
             commands::empty_trash,
             commands::generate_password,
             commands::copy_entry_field,
-            commands::copy_generated
+            commands::copy_generated,
+            commands::open_entry_url
         ])
         .setup(|app| {
             let prefs = preferences::load(&preferences::preferences_path(app.handle()));

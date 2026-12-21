@@ -27,6 +27,7 @@ use crate::vault::{SecretText, now_millis};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 use uuid::Uuid;
 use zeroize::Zeroize;
@@ -458,6 +459,55 @@ pub async fn copy_generated(
     copy_text_with(&clip.0, text, delay).await
 }
 
+/// Parses a website address: trimmed, `http`/`https` only, with a non-empty host. Anything else
+/// (`javascript:`, `file:`, `data:`, no host...) is refused and never reaches the opener.
+pub fn validate_web_url(raw: &str) -> Option<url::Url> {
+    let parsed = url::Url::parse(raw.trim()).ok()?;
+    let web = matches!(parsed.scheme(), "http" | "https");
+    let has_host = parsed.host_str().is_some_and(|h| !h.is_empty());
+    (web && has_host).then_some(parsed)
+}
+
+/// Reads an entry's website from the vault and validates it. No url or a refused one:
+/// `InvalidInput`. The notes carried by the detail are wiped at once.
+async fn read_entry_url(session: &Arc<Mutex<Session>>, id: Uuid) -> Result<url::Url, SessionError> {
+    call(session, Activity::Touch, move |s| {
+        let mut detail = s.get_entry(id)?;
+        if let Some(notes) = detail.notes.as_mut() {
+            notes.zeroize();
+        }
+        if let Some(text) = detail.text.as_mut() {
+            text.zeroize();
+        }
+        detail
+            .summary
+            .url
+            .as_deref()
+            .and_then(validate_web_url)
+            .ok_or(SessionError::InvalidInput)
+    })
+    .await
+}
+
+/// Opens an entry's website in the default browser. The URL is read and validated in Rust and
+/// opened by the opener plugin from Rust (no `opener:*` permission is granted to the front), and
+/// outside the session mutex. A failure is generic: the URL is never put in an error.
+#[tauri::command]
+pub async fn open_entry_url(
+    app: AppHandle,
+    state: State<'_, SessionState>,
+    id: Uuid,
+) -> Result<(), SessionError> {
+    let url = read_entry_url(&state.0, id).await?;
+    tauri::async_runtime::spawn_blocking(move || {
+        app.opener()
+            .open_url(url.as_str(), None::<&str>)
+            .map_err(|_| SessionError::InvalidInput)
+    })
+    .await
+    .map_err(|_| SessionError::InvalidInput)?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -575,6 +625,51 @@ mod tests {
     }
 
     const DELAY: Duration = Duration::from_secs(30);
+
+    #[test]
+    fn open_url_accepts_http_and_https() {
+        let u = validate_web_url("https://example.com/a?b=1").unwrap();
+        assert_eq!(u.scheme(), "https");
+        assert_eq!(u.host_str(), Some("example.com"));
+        assert_eq!(
+            validate_web_url("http://localhost:8080").unwrap().scheme(),
+            "http"
+        );
+    }
+
+    #[test]
+    fn open_url_rejects_non_http() {
+        for raw in [
+            "javascript:alert(1)",
+            "file:///C:/x",
+            "http://",
+            "ftp://a.b",
+            "",
+            "  ",
+            "data:text/html,x",
+            "https://exa mple.com",
+            "example.com",
+        ] {
+            assert!(validate_web_url(raw).is_none(), "should reject {raw:?}");
+        }
+    }
+
+    #[test]
+    fn open_url_trims_spaces() {
+        let u = validate_web_url("  https://example.com/  ").unwrap();
+        assert_eq!(u.as_str(), "https://example.com/");
+    }
+
+    #[test]
+    fn entry_url_reads_login_url_and_rejects_notes() {
+        let (_dir, session, login, note) = session_with_entries();
+        let url = tauri::async_runtime::block_on(read_entry_url(&session, login)).unwrap();
+        assert_eq!(url.as_str(), "https://example.com/");
+        assert!(matches!(
+            tauri::async_runtime::block_on(read_entry_url(&session, note)),
+            Err(SessionError::InvalidInput)
+        ));
+    }
 
     #[test]
     fn copy_entry_field_copies_login_fields() {

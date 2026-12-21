@@ -34,6 +34,8 @@ subtle = "2"
 rand = "0.10.5"
 arboard = { version = "3.7.0", default-features = false }
 sha2 = "0.11.3"
+tauri-plugin-opener = "2.7.3"
+url = "2.5.9"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
