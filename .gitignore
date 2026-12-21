@@ -1,1 +1,26 @@
+# Dependencies and build output
+node_modules
+dist
+dist-ssr
+coverage
+src-tauri/target
+src-tauri/gen/schemas
+*.local
+*.log
+
+# Secrets and vaults — must NEVER be committed
+*.cipher
+/vault*
+*.cipher.bak*
+*.bak*
+*.key
+*.pem
+.env*
+
+# Local tooling
 .claude/
+.superpowers/
+.idea
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
