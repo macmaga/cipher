@@ -25,6 +25,21 @@ pub struct GeneratedDto {
     pub entropy_bits: f64,
 }
 
+/// Entry field the front asks Rust to copy (Rust reads and writes the secret itself).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CopyField {
+    Username,
+    Password,
+}
+
+/// Result of a copy: the front shows when the clipboard will be cleared.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CopyResult {
+    pub clear_after_seconds: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EntrySummary {
@@ -177,6 +192,8 @@ pub enum SessionError {
     SaveFailed,
     #[error("Impossible de lire le coffre")]
     ReadFailed,
+    #[error("Impossible d'accéder au presse-papiers.")]
+    ClipboardUnavailable,
 }
 
 impl SessionError {
@@ -193,6 +210,7 @@ impl SessionError {
             Self::InvalidInput => "invalid_input",
             Self::SaveFailed => "save_failed",
             Self::ReadFailed => "read_failed",
+            Self::ClipboardUnavailable => "clipboard_unavailable",
         }
     }
 }
@@ -350,6 +368,7 @@ mod tests {
             (SessionError::InvalidInput, "invalid_input"),
             (SessionError::SaveFailed, "save_failed"),
             (SessionError::ReadFailed, "read_failed"),
+            (SessionError::ClipboardUnavailable, "clipboard_unavailable"),
         ];
         for (err, code) in codes {
             assert_eq!(serde_json::to_value(&err).unwrap()["code"], code);
@@ -370,6 +389,20 @@ mod tests {
         let e = SessionError::from(VaultError::Io(io));
         assert!(matches!(e, SessionError::ReadFailed));
         assert!(!format!("{e:?} {e}").contains("secret path"));
+    }
+
+    #[test]
+    fn copy_field_and_result_serde() {
+        let f: CopyField = serde_json::from_value(json!("username")).unwrap();
+        assert_eq!(f, CopyField::Username);
+        let f: CopyField = serde_json::from_value(json!("password")).unwrap();
+        assert_eq!(f, CopyField::Password);
+        assert!(serde_json::from_value::<CopyField>(json!("notes")).is_err());
+        let v = serde_json::to_value(CopyResult {
+            clear_after_seconds: 30,
+        })
+        .unwrap();
+        assert_eq!(v, json!({ "clearAfterSeconds": 30 }));
     }
 
     #[test]

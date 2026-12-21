@@ -32,6 +32,8 @@
     "allow-restore-entry",
     "allow-delete-entry",
     "allow-empty-trash",
-    "allow-generate-password"
+    "allow-generate-password",
+    "allow-copy-entry-field",
+    "allow-copy-generated"
   ]
 }

@@ -1,3 +1,4 @@
+pub mod clipboard;
 pub mod commands;
 pub mod crypto;
 pub mod dto;
@@ -10,6 +11,7 @@ pub mod vault;
 pub mod window;
 pub mod wordlist;
 
+use clipboard::ClipboardState;
 use commands::{SessionState, WINDOW_STATE_FLAGS};
 use session::Session;
 use std::sync::{Arc, Mutex};
@@ -59,7 +61,9 @@ pub fn run() {
             commands::restore_entry,
             commands::delete_entry,
             commands::empty_trash,
-            commands::generate_password
+            commands::generate_password,
+            commands::copy_entry_field,
+            commands::copy_generated
         ])
         .setup(|app| {
             let prefs = preferences::load(&preferences::preferences_path(app.handle()));
@@ -74,7 +78,11 @@ pub fn run() {
                 Instant::now(),
             )));
             app.manage(SessionState(Arc::clone(&session)));
-            commands::spawn_auto_lock_watcher(app.handle().clone(), session);
+            // The real clipboard is only opened on the first copy.
+            let clip = ClipboardState::new();
+            clipboard::spawn_clearer(Arc::clone(&clip.0));
+            commands::spawn_auto_lock_watcher(app.handle().clone(), session, Arc::clone(&clip.0));
+            app.manage(clip);
 
             let window = window::create_main_window(app.handle(), style)?;
             // Safety net: `show()` is idempotent, so this is harmless when the front already showed it.
@@ -88,12 +96,17 @@ pub fn run() {
         .expect("error while building tauri application");
 
     app.run(|app, event| {
-        // Wipe the key from memory before the process ends.
-        if let RunEvent::Exit = event
-            && let Some(state) = app.try_state::<SessionState>()
-            && let Ok(mut session) = commands::acquire(&state.0)
-        {
-            session.lock();
+        if let RunEvent::Exit = event {
+            // Wipe the key from memory before the process ends (session guard dropped at once)...
+            if let Some(state) = app.try_state::<SessionState>()
+                && let Ok(mut session) = commands::acquire(&state.0)
+            {
+                session.lock();
+            }
+            // ...then clear our clipboard copy, which would otherwise outlive the process.
+            if let Some(clip) = app.try_state::<ClipboardState>() {
+                clipboard::clear_on_lock(&clip.0);
+            }
         }
     });
 }

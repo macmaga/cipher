@@ -7,8 +7,17 @@
 //! master password): waiting on it would freeze the window. Session commands are therefore
 //! `async` and run their work through [`call`] (`spawn_blocking`). Only the `RunEvent::Exit` hook
 //! locks the mutex from the main thread, once, as the process ends.
+//!
+//! Clipboard (phase 6): its mutex is separate. Lock order is session first, then clipboard (only
+//! `copy_entry_field` holds both, for the duration of one clipboard write, so a lock cannot slip
+//! between reading the secret and writing it). Lock points release the session mutex before
+//! taking the clipboard one; nothing ever takes the session mutex while holding the clipboard one.
 
-use crate::dto::{EntryDetail, EntryInput, EntrySummary, GeneratedDto, SessionError, VaultStatus};
+use crate::clipboard::{self, ClipboardBackend, ClipboardGuard, ClipboardState};
+use crate::dto::{
+    CopyField, CopyResult, EntryDetail, EntryInput, EntrySummary, GeneratedDto, SessionError,
+    VaultStatus,
+};
 use crate::generator::{self, GeneratorOptions};
 use crate::preferences::{self, Preferences, WindowStyle};
 use crate::session::{self, Session};
@@ -18,6 +27,7 @@ use std::time::{Duration, Instant, SystemTime};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 use uuid::Uuid;
+use zeroize::Zeroize;
 
 /// Window state persisted by the plugin: everything except visibility (the front-end shows the window)
 /// and decorations (`create_main_window` owns them).
@@ -51,13 +61,17 @@ pub fn set_window_style(
 /// Async (off the main thread) because it waits on the session mutex.
 #[tauri::command]
 pub async fn restart_app(app: AppHandle) {
-    // `restart()` never emits `RunEvent::Exit`, where the key is normally wiped: lock first.
+    // `restart()` never emits `RunEvent::Exit`, where the key is normally wiped and our clipboard
+    // copy cleared: do both first.
     if let Some(state) = app.try_state::<SessionState>() {
         let _ = call(&state.0, Activity::Passive, |s| {
             s.lock();
             Ok(())
         })
         .await;
+    }
+    if let Some(clip) = app.try_state::<ClipboardState>() {
+        clear_clipboard(&clip.0).await;
     }
     let handle = app.clone();
     // Window operations and process restart belong to the main thread.
@@ -127,8 +141,13 @@ async fn status_of(session: &Arc<Mutex<Session>>) -> Result<VaultStatus, Session
     call(session, Activity::Passive, |s| Ok(s.status())).await
 }
 
-/// Background thread: every tick, locks an unlocked vault after inactivity or a system sleep.
-pub fn spawn_auto_lock_watcher(app: AppHandle, session: Arc<Mutex<Session>>) {
+/// Background thread: every tick, locks an unlocked vault after inactivity or a system sleep,
+/// then clears our clipboard copy (session mutex released first, see the module doc).
+pub fn spawn_auto_lock_watcher<B: ClipboardBackend + 'static>(
+    app: AppHandle,
+    session: Arc<Mutex<Session>>,
+    clipboard: Arc<Mutex<ClipboardGuard<B>>>,
+) {
     std::thread::spawn(move || {
         let mut previous_wall = SystemTime::now();
         loop {
@@ -149,6 +168,7 @@ pub fn spawn_auto_lock_watcher(app: AppHandle, session: Arc<Mutex<Session>>) {
                 Err(_) => true,
             };
             if locked {
+                clipboard::clear_on_lock(&clipboard);
                 let _ = app.emit(VAULT_LOCKED_EVENT, ());
             }
         }
@@ -184,17 +204,33 @@ pub async fn unlock_vault(
     .await
 }
 
-/// Locks the vault and tells the front.
-#[tauri::command]
-pub async fn lock_vault(
-    app: AppHandle,
-    state: State<'_, SessionState>,
-) -> Result<(), SessionError> {
-    let _ = call(&state.0, Activity::Passive, |s| {
+/// Clears our clipboard copy off the calling thread. Ignores every failure.
+async fn clear_clipboard<B: ClipboardBackend + 'static>(clip: &Arc<Mutex<ClipboardGuard<B>>>) {
+    let clip = Arc::clone(clip);
+    let _ = tauri::async_runtime::spawn_blocking(move || clipboard::clear_on_lock(&clip)).await;
+}
+
+/// Locks the session, then (session mutex released) clears our clipboard copy.
+async fn lock_session_and_clipboard<B: ClipboardBackend + 'static>(
+    session: &Arc<Mutex<Session>>,
+    clip: &Arc<Mutex<ClipboardGuard<B>>>,
+) {
+    let _ = call(session, Activity::Passive, |s| {
         s.lock();
         Ok(())
     })
     .await;
+    clear_clipboard(clip).await;
+}
+
+/// Locks the vault, clears our clipboard copy and tells the front.
+#[tauri::command]
+pub async fn lock_vault(
+    app: AppHandle,
+    state: State<'_, SessionState>,
+    clip: State<'_, ClipboardState>,
+) -> Result<(), SessionError> {
+    lock_session_and_clipboard(&state.0, &clip.0).await;
     let _ = app.emit(VAULT_LOCKED_EVENT, ());
     Ok(())
 }
@@ -320,9 +356,104 @@ pub fn generate_password(options: GeneratorOptions) -> Result<GeneratedDto, Sess
     })
 }
 
+// ---------------------------------------------------------------------------
+// Clipboard
+// ---------------------------------------------------------------------------
+
+/// The clearing delay, read from the preferences at each copy (a change applies at once).
+fn clipboard_delay(app: &AppHandle) -> Duration {
+    preferences::load(&preferences::preferences_path(app)).clipboard_clear_after()
+}
+
+fn copy_result(delay: Duration) -> CopyResult {
+    CopyResult {
+        clear_after_seconds: u32::try_from(delay.as_secs()).unwrap_or(u32::MAX),
+    }
+}
+
+/// The text of an entry field, read in Rust. A secure note has neither field: `InvalidInput`.
+fn entry_field(s: &Session, id: Uuid, field: CopyField) -> Result<SecretText, SessionError> {
+    match field {
+        CopyField::Password => s.reveal_password(id),
+        CopyField::Username => {
+            let mut detail = s.get_entry(id)?;
+            // `EntryDetail` also carries the notes or note text: wipe them, only the username is used.
+            if let Some(notes) = detail.notes.as_mut() {
+                notes.zeroize();
+            }
+            if let Some(text) = detail.text.as_mut() {
+                text.zeroize();
+            }
+            detail
+                .summary
+                .username
+                .map(SecretText::new)
+                .ok_or(SessionError::InvalidInput)
+        }
+    }
+}
+
+/// Reads the field and writes it to the clipboard while the session mutex is held (lock order:
+/// session, then clipboard), so a lock cannot happen between the two.
+async fn copy_entry_field_with<B: ClipboardBackend + 'static>(
+    session: &Arc<Mutex<Session>>,
+    clip: &Arc<Mutex<ClipboardGuard<B>>>,
+    id: Uuid,
+    field: CopyField,
+    delay: Duration,
+) -> Result<CopyResult, SessionError> {
+    let clip = Arc::clone(clip);
+    call(session, Activity::Touch, move |s| {
+        let text = entry_field(s, id, field)?;
+        clipboard::acquire(&clip).copy(text.expose(), delay, Instant::now())?;
+        Ok(copy_result(delay))
+    })
+    .await
+}
+
+/// Writes `text` to the clipboard off the calling thread (clipboard mutex only).
+async fn copy_text_with<B: ClipboardBackend + 'static>(
+    clip: &Arc<Mutex<ClipboardGuard<B>>>,
+    text: SecretText,
+    delay: Duration,
+) -> Result<CopyResult, SessionError> {
+    let clip = Arc::clone(clip);
+    tauri::async_runtime::spawn_blocking(move || {
+        clipboard::acquire(&clip).copy(text.expose(), delay, Instant::now())?;
+        Ok(copy_result(delay))
+    })
+    .await
+    .map_err(|_| SessionError::ClipboardUnavailable)?
+}
+
+/// Copies an entry's username or password. The secret never goes through the front.
+#[tauri::command]
+pub async fn copy_entry_field(
+    app: AppHandle,
+    state: State<'_, SessionState>,
+    clip: State<'_, ClipboardState>,
+    id: Uuid,
+    field: CopyField,
+) -> Result<CopyResult, SessionError> {
+    let delay = clipboard_delay(&app);
+    copy_entry_field_with(&state.0, &clip.0, id, field, delay).await
+}
+
+/// Copies a generated password (already shown by the front). Does not touch the session.
+#[tauri::command]
+pub async fn copy_generated(
+    app: AppHandle,
+    clip: State<'_, ClipboardState>,
+    text: SecretText,
+) -> Result<CopyResult, SessionError> {
+    let delay = clipboard_delay(&app);
+    copy_text_with(&clip.0, text, delay).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::clipboard::fake::FakeBackend;
 
     #[test]
     fn window_state_flags_leave_visibility_and_decorations_to_the_app() {
@@ -399,5 +530,133 @@ mod tests {
         let status = tauri::async_runtime::block_on(status_of(&shared)).unwrap();
         assert_eq!(status, VaultStatus::Unlocked);
         assert!(acquire(&shared).unwrap().should_auto_lock(Instant::now()));
+    }
+
+    type FakeGuard = Arc<Mutex<ClipboardGuard<FakeBackend>>>;
+
+    fn fake_clipboard() -> FakeGuard {
+        Arc::new(Mutex::new(ClipboardGuard::new(FakeBackend::default())))
+    }
+
+    /// Unlocked session holding one login and one secure note: `(dir, session, login, note)`.
+    fn session_with_entries() -> (tempfile::TempDir, Arc<Mutex<Session>>, Uuid, Uuid) {
+        let dir = tempfile::tempdir().unwrap();
+        let now = Instant::now();
+        let mut s = Session::new(
+            dir.path().to_path_buf(),
+            Duration::from_secs(300),
+            crate::crypto::KdfParams::insecure_for_tests,
+            now,
+        );
+        s.create(&SecretText::new("correct horse battery"), now)
+            .unwrap();
+        let login: EntryInput = serde_json::from_value(serde_json::json!({
+            "title": "Site", "favorite": false, "tags": [], "folder": null,
+            "fields": { "type": "login", "url": "https://example.com", "username": "alice",
+                        "password": "hunter2-secret", "notes": "" }
+        }))
+        .unwrap();
+        let note: EntryInput = serde_json::from_value(serde_json::json!({
+            "title": "Note", "favorite": false, "tags": [], "folder": null,
+            "fields": { "type": "secure_note", "text": "note body" }
+        }))
+        .unwrap();
+        let login = s.create_entry(login, 1).unwrap().summary.id;
+        let note = s.create_entry(note, 1).unwrap().summary.id;
+        (dir, Arc::new(Mutex::new(s)), login, note)
+    }
+
+    const DELAY: Duration = Duration::from_secs(30);
+
+    #[test]
+    fn copy_entry_field_copies_login_fields() {
+        let (_dir, session, login, _note) = session_with_entries();
+        let clip = fake_clipboard();
+        let run = |field| {
+            tauri::async_runtime::block_on(copy_entry_field_with(
+                &session, &clip, login, field, DELAY,
+            ))
+        };
+        let result = run(CopyField::Password).unwrap();
+        assert_eq!(result.clear_after_seconds, 30);
+        let content = clipboard::acquire(&clip).backend_mut().content.clone();
+        assert_eq!(content.as_deref(), Some("hunter2-secret"));
+        run(CopyField::Username).unwrap();
+        let content = clipboard::acquire(&clip).backend_mut().content.clone();
+        assert_eq!(content.as_deref(), Some("alice"));
+    }
+
+    #[test]
+    fn copy_entry_field_rejects_note_password_and_missing_entry() {
+        let (_dir, session, _login, note) = session_with_entries();
+        let clip = fake_clipboard();
+        let run = |id, field| {
+            tauri::async_runtime::block_on(copy_entry_field_with(&session, &clip, id, field, DELAY))
+        };
+        assert!(matches!(
+            run(note, CopyField::Password),
+            Err(SessionError::InvalidInput)
+        ));
+        assert!(matches!(
+            run(note, CopyField::Username),
+            Err(SessionError::InvalidInput)
+        ));
+        assert!(matches!(
+            run(Uuid::new_v4(), CopyField::Password),
+            Err(SessionError::NotFound)
+        ));
+        acquire(&session).unwrap().lock();
+        assert!(matches!(
+            run(note, CopyField::Password),
+            Err(SessionError::Locked)
+        ));
+        assert_eq!(clipboard::acquire(&clip).backend_mut().sets, 0);
+    }
+
+    #[test]
+    fn copy_entry_field_maps_backend_failure() {
+        let (_dir, session, login, _note) = session_with_entries();
+        let clip = fake_clipboard();
+        clipboard::acquire(&clip).backend_mut().fail = true;
+        let err = tauri::async_runtime::block_on(copy_entry_field_with(
+            &session,
+            &clip,
+            login,
+            CopyField::Password,
+            DELAY,
+        ))
+        .unwrap_err();
+        assert!(matches!(err, SessionError::ClipboardUnavailable));
+    }
+
+    #[test]
+    fn copy_generated_text_copies_and_reports_delay() {
+        let clip = fake_clipboard();
+        let result = tauri::async_runtime::block_on(copy_text_with(
+            &clip,
+            SecretText::new("generated-pw"),
+            Duration::from_secs(45),
+        ))
+        .unwrap();
+        assert_eq!(result.clear_after_seconds, 45);
+        let content = clipboard::acquire(&clip).backend_mut().content.clone();
+        assert_eq!(content.as_deref(), Some("generated-pw"));
+    }
+
+    #[test]
+    fn lock_clears_our_clipboard_copy() {
+        let (_dir, session, login, _note) = session_with_entries();
+        let clip = fake_clipboard();
+        tauri::async_runtime::block_on(copy_entry_field_with(
+            &session,
+            &clip,
+            login,
+            CopyField::Password,
+            DELAY,
+        ))
+        .unwrap();
+        tauri::async_runtime::block_on(lock_session_and_clipboard(&session, &clip));
+        assert!(!acquire(&session).unwrap().is_unlocked());
+        assert_eq!(clipboard::acquire(&clip).backend_mut().content, None);
     }
 }

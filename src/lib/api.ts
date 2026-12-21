@@ -61,7 +61,8 @@ export type ApiErrorCode =
   | "not_found"
   | "invalid_input"
   | "save_failed"
-  | "read_failed";
+  | "read_failed"
+  | "clipboard_unavailable";
 
 export interface ApiError {
   code: ApiErrorCode;
@@ -119,6 +120,18 @@ export type GeneratorOptions =
 
 export const generatePassword = (options: GeneratorOptions) =>
   invoke<{ password: string; entropyBits: number }>("generate_password", { options });
+
+export type CopyField = "username" | "password";
+
+export interface CopyResult {
+  /** Seconds before Rust clears the clipboard (if it still holds our copy). */
+  clearAfterSeconds: number;
+}
+
+/** Rust reads the secret and writes it to the clipboard itself: it never reaches the JS. */
+export const copyEntryField = (id: string, field: CopyField) =>
+  invoke<CopyResult>("copy_entry_field", { id, field });
+export const copyGenerated = (text: string) => invoke<CopyResult>("copy_generated", { text });
 
 export const getWindowStyle = () => invoke<WindowStyle>("get_window_style");
 export const setWindowStyle = (style: WindowStyle) =>

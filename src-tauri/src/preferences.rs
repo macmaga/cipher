@@ -1,4 +1,4 @@
-//! Persisted user preferences (window style, auto-lock delay).
+//! Persisted user preferences (window style, auto-lock delay, clipboard clearing delay).
 
 use serde::{Deserialize, Deserializer, Serialize};
 use std::fs;
@@ -43,12 +43,20 @@ pub struct Preferences {
     /// Inactivity delay before the vault locks itself. `None` or 0 means the default.
     #[serde(default, deserialize_with = "lenient")]
     pub auto_lock_minutes: Option<u32>,
+    /// Delay before a copied secret is cleared from the clipboard. `None` or 0 means the default.
+    #[serde(default, deserialize_with = "lenient")]
+    pub clipboard_clear_seconds: Option<u32>,
 }
 
 /// Auto-lock delay used when the preference is missing or 0.
 pub const DEFAULT_AUTO_LOCK_MINUTES: u32 = 5;
 /// Longest accepted auto-lock delay (24 h).
 pub const MAX_AUTO_LOCK_MINUTES: u32 = 1_440;
+/// Clipboard clearing delay used when the preference is missing or 0.
+pub const DEFAULT_CLIPBOARD_CLEAR_SECONDS: u32 = 30;
+/// Accepted clipboard clearing delays (seconds).
+pub const MIN_CLIPBOARD_CLEAR_SECONDS: u32 = 5;
+pub const MAX_CLIPBOARD_CLEAR_SECONDS: u32 = 600;
 
 impl Preferences {
     pub fn window_style_or_default(&self) -> WindowStyle {
@@ -62,6 +70,14 @@ impl Preferences {
             Some(m) => m.min(MAX_AUTO_LOCK_MINUTES),
         };
         Duration::from_secs(u64::from(minutes) * 60)
+    }
+
+    pub fn clipboard_clear_after(&self) -> Duration {
+        let seconds = match self.clipboard_clear_seconds {
+            None | Some(0) => DEFAULT_CLIPBOARD_CLEAR_SECONDS,
+            Some(s) => s.clamp(MIN_CLIPBOARD_CLEAR_SECONDS, MAX_CLIPBOARD_CLEAR_SECONDS),
+        };
+        Duration::from_secs(u64::from(seconds))
     }
 }
 
@@ -204,6 +220,29 @@ mod tests {
             ..Preferences::default()
         };
         assert_eq!(custom.auto_lock_after(), Duration::from_secs(15 * 60));
+    }
+
+    #[test]
+    fn clear_delay_default_and_bounds() {
+        let with = |v: Option<u32>| Preferences {
+            clipboard_clear_seconds: v,
+            ..Preferences::default()
+        };
+        let secs = Duration::from_secs;
+        assert_eq!(with(None).clipboard_clear_after(), secs(30));
+        assert_eq!(with(Some(0)).clipboard_clear_after(), secs(30));
+        assert_eq!(with(Some(1)).clipboard_clear_after(), secs(5));
+        assert_eq!(with(Some(5)).clipboard_clear_after(), secs(5));
+        assert_eq!(with(Some(45)).clipboard_clear_after(), secs(45));
+        assert_eq!(with(Some(600)).clipboard_clear_after(), secs(600));
+        assert_eq!(with(Some(100_000)).clipboard_clear_after(), secs(600));
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("preferences.json");
+        fs::write(&path, r#"{"clipboard_clear_seconds":"soon"}"#).unwrap();
+        assert_eq!(load(&path).clipboard_clear_seconds, None);
+        fs::write(&path, r#"{"clipboard_clear_seconds":90}"#).unwrap();
+        assert_eq!(load(&path).clipboard_clear_after(), secs(90));
     }
 
     #[test]

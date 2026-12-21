@@ -24,6 +24,8 @@ const COMMANDS: &[&str] = &[
     "delete_entry",
     "empty_trash",
     "generate_password",
+    "copy_entry_field",
+    "copy_generated",
 ];
 
 fn main() {
