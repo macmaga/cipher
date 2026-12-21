@@ -18,6 +18,10 @@ export interface ApiClient {
   restoreEntry: typeof api.restoreEntry;
   deleteEntry: typeof api.deleteEntry;
   emptyTrash: typeof api.emptyTrash;
+  generatePassword: typeof api.generatePassword;
+  copyEntryField: typeof api.copyEntryField;
+  copyGenerated: typeof api.copyGenerated;
+  openEntryUrl: typeof api.openEntryUrl;
   onVaultLocked: typeof api.onVaultLocked;
 }
 
@@ -38,5 +42,9 @@ export const realClient: ApiClient = {
   restoreEntry: api.restoreEntry,
   deleteEntry: api.deleteEntry,
   emptyTrash: api.emptyTrash,
+  generatePassword: api.generatePassword,
+  copyEntryField: api.copyEntryField,
+  copyGenerated: api.copyGenerated,
+  openEntryUrl: api.openEntryUrl,
   onVaultLocked: api.onVaultLocked,
 };

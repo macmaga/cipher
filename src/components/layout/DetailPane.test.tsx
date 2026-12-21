@@ -8,6 +8,7 @@ import type { ApiClient } from "../../lib/client";
 import { VaultProvider, useVault, type VaultContextValue } from "../../store/VaultStore";
 import { DetailPane } from "./DetailPane";
 import { PasswordField } from "../vault/PasswordField";
+import { ToastProvider } from "../ui/Toast";
 
 const probe: { current: VaultContextValue | null } = { current: null };
 function vault(): VaultContextValue {
@@ -38,9 +39,11 @@ function renderPane(client: ApiClient, onEdit: () => void = () => {}) {
   return render(
     <ClientProvider client={client}>
       <VaultProvider>
-        <Probe>
-          <DetailPane onEdit={onEdit} />
-        </Probe>
+        <ToastProvider>
+          <Probe>
+            <DetailPane onEdit={onEdit} />
+          </Probe>
+        </ToastProvider>
       </VaultProvider>
     </ClientProvider>,
   );
@@ -336,5 +339,109 @@ describe("DetailPane guards", () => {
     expect(screen.getByText("Mot de passe")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Afficher le mot de passe" })).toBeNull();
     expect(screen.queryByText("••••••••••")).toBeNull();
+  });
+
+  describe("copy and open", () => {
+    it("copy_username_calls_client_with_id", async () => {
+      const user = userEvent.setup();
+      const client = await seededClient();
+      const spy = vi.spyOn(client, "copyEntryField");
+      renderPane(client);
+      const entry = await selectTitle(BANQUE);
+      await user.click(await screen.findByRole("button", { name: "Copier le nom d’utilisateur" }));
+      await waitFor(() => expect(spy).toHaveBeenCalledWith(entry.id, "username"));
+    });
+
+    it("copy_password_never_reveals_in_dom", async () => {
+      const user = userEvent.setup();
+      const client = await seededClient();
+      const reveal = vi.spyOn(client, "revealPassword");
+      renderPane(client);
+      await selectTitle(BANQUE);
+      await user.click(await screen.findByRole("button", { name: "Copier le mot de passe" }));
+      await screen.findByRole("status");
+      expect(document.body.textContent).not.toContain("demo-banque-1");
+      expect(reveal).not.toHaveBeenCalled();
+    });
+
+    it("copy_shows_toast_with_delay", async () => {
+      const user = userEvent.setup();
+      renderPane(await seededClient());
+      await selectTitle(BANQUE);
+      await user.click(await screen.findByRole("button", { name: "Copier le mot de passe" }));
+      expect((await screen.findByRole("status")).textContent).toBe(
+        "Copié · effacé du presse-papiers dans 30 s",
+      );
+    });
+
+    it("copy_buttons_reachable_by_keyboard", async () => {
+      const user = userEvent.setup();
+      const client = await seededClient();
+      const spy = vi.spyOn(client, "copyEntryField");
+      renderPane(client);
+      await selectTitle(BANQUE);
+      const button = await screen.findByRole("button", { name: "Copier le nom d’utilisateur" });
+      await user.tab({ shift: true });
+      for (let i = 0; i < 10 && document.activeElement !== button; i++) await user.tab();
+      expect(document.activeElement).toBe(button);
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(spy).toHaveBeenCalled());
+    });
+
+    it("open_button_only_for_http_urls", async () => {
+      const user = userEvent.setup();
+      const client = await seededClient();
+      const open = vi.spyOn(client, "openEntryUrl");
+      const make = (title: string, url: string) =>
+        client.createEntry({
+          title,
+          favorite: false,
+          tags: [],
+          folder: null,
+          fields: { type: "login", url, username: "u", password: "p", notes: "" },
+        });
+      await make("Piege", "javascript:alert(1)");
+      await make("Sans schema", "banque.example");
+      await make("Fichier", "file:///etc/passwd");
+      renderPane(client);
+      for (const title of ["Piege", "Sans schema", "Fichier"]) {
+        await selectTitle(title);
+        await screen.findByRole("heading", { name: title });
+        expect(screen.queryByRole("button", { name: "Ouvrir le site" })).toBeNull();
+      }
+      const entry = await selectTitle(BANQUE);
+      await user.click(await screen.findByRole("button", { name: "Ouvrir le site" }));
+      await waitFor(() => expect(open).toHaveBeenCalledWith(entry.id));
+    });
+
+    it("copy_error_shows_message", async () => {
+      const user = userEvent.setup();
+      const client = await seededClient();
+      vi.spyOn(client, "copyEntryField").mockRejectedValue({
+        code: "clipboard_unavailable",
+        message: "Impossible d’accéder au presse-papiers.",
+      });
+      renderPane(client);
+      await selectTitle(BANQUE);
+      await user.click(await screen.findByRole("button", { name: "Copier le mot de passe" }));
+      expect((await screen.findByRole("alert")).textContent).toContain("presse-papiers");
+      expect(screen.queryByRole("status")).toBeNull();
+    });
+
+    it("no_copy_password_button_without_password", async () => {
+      const client = await seededClient();
+      await client.createEntry({
+        title: "Sans mdp",
+        favorite: false,
+        tags: [],
+        folder: null,
+        fields: { type: "login", url: "", username: "", password: "", notes: "" },
+      });
+      renderPane(client);
+      await selectTitle("Sans mdp");
+      await screen.findByRole("heading", { name: "Sans mdp" });
+      expect(screen.queryByRole("button", { name: "Copier le mot de passe" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Copier le nom d’utilisateur" })).toBeNull();
+    });
   });
 });

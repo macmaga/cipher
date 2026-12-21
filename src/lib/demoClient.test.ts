@@ -195,3 +195,58 @@ describe("startDemo", () => {
     }
   });
 });
+
+describe("demo generator", () => {
+  const random = {
+    mode: "random",
+    length: 20,
+    lowercase: true,
+    uppercase: true,
+    digits: true,
+    symbols: true,
+    excludeAmbiguous: true,
+  } as const;
+  const phrase = {
+    mode: "passphrase",
+    words: 5,
+    separator: "hyphen",
+    capitalize: false,
+    includeNumber: false,
+    wordlist: "eff_en",
+  } as const;
+
+  it("demo_generate_respects_bounds", async () => {
+    const c = await unlocked();
+    for (const length of [8, 20, 128]) {
+      const { password, entropyBits } = await c.generatePassword({ ...random, length });
+      expect(password).toHaveLength(length);
+      expect(password).not.toMatch(/[0O1lI]/);
+      expect(password).toMatch(/[a-z]/);
+      expect(password).toMatch(/[A-Z]/);
+      expect(password).toMatch(/[0-9]/);
+      expect(password).toMatch(/[^a-zA-Z0-9]/);
+      expect(entropyBits).toBeGreaterThan(0);
+    }
+    for (const words of [4, 10]) {
+      const { password } = await c.generatePassword({ ...phrase, words });
+      expect(password.split("-")).toHaveLength(words);
+    }
+    for (const bad of [
+      { ...random, length: 7 },
+      { ...random, length: 129 },
+      { ...random, lowercase: false, uppercase: false, digits: false, symbols: false },
+      { ...phrase, words: 3 },
+      { ...phrase, words: 11 },
+    ]) {
+      expect((await code(c.generatePassword(bad))).code).toBe("invalid_input");
+    }
+  });
+
+  it("demo_copy_and_open_are_simulated", async () => {
+    const c = await unlocked();
+    const e = await c.createEntry(login("A"));
+    expect(await c.copyEntryField(e.id, "password")).toEqual({ clearAfterSeconds: 30 });
+    expect(await c.copyGenerated("x")).toEqual({ clearAfterSeconds: 30 });
+    await c.openEntryUrl(e.id);
+  });
+});

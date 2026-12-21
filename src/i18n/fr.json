@@ -117,6 +117,12 @@
     "emptyTrashMessage": "Tous les éléments de la corbeille seront supprimés pour toujours. Cette action est irréversible.",
     "show": "Afficher le mot de passe",
     "hide": "Masquer le mot de passe",
-    "loading": "Chargement…"
+    "loading": "Chargement…",
+    "copyUsername": "Copier le nom d’utilisateur",
+    "copyPassword": "Copier le mot de passe",
+    "openSite": "Ouvrir le site"
+  },
+  "toast": {
+    "copied": "Copié · effacé du presse-papiers dans {seconds} s"
   }
 }

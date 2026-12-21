@@ -120,3 +120,24 @@
   margin: 24px;
   color: var(--text-secondary);
 }
+
+.rowButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--accent);
+  cursor: default;
+}
+
+.rowButton:hover:not(:disabled) {
+  background: var(--selection);
+}
+
+.rowButton:focus-visible {
+  outline: 2px solid var(--focus-ring);
+}

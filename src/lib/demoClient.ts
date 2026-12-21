@@ -7,6 +7,7 @@ import type {
   EntryDetail,
   EntryInput,
   EntrySummary,
+  GeneratorOptions,
   HistoryStamp,
   VaultStatus,
 } from "./api";
@@ -33,7 +34,79 @@ const MESSAGES: Record<string, string> = {
   password_too_short: "Le mot de passe maître doit contenir au moins 8 caractères",
   not_found: "Entrée introuvable",
   invalid_input: "Saisie invalide",
+  clipboard_unavailable: "Impossible d’accéder au presse-papiers.",
 };
+
+const LOWER = "abcdefghijklmnopqrstuvwxyz";
+const UPPER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const DIGITS = "0123456789";
+const SYMBOLS = "!#$%&*+-=?@^_~.,:;()[]{}";
+const AMBIGUOUS = new Set("0O1lI");
+const SEPARATORS = { hyphen: "-", space: " ", period: ".", underscore: "_", comma: "," } as const;
+// Demo only: the real list (EFF large, 7 776 words) lives in Rust.
+const DEMO_WORDS = (
+  "abri arbre balcon billet cactus canard cerise clavier colline dragon eclair fenetre " +
+  "foret galet jardin lampe lune marais nuage orange pierre plume rivage sable tulipe " +
+  "velo vitrine volcan zebre amande bambou cascade dune etoile falaise glacier horizon"
+).split(" ");
+const EFF_WORDS = 7776;
+const DEMO_CLEAR_SECONDS = 30;
+
+/** Uniform integer in [0, max) from crypto.getRandomValues (rejection sampling). */
+function randomBelow(max: number): number {
+  const buf = new Uint32Array(1);
+  const limit = Math.floor(0x1_0000_0000 / max) * max;
+  do crypto.getRandomValues(buf);
+  while (buf[0] >= limit);
+  return buf[0] % max;
+}
+const pick = <T>(items: ArrayLike<T>): T => items[randomBelow(items.length)];
+
+function generateDemo(options: GeneratorOptions): { password: string; entropyBits: number } {
+  if (options.mode === "random") {
+    const { length } = options;
+    if (!Number.isInteger(length) || length < 8 || length > 128) fail("invalid_input");
+    const keep = (set: string) =>
+      options.excludeAmbiguous ? [...set].filter((c) => !AMBIGUOUS.has(c)) : [...set];
+    const sets = [
+      options.lowercase ? keep(LOWER) : null,
+      options.uppercase ? keep(UPPER) : null,
+      options.digits ? keep(DIGITS) : null,
+      options.symbols ? keep(SYMBOLS) : null,
+    ].filter((s): s is string[] => s !== null);
+    if (sets.length === 0) fail("invalid_input");
+    const pool = sets.flat();
+    for (;;) {
+      const chars = Array.from({ length }, () => pick(pool));
+      if (sets.every((set) => chars.some((c) => set.includes(c)))) {
+        return { password: chars.join(""), entropyBits: length * Math.log2(pool.length) };
+      }
+    }
+  }
+  const { words, wordlist } = options;
+  if (!Number.isInteger(words) || words < 4 || words > 10) fail("invalid_input");
+  if (wordlist !== "eff_en" || !(options.separator in SEPARATORS)) fail("invalid_input");
+  const parts = Array.from({ length: words }, () => {
+    const w = pick(DEMO_WORDS);
+    return options.capitalize ? w[0].toUpperCase() + w.slice(1) : w;
+  });
+  let entropyBits = words * Math.log2(EFF_WORDS);
+  if (options.includeNumber) {
+    parts[randomBelow(words)] += String(randomBelow(10));
+    entropyBits += Math.log2(10) + Math.log2(words);
+  }
+  return { password: parts.join(SEPARATORS[options.separator]), entropyBits };
+}
+
+function isHttpUrl(raw: string | null): boolean {
+  if (raw === null) return false;
+  try {
+    const u = new URL(raw.trim());
+    return (u.protocol === "http:" || u.protocol === "https:") && u.hostname !== "";
+  } catch {
+    return false;
+  }
+}
 
 function fail(code: ApiErrorCode, retryAfterMs?: number): never {
   const err: ApiError = { code, message: MESSAGES[code] ?? "Une erreur est survenue" };
@@ -251,6 +324,29 @@ export function createDemoClient(options: DemoOptions = {}): ApiClient {
           }
         }
         return count;
+      }),
+    generatePassword: (opts) => call(() => generateDemo(opts)),
+    // Simulated: nothing is written to the real clipboard.
+    copyEntryField: (id, field) =>
+      call(() => {
+        requireUnlocked();
+        const s = find(id);
+        if (s.summary.kind !== "login") fail("invalid_input");
+        const value = field === "password" ? s.password : s.summary.username;
+        if (value === null || value === "") fail("invalid_input");
+        return { clearAfterSeconds: DEMO_CLEAR_SECONDS };
+      }),
+    copyGenerated: (text) =>
+      call(() => {
+        requireUnlocked();
+        if (text === "") fail("invalid_input");
+        return { clearAfterSeconds: DEMO_CLEAR_SECONDS };
+      }),
+    // Simulated: nothing is opened.
+    openEntryUrl: (id) =>
+      call(() => {
+        requireUnlocked();
+        if (!isHttpUrl(find(id).summary.url)) fail("invalid_input");
       }),
     onVaultLocked: (cb) => {
       listeners.add(cb);

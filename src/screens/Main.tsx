@@ -7,6 +7,7 @@ import { DetailPane } from "../components/layout/DetailPane";
 import { ItemList } from "../components/layout/ItemList";
 import { Sidebar } from "../components/layout/Sidebar";
 import { AlertBanner } from "../components/ui/AlertBanner";
+import { ToastProvider } from "../components/ui/Toast";
 import { EntrySheet, type EntrySheetMode } from "../components/vault/EntrySheet";
 import { useVault } from "../store/VaultStore";
 import styles from "./Main.module.css";
@@ -56,28 +57,30 @@ export function Main() {
 
   return (
     <div className={styles.shell}>
-      {loadError !== null ? (
-        <AlertBanner
-          className={styles.banner}
-          title={fr.list.loadError}
-          message={loadError}
-          onRetry={() => void loadEntries()}
-        />
-      ) : null}
-      <div className={styles.main}>
-        <Sidebar />
-        <ItemList onCreate={() => openSheet({ kind: "create" })} />
-        <DetailPane onEdit={(entry) => openSheet({ kind: "edit", entry })} />
-      </div>
-      {/* Unmounted (not just closed) once locked: the typed form leaves the DOM at once. */}
-      {status === "unlocked" ? (
-        <EntrySheet
-          open={open}
-          mode={mode}
-          onClose={() => setOpen(false)}
-          onSaved={(detail) => void onSaved(detail)}
-        />
-      ) : null}
+      <ToastProvider>
+        {loadError !== null ? (
+          <AlertBanner
+            className={styles.banner}
+            title={fr.list.loadError}
+            message={loadError}
+            onRetry={() => void loadEntries()}
+          />
+        ) : null}
+        <div className={styles.main}>
+          <Sidebar />
+          <ItemList onCreate={() => openSheet({ kind: "create" })} />
+          <DetailPane onEdit={(entry) => openSheet({ kind: "edit", entry })} />
+        </div>
+        {/* Unmounted (not just closed) once locked: the typed form leaves the DOM at once. */}
+        {status === "unlocked" ? (
+          <EntrySheet
+            open={open}
+            mode={mode}
+            onClose={() => setOpen(false)}
+            onSaved={(detail) => void onSaved(detail)}
+          />
+        ) : null}
+      </ToastProvider>
     </div>
   );
 }

@@ -26,6 +26,27 @@
   flex-shrink: 0;
 }
 
+.valueWrap {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+}
+
+.actions {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+.row:hover .actions,
+.row:focus-within .actions {
+  opacity: 1;
+}
+
 .value {
   min-width: 0;
   text-align: right;
@@ -45,6 +66,10 @@
     align-items: stretch;
     justify-content: center;
     gap: 2px;
+  }
+
+  .valueWrap {
+    justify-content: flex-start;
   }
 
   .value {

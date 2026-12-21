@@ -1,7 +1,7 @@
-import { Copy, KeyRound, Star, Trash2, Undo2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Copy, ExternalLink, KeyRound, Star, Trash2, Undo2 } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import fr from "../../i18n/fr.json";
-import type { EntryDetail } from "../../lib/api";
+import type { CopyField, EntryDetail } from "../../lib/api";
 import { useClient } from "../../lib/ClientContext";
 import { errorMessage } from "../../lib/errors";
 import { useVault } from "../../store/VaultStore";
@@ -10,16 +10,53 @@ import { Button } from "../ui/Button";
 import { Card, CardRow } from "../ui/Card";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { EmptyState } from "../ui/EmptyState";
+import { useToast } from "../ui/Toast";
 import { Avatar } from "./Avatar";
 import styles from "./DetailPane.module.css";
 
 const dateFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short" });
 const formatDate = (ms: number) => dateFormat.format(new Date(ms));
 
+/** Same rule as Rust: http/https with a host, surrounding spaces ignored. */
+function isHttpUrl(raw: string | null): boolean {
+  if (raw === null) return false;
+  try {
+    const u = new URL(raw.trim());
+    return (u.protocol === "http:" || u.protocol === "https:") && u.hostname !== "";
+  } catch {
+    return false;
+  }
+}
+
+function RowButton({
+  label,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      className={styles.rowButton}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  );
+}
+
 type Confirm = "delete" | "emptyTrash" | null;
 
 export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void }) {
   const client = useClient();
+  const toast = useToast();
   const { entries, selectedId, filter, select, refreshEntries } = useVault();
   const [loaded, setLoaded] = useState<EntryDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -77,6 +114,19 @@ export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void })
       setBusy(false);
     }
   }
+
+  // The secret is read and written to the clipboard by Rust: only the delay comes back.
+  const copy = (field: CopyField) =>
+    run(async () => {
+      if (!detail) return;
+      const { clearAfterSeconds } = await client.copyEntryField(detail.id, field);
+      toast.show(fr.toast.copied.replace("{seconds}", String(clearAfterSeconds)));
+    });
+  const openSite = () =>
+    run(async () => {
+      if (!detail) return;
+      await client.openEntryUrl(detail.id);
+    });
 
   const trash = () =>
     run(async () => {
@@ -202,13 +252,54 @@ export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void })
         {detail.kind === "login" ? (
           <>
             <Card>
-              <CardRow label={fr.detail.website} breakAnywhere>
+              <CardRow
+                label={fr.detail.website}
+                breakAnywhere
+                actions={
+                  isHttpUrl(detail.url) ? (
+                    <RowButton
+                      label={fr.detail.openSite}
+                      disabled={busy}
+                      onClick={() => void openSite()}
+                    >
+                      <ExternalLink size={14} aria-hidden="true" />
+                    </RowButton>
+                  ) : null
+                }
+              >
                 {detail.url ?? "—"}
               </CardRow>
-              <CardRow label={fr.detail.username} breakAnywhere>
+              <CardRow
+                label={fr.detail.username}
+                breakAnywhere
+                actions={
+                  detail.username ? (
+                    <RowButton
+                      label={fr.detail.copyUsername}
+                      disabled={busy}
+                      onClick={() => void copy("username")}
+                    >
+                      <Copy size={14} aria-hidden="true" />
+                    </RowButton>
+                  ) : null
+                }
+              >
                 {detail.username ?? "—"}
               </CardRow>
-              <CardRow label={fr.detail.password}>
+              <CardRow
+                label={fr.detail.password}
+                actions={
+                  detail.hasPassword ? (
+                    <RowButton
+                      label={fr.detail.copyPassword}
+                      disabled={busy}
+                      onClick={() => void copy("password")}
+                    >
+                      <Copy size={14} aria-hidden="true" />
+                    </RowButton>
+                  ) : null
+                }
+              >
                 {detail.hasPassword ? (
                   // Keyed by version too: an edit that changes the password drops a revealed value.
                   <PasswordField key={`${detail.id}:${detail.updatedAt}`} entryId={detail.id} />
