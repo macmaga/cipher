@@ -1,7 +1,7 @@
 //! Atomic vault file writes with rotating backups. Works on raw bytes only.
 //! Errors are plain `std::io::Error`; no contents or paths are put in messages.
 
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
@@ -37,17 +37,70 @@ fn write_tmp(tmp: &Path, bytes: &[u8]) -> io::Result<()> {
     result
 }
 
-/// Rotates backups. The live vault is copied (not renamed) to bak1, so it stays in place
-/// until the final atomic rename replaces it.
-fn rotate_backups(dir: &Path) -> io::Result<()> {
-    for n in (1..BACKUP_COUNT).rev() {
-        rename_if_exists(&backup_path(dir, n), &backup_path(dir, n + 1))?;
+/// True when `bak1` exists and holds exactly the same bytes as the live vault.
+/// Both are ciphertext files, so reading them is not a secrecy concern.
+fn bak1_matches_vault(dir: &Path) -> bool {
+    match (fs::read(backup_path(dir, 1)), fs::read(vault_path(dir))) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
     }
+}
+
+/// Copies the live vault to bak1 and flushes the copy to disk.
+fn copy_vault_to_bak1(dir: &Path) -> io::Result<()> {
     match fs::copy(vault_path(dir), backup_path(dir, 1)) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(e),
-        Ok(_) => Ok(()),
+        Ok(_) => OpenOptions::new()
+            .write(true)
+            .open(backup_path(dir, 1))?
+            .sync_all(),
     }
+}
+
+/// Rotates backups. The live vault is copied (not renamed) to bak1, so it stays in place
+/// until the final atomic rename replaces it. Does nothing when bak1 already matches the
+/// vault, so repeated identical saves cannot push older backups out.
+fn rotate_backups(dir: &Path) -> io::Result<()> {
+    if bak1_matches_vault(dir) {
+        return Ok(());
+    }
+    for n in (1..BACKUP_COUNT).rev() {
+        rename_if_exists(&backup_path(dir, n), &backup_path(dir, n + 1))?;
+    }
+    copy_vault_to_bak1(dir)
+}
+
+/// Atomically writes `bytes` to `path` (sibling `<name>.tmp`, fsync, rename). No rotation.
+pub fn write_file_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut tmp_name = path
+        .file_name()
+        .ok_or(io::ErrorKind::InvalidInput)?
+        .to_owned();
+    tmp_name.push(".tmp");
+    let tmp = path.with_file_name(tmp_name);
+    write_tmp(&tmp, bytes)?;
+    if let Err(e) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(e);
+    }
+    sync_dir(path.parent());
+    Ok(())
+}
+
+/// Best-effort flush of a directory entry (Unix only); failures are ignored.
+fn sync_dir(dir: Option<&Path>) {
+    #[cfg(unix)]
+    if let Some(dir) = dir {
+        let dir = if dir.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            dir
+        };
+        let _ = File::open(dir).and_then(|d| d.sync_all());
+    }
+    #[cfg(not(unix))]
+    let _ = dir;
 }
 
 pub fn write_vault(dir: &Path, bytes: &[u8]) -> io::Result<()> {
@@ -62,9 +115,34 @@ pub fn write_vault(dir: &Path, bytes: &[u8]) -> io::Result<()> {
         let _ = fs::remove_file(&tmp);
         return Err(e);
     }
-    #[cfg(unix)]
-    File::open(dir)?.sync_all()?;
+    sync_dir(Some(dir));
     Ok(())
+}
+
+/// True when at least one of bak1..3 exists as a file.
+pub fn any_backup_exists(dir: &Path) -> bool {
+    (1..=BACKUP_COUNT).any(|n| backup_path(dir, n).is_file())
+}
+
+/// Restores the most recent existing backup (bak1, else bak2, else bak3) as the live vault.
+/// Returns `NotFound` when there is none.
+pub fn restore_latest_backup(dir: &Path) -> io::Result<()> {
+    for n in 1..=BACKUP_COUNT {
+        match fs::read(backup_path(dir, n)) {
+            Ok(bytes) => return write_file_atomic(&vault_path(dir), &bytes),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Err(io::ErrorKind::NotFound.into())
+}
+
+/// Removes backup `n`; an absent file is success.
+pub fn remove_backup(dir: &Path, n: usize) -> io::Result<()> {
+    match fs::remove_file(backup_path(dir, n)) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        other => other,
+    }
 }
 
 pub fn read_vault(dir: &Path) -> io::Result<Vec<u8>> {
@@ -123,6 +201,99 @@ mod tests {
         assert!(write_vault(d.path(), b"new").is_err());
         assert_eq!(read_vault(d.path()).unwrap(), b"old");
         assert!(d.path().join(TMP_FILE).is_dir());
+    }
+
+    #[test]
+    fn rotation_is_skipped_when_bak1_matches_vault() {
+        let d = tempfile::tempdir().unwrap();
+        for v in 1..=4 {
+            write_vault(d.path(), format!("v{v}").as_bytes()).unwrap();
+        }
+        // vault = v4, bak1..3 = v3, v2, v1. First call copies v4 into bak1.
+        rotate_backups(d.path()).unwrap();
+        rotate_backups(d.path()).unwrap();
+        assert_eq!(fs::read(backup_path(d.path(), 1)).unwrap(), b"v4");
+        assert_eq!(fs::read(backup_path(d.path(), 2)).unwrap(), b"v3");
+        assert_eq!(fs::read(backup_path(d.path(), 3)).unwrap(), b"v2");
+    }
+
+    #[test]
+    fn rotation_is_idempotent_for_identical_content() {
+        let d = tempfile::tempdir().unwrap();
+        for v in 1..=4 {
+            write_vault(d.path(), format!("v{v}").as_bytes()).unwrap();
+        }
+        // The first identical write backs v4 up; repeats must not push older backups out.
+        write_vault(d.path(), b"v4").unwrap();
+        write_vault(d.path(), b"v4").unwrap();
+        assert_eq!(fs::read(backup_path(d.path(), 1)).unwrap(), b"v4");
+        assert_eq!(fs::read(backup_path(d.path(), 2)).unwrap(), b"v3");
+        assert_eq!(fs::read(backup_path(d.path(), 3)).unwrap(), b"v2");
+    }
+
+    #[test]
+    fn restore_latest_backup_copies_bak1() {
+        let d = tempfile::tempdir().unwrap();
+        write_vault(d.path(), b"v1").unwrap();
+        write_vault(d.path(), b"v2").unwrap();
+        fs::write(vault_path(d.path()), b"corrupt").unwrap();
+        restore_latest_backup(d.path()).unwrap();
+        assert_eq!(read_vault(d.path()).unwrap(), b"v1");
+        assert!(!d.path().join(TMP_FILE).exists());
+    }
+
+    #[test]
+    fn restore_uses_oldest_when_newer_missing() {
+        let d = tempfile::tempdir().unwrap();
+        fs::write(backup_path(d.path(), 2), b"old").unwrap();
+        restore_latest_backup(d.path()).unwrap();
+        assert_eq!(read_vault(d.path()).unwrap(), b"old");
+    }
+
+    #[test]
+    fn restore_without_backup_is_not_found() {
+        let d = tempfile::tempdir().unwrap();
+        let err = restore_latest_backup(d.path()).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn any_backup_exists_detects_each_backup() {
+        let d = tempfile::tempdir().unwrap();
+        assert!(!any_backup_exists(d.path()));
+        for n in 1..=BACKUP_COUNT {
+            fs::write(backup_path(d.path(), n), b"x").unwrap();
+            assert!(any_backup_exists(d.path()));
+            fs::remove_file(backup_path(d.path(), n)).unwrap();
+            assert!(!any_backup_exists(d.path()));
+        }
+    }
+
+    #[test]
+    fn write_file_atomic_replaces_content() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("f.bin");
+        write_file_atomic(&p, b"one").unwrap();
+        write_file_atomic(&p, b"two").unwrap();
+        assert_eq!(fs::read(&p).unwrap(), b"two");
+    }
+
+    #[test]
+    fn write_file_atomic_leaves_no_tmp() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("f.bin");
+        write_file_atomic(&p, b"one").unwrap();
+        assert!(!d.path().join("f.bin.tmp").exists());
+        assert_eq!(fs::read_dir(d.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn remove_backup_missing_is_ok() {
+        let d = tempfile::tempdir().unwrap();
+        remove_backup(d.path(), 1).unwrap();
+        fs::write(backup_path(d.path(), 2), b"x").unwrap();
+        remove_backup(d.path(), 2).unwrap();
+        assert!(!backup_path(d.path(), 2).exists());
     }
 
     #[test]
