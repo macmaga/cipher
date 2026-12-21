@@ -3,6 +3,7 @@ import { t } from "../../i18n";
 import { isApiError } from "../../lib/api";
 import { useClient } from "../../lib/ClientContext";
 import { passwordScore } from "../../lib/strength";
+import { useVault } from "../../store/VaultStore";
 import { Button } from "../ui/Button";
 import { TextField } from "../ui/TextField";
 import { StrengthMeter } from "../vault/StrengthMeter";
@@ -17,6 +18,7 @@ const MIN_SCORE = 3;
  */
 export function SecuritySection() {
   const client = useClient();
+  const { markPasswordChanged } = useVault();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -41,6 +43,8 @@ export function SecuritySection() {
     const [oldValue, newValue] = [current, next];
     try {
       await client.changeMasterPassword(oldValue, newValue);
+      // Recorded in the store too: a lock can unmount this panel before the message shows.
+      markPasswordChanged();
       setDone(true);
     } catch (err) {
       setError(isApiError(err) && err.message ? err.message : t.settings.security.genericError);

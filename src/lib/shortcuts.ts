@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { t } from "../i18n";
-import { hasOpenDialog } from "../components/ui/useDialogFocus";
+import { hasOpenDialog } from "./dialogStack";
 import { currentPlatform, type Platform } from "./platform";
 
 /** Shortcuts handled by the global listener. */

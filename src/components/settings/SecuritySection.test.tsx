@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ClientProvider } from "../../lib/ClientContext";
 import { createDemoClient } from "../../lib/demoClient";
+import { VaultProvider } from "../../store/VaultStore";
 import { SecuritySection } from "./SecuritySection";
 
 const CURRENT = "Trombone-Velo-Grenier-47!";
@@ -13,7 +14,9 @@ async function setup() {
   await client.createVault(CURRENT);
   const view = render(
     <ClientProvider client={client}>
-      <SecuritySection />
+      <VaultProvider>
+        <SecuritySection />
+      </VaultProvider>
     </ClientProvider>,
   );
   return { client, ...view };

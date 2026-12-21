@@ -19,6 +19,12 @@ export interface VaultState {
   filter: Filter;
   query: string;
   sort: SortKey;
+  /**
+   * Set when the master password was changed during this session; shown once on the lock
+   * screen (a lock can land right after the change and hide its success message), cleared by
+   * the next unlock.
+   */
+  passwordChanged: boolean;
 }
 
 export type VaultAction =
@@ -28,6 +34,7 @@ export type VaultAction =
   | { type: "filter"; filter: Filter }
   | { type: "query"; query: string }
   | { type: "sort"; sort: SortKey }
+  | { type: "passwordChanged" }
   | { type: "locked" };
 
 export const initialVaultState: VaultState = {
@@ -37,12 +44,20 @@ export const initialVaultState: VaultState = {
   filter: { kind: "all" },
   query: "",
   sort: "name",
+  passwordChanged: false,
 };
 
 export function vaultReducer(state: VaultState, action: VaultAction): VaultState {
   switch (action.type) {
     case "status":
-      return { ...state, status: action.status };
+      return {
+        ...state,
+        status: action.status,
+        passwordChanged:
+          action.status === "unlocked" && state.status !== "unlocked"
+            ? false
+            : state.passwordChanged,
+      };
     case "entries":
       return {
         ...state,
@@ -57,8 +72,15 @@ export function vaultReducer(state: VaultState, action: VaultAction): VaultState
       return { ...state, query: action.query };
     case "sort":
       return { ...state, sort: action.sort };
+    case "passwordChanged":
+      return { ...state, passwordChanged: true };
     case "locked":
-      return { ...initialVaultState, status: "locked", sort: state.sort };
+      return {
+        ...initialVaultState,
+        status: "locked",
+        sort: state.sort,
+        passwordChanged: state.passwordChanged,
+      };
   }
 }
 
@@ -71,6 +93,8 @@ export interface VaultContextValue extends VaultState {
   setSort: (sort: SortKey) => void;
   lock: () => Promise<void>;
   handleLocked: () => void;
+  /** Records a successful master password change (see `passwordChanged`). */
+  markPasswordChanged: () => void;
 }
 
 const VaultContext = createContext<VaultContextValue | null>(null);
@@ -108,6 +132,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   const setFilter = useCallback((filter: Filter) => dispatch({ type: "filter", filter }), []);
   const setQuery = useCallback((query: string) => dispatch({ type: "query", query }), []);
   const setSort = useCallback((sort: SortKey) => dispatch({ type: "sort", sort }), []);
+  const markPasswordChanged = useCallback(() => dispatch({ type: "passwordChanged" }), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -138,6 +163,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       setSort,
       lock,
       handleLocked,
+      markPasswordChanged,
     }),
     [
       state,
@@ -149,6 +175,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       setSort,
       lock,
       handleLocked,
+      markPasswordChanged,
     ],
   );
 

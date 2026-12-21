@@ -35,6 +35,18 @@ export function Main() {
   const [mode, setMode] = useState<EntrySheetMode>({ kind: "create" });
   const [loadError, setLoadError] = useState<string | null>(null);
 
+  // The copy and trash shortcuts need the focus in the list or the detail. After a sidebar
+  // filter click, a sheet or the settings closing, or an unlock, the focus would sit in the
+  // sidebar (or on nothing) while an entry is visibly selected: give it back to the list.
+  // Bumped to request it; the effect runs after the dialogs' own focus restore (all effect
+  // cleanups of a commit run before its new effects).
+  const listRef = useRef<HTMLUListElement>(null);
+  const [listFocusRequest, setListFocusRequest] = useState(0);
+  const focusListLater = useCallback(() => setListFocusRequest((n) => n + 1), []);
+  useEffect(() => {
+    if (listFocusRequest > 0) listRef.current?.focus();
+  }, [listFocusRequest]);
+
   // The error (and its banner) is cleared only once a load succeeds.
   const loadEntries = useCallback(
     () =>
@@ -52,8 +64,13 @@ export function Main() {
   );
 
   useEffect(() => {
-    if (status === "unlocked") void loadEntries();
-  }, [status, loadEntries]);
+    if (status !== "unlocked") return;
+    void loadEntries().then((ok) => {
+      // Right after an unlock nothing has the focus yet (the lock screen is gone).
+      const active = document.activeElement;
+      if (ok && (active === null || active === document.body)) focusListLater();
+    });
+  }, [status, loadEntries, focusListLater]);
 
   function openSheet(next: EntrySheetMode) {
     setMode(next);
@@ -110,11 +127,12 @@ export function Main() {
           />
         ) : null}
         <div className={styles.main}>
-          <Sidebar onOpenSettings={() => setSettingsOpen(true)} />
+          <Sidebar onOpenSettings={() => setSettingsOpen(true)} onFilterSelected={focusListLater} />
           <ItemList
             onCreate={() => openSheet({ kind: "create" })}
             onOpenGenerator={() => setGeneratorOpen(true)}
             searchRef={searchRef}
+            listRef={listRef}
           />
           <DetailPane ref={detailRef} onEdit={(entry) => openSheet({ kind: "edit", entry })} />
         </div>
@@ -123,17 +141,32 @@ export function Main() {
           <EntrySheet
             open={open}
             mode={mode}
-            onClose={() => setOpen(false)}
+            onClose={() => {
+              setOpen(false);
+              focusListLater();
+            }}
             onSaved={(detail) => void onSaved(detail)}
           />
         ) : null}
         {/* Same for the generator: a generated password never outlives the session. */}
         {status === "unlocked" ? (
-          <GeneratorSheet open={generatorOpen} onClose={() => setGeneratorOpen(false)} />
+          <GeneratorSheet
+            open={generatorOpen}
+            onClose={() => {
+              setGeneratorOpen(false);
+              focusListLater();
+            }}
+          />
         ) : null}
         {/* Same for the settings: closed (and unmounted) at once when the vault locks. */}
         {status === "unlocked" ? (
-          <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+          <SettingsPanel
+            open={settingsOpen}
+            onClose={() => {
+              setSettingsOpen(false);
+              focusListLater();
+            }}
+          />
         ) : null}
       </ToastProvider>
     </div>

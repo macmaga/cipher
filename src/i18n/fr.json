@@ -4,6 +4,9 @@
     "tauriRequired": "Cipher doit être lancé depuis l’application.",
     "statusError": "Impossible de lire l’état du coffre."
   },
+  "errors": {
+    "unexpected": "Une erreur inattendue est survenue"
+  },
   "window": {
     "close": "Fermer",
     "minimize": "Réduire",
@@ -35,7 +38,8 @@
     "password": "Mot de passe maître",
     "unlock": "Déverrouiller",
     "retryIn": "Réessayez dans {seconds} s",
-    "tooMany": "Trop de tentatives. Patientez avant de réessayer."
+    "tooMany": "Trop de tentatives. Patientez avant de réessayer.",
+    "passwordChanged": "Mot de passe maître modifié. Déverrouillez avec le nouveau."
   },
   "restore": {
     "title": "Sauvegarde trouvée",

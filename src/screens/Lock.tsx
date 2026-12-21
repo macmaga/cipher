@@ -9,7 +9,13 @@ import { TextField } from "../components/ui/TextField";
 import onboarding from "./Onboarding.module.css";
 import styles from "./Lock.module.css";
 
-export function Lock({ onUnlocked }: { onUnlocked: () => void }) {
+interface LockProps {
+  onUnlocked: () => void;
+  /** The master password was changed just before this lock: say so once. */
+  passwordChanged?: boolean;
+}
+
+export function Lock({ onUnlocked, passwordChanged = false }: LockProps) {
   const client = useClient();
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
@@ -73,6 +79,11 @@ export function Lock({ onUnlocked }: { onUnlocked: () => void }) {
         </div>
         <h1 className={onboarding.title}>{t.lock.title}</h1>
         <p className={onboarding.subtitle}>{t.lock.subtitle}</p>
+        {passwordChanged ? (
+          <p role="status" className={styles.notice}>
+            {t.lock.passwordChanged}
+          </p>
+        ) : null}
 
         <div ref={fieldWrap}>
           <TextField

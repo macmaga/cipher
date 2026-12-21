@@ -1,3 +1,4 @@
+import { intlLocale } from "../i18n";
 import type { EntrySummary } from "./api";
 
 export type Filter =
@@ -22,7 +23,8 @@ export function filterEntries(list: EntrySummary[], filter: Filter): EntrySummar
   }
 }
 
-const COLLATOR = new Intl.Collator("fr", { sensitivity: "base" });
+/** Case- and accent-insensitive comparison in the current locale. */
+const collator = () => new Intl.Collator(intlLocale(), { sensitivity: "base" });
 
 function normalize(s: string): string {
   return s.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
@@ -40,7 +42,8 @@ export function searchEntries(list: EntrySummary[], query: string): EntrySummary
 export function sortEntries(list: EntrySummary[], sort: SortKey): EntrySummary[] {
   const copy = [...list];
   if (sort === "updated") return copy.sort((a, b) => b.updatedAt - a.updatedAt);
-  return copy.sort((a, b) => COLLATOR.compare(a.title, b.title));
+  const { compare } = collator();
+  return copy.sort((a, b) => compare(a.title, b.title));
 }
 
 export function countByFilter(
@@ -59,5 +62,5 @@ export function countByFilter(
 export function allTags(list: EntrySummary[]): string[] {
   const tags = new Set<string>();
   for (const e of list) if (e.deletedAt === null) e.tags.forEach((t) => tags.add(t));
-  return [...tags].sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }));
+  return [...tags].sort(collator().compare);
 }

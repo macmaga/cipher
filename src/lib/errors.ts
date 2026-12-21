@@ -1,7 +1,8 @@
+import { t } from "../i18n";
 import { isApiError } from "./api";
 
 export function errorMessage(e: unknown): string {
-  return isApiError(e) ? e.message : "Une erreur inattendue est survenue";
+  return isApiError(e) ? e.message : t.errors.unexpected;
 }
 
 /** Milliseconds to wait before the next unlock attempt, if the error carries one. */

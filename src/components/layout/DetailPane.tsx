@@ -1,6 +1,6 @@
 import { Copy, ExternalLink, KeyRound, Star, Trash2, Undo2 } from "lucide-react";
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
-import { format, t } from "../../i18n";
+import { format, intlLocale, t } from "../../i18n";
 import type { CopyField, EntryDetail } from "../../lib/api";
 import { useClient } from "../../lib/ClientContext";
 import { errorMessage } from "../../lib/errors";
@@ -15,8 +15,8 @@ import { hasCredentials, isHttpUrl } from "../../lib/url";
 import { Avatar } from "./Avatar";
 import styles from "./DetailPane.module.css";
 
-const dateFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short" });
-const formatDate = (ms: number) => dateFormat.format(new Date(ms));
+const formatDate = (ms: number) =>
+  new Intl.DateTimeFormat(intlLocale(), { dateStyle: "long", timeStyle: "short" }).format(ms);
 
 function RowButton({
   label,

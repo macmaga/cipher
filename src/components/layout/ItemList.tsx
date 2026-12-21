@@ -19,9 +19,11 @@ interface ItemListProps {
   onOpenGenerator?: () => void;
   /** The search field, focused by the Cmd/Ctrl+F shortcut. */
   searchRef?: Ref<HTMLInputElement>;
+  /** The entry listbox (absent while the list is empty): Main moves the focus back to it. */
+  listRef?: Ref<HTMLUListElement>;
 }
 
-export function ItemList({ onCreate, onOpenGenerator, searchRef }: ItemListProps) {
+export function ItemList({ onCreate, onOpenGenerator, searchRef, listRef }: ItemListProps) {
   const platform = currentPlatform();
   const { entries, filter, query, sort, selectedId, select, setQuery, setSort } = useVault();
   const reduced = useReducedMotion();
@@ -76,7 +78,7 @@ export function ItemList({ onCreate, onOpenGenerator, searchRef }: ItemListProps
   }
 
   return (
-    <section className={styles.pane} aria-label={t.list.label} data-shortcut-scope="entries">
+    <section className={styles.pane} aria-label={t.list.label}>
       <div className={styles.toolbar}>
         <div className={styles.search}>
           <Search size={14} className={styles.searchIcon} aria-hidden="true" />
@@ -130,7 +132,10 @@ export function ItemList({ onCreate, onOpenGenerator, searchRef }: ItemListProps
       ) : (
         <ul
           className={styles.list}
+          ref={listRef}
           role="listbox"
+          // Copy and trash shortcuts act only from here or the detail, not from the toolbar.
+          data-shortcut-scope="entries"
           tabIndex={0}
           aria-label={t.list.label}
           aria-activedescendant={selectedVisible ? `entry-${selectedId}` : undefined}

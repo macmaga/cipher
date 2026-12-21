@@ -213,6 +213,41 @@ describe("screens", () => {
     expect(within(again).getByLabelText<HTMLInputElement>("Nouveau mot de passe").value).toBe("");
   });
 
+  it("lock_during_password_change_shows_the_outcome_on_the_lock_screen", async () => {
+    const user = userEvent.setup();
+    const client = await unlockedSeededClient();
+    const NEW = "Cheval-Lampe-Orage-91?";
+    // Worst ordering: the vault-locked event reaches the front before the change resolves
+    // (the panel is already unmounted when the success arrives).
+    const change = client.changeMasterPassword.bind(client);
+    client.changeMasterPassword = async (current, next) => {
+      await change(current, next);
+      await client.lockVault();
+    };
+    renderApp(fakeApi(), client);
+
+    await user.click(await screen.findByRole("button", { name: "Réglages" }));
+    const panel = await screen.findByRole("dialog", { name: "Réglages" });
+    await user.click(within(panel).getByRole("button", { name: "Sécurité" }));
+    await user.type(within(panel).getByLabelText("Mot de passe actuel"), MASTER);
+    await user.type(within(panel).getByLabelText("Nouveau mot de passe"), NEW);
+    await user.type(within(panel).getByLabelText("Confirmer le nouveau mot de passe"), NEW);
+    await user.click(within(panel).getByRole("button", { name: "Changer le mot de passe" }));
+
+    await screen.findByRole("heading", { name: "Cipher est verrouillé" });
+    expect(
+      await screen.findByText("Mot de passe maître modifié. Déverrouillez avec le nouveau."),
+    ).toBeInTheDocument();
+
+    // One-shot: gone after the next unlock, and not shown at the following lock.
+    await user.type(screen.getByLabelText("Mot de passe maître"), NEW);
+    await user.click(screen.getByRole("button", { name: "Déverrouiller" }));
+    await screen.findByRole("option", { name: /Banque \(exemple\)/ });
+    await act(() => client.lockVault());
+    await screen.findByRole("heading", { name: "Cipher est verrouillé" });
+    expect(screen.queryByText(/Déverrouillez avec le nouveau/)).toBeNull();
+  });
+
   it("lock_keeps_the_blurred_ui_inert_until_the_transition_ends", async () => {
     const user = userEvent.setup();
     renderApp(fakeApi(), await unlockedSeededClient());

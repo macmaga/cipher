@@ -38,3 +38,10 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.notice {
+  margin: 0;
+  font-size: 13px;
+  text-align: center;
+  color: var(--success-strong);
+}

@@ -20,7 +20,7 @@ const LOCK_MS = 250;
 const LOCK_S = LOCK_MS / 1000;
 
 function VaultScreens() {
-  const { status, refreshStatus } = useVault();
+  const { status, refreshStatus, passwordChanged } = useVault();
   const reduced = useReducedMotion();
   const [error, setError] = useState<string | null>(null);
 
@@ -67,7 +67,8 @@ function VaultScreens() {
   let screen = null;
   if (status === "no_vault") screen = <Onboarding onCreated={reload} />;
   else if (status === "restorable") screen = <Restore onRestored={reload} />;
-  else if (status === "locked") screen = <Lock onUnlocked={reload} />;
+  else if (status === "locked")
+    screen = <Lock onUnlocked={reload} passwordChanged={passwordChanged} />;
 
   const showMain = status === "unlocked" || locking;
   const lockedOut = reduced ? { opacity: 0 } : { filter: "blur(20px)" };

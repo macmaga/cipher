@@ -47,6 +47,21 @@ describe("Lock", () => {
     await vi.waitFor(() => expect(onUnlocked).toHaveBeenCalledTimes(1));
   });
 
+  it("password_changed_notice_is_shown_only_when_asked", () => {
+    const client = createDemoClient({ password: PASSWORD });
+    const { unmount } = render(
+      <ClientProvider client={client}>
+        <Lock onUnlocked={() => {}} passwordChanged />
+      </ClientProvider>,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Mot de passe maître modifié. Déverrouillez avec le nouveau.",
+    );
+    unmount();
+    setup(client);
+    expect(screen.queryByText(/Déverrouillez avec le nouveau/)).toBeNull();
+  });
+
   it("enter_submits", async () => {
     const { onUnlocked, user } = setup(createDemoClient({ password: PASSWORD }));
     await user.type(field(), `${PASSWORD}{Enter}`);

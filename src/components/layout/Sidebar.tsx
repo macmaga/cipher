@@ -11,7 +11,13 @@ function sameFilter(a: Filter, b: Filter): boolean {
   return a.kind === b.kind && (a.kind !== "tag" || (b.kind === "tag" && a.tag === b.tag));
 }
 
-export function Sidebar({ onOpenSettings }: { onOpenSettings: () => void }) {
+interface SidebarProps {
+  onOpenSettings: () => void;
+  /** Called after a filter click (Main then gives the focus back to the entry list). */
+  onFilterSelected?: () => void;
+}
+
+export function Sidebar({ onOpenSettings, onFilterSelected }: SidebarProps) {
   const { entries, filter, setFilter, lock } = useVault();
   const platform = currentPlatform();
   const counts = useMemo(() => countByFilter(entries), [entries]);
@@ -34,7 +40,10 @@ export function Sidebar({ onOpenSettings }: { onOpenSettings: () => void }) {
           className={styles.item}
           data-active={active}
           aria-current={active ? "true" : undefined}
-          onClick={() => setFilter(target)}
+          onClick={() => {
+            setFilter(target);
+            onFilterSelected?.();
+          }}
         >
           <span className={styles.icon} aria-hidden="true">
             {icon}

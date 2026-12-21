@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 import fr from "./fr.json";
-import { LOCALES, format, setLocale, t } from "./index";
+import { LOCALES, intlLocale, format, setLocale, t } from "./index";
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -24,6 +24,23 @@ describe("i18n", () => {
     expect(format("a {x} b {y} {x}", { x: 1, y: "z" })).toBe("a 1 b z 1");
     expect(format("garde {inconnu}", {})).toBe("garde {inconnu}");
     expect(format(t.toast.copied, { seconds: 30 })).toContain("30 s");
+  });
+
+  it("intl_locale_follows_the_current_locale", () => {
+    setLocale("fr");
+    expect(intlLocale()).toBe("fr-FR");
+  });
+
+  it("no_hard_coded_locales_outside_i18n", () => {
+    const src = resolve(__dirname, "..");
+    const i18nDir = resolve(__dirname);
+    const offenders = sourceFiles(src).filter((file) => {
+      if (resolve(file).startsWith(i18nDir + sep) || /\.test\.tsx?$/.test(file)) return false;
+      return /Intl\.\w+\(\s*["']|localeCompare\([^)]*,\s*["']|toLocale\w*String\(\s*["']/.test(
+        readFileSync(file, "utf8"),
+      );
+    });
+    expect(offenders).toEqual([]);
   });
 
   it("no_direct_fr_json_imports_outside_i18n", () => {

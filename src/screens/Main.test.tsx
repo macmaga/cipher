@@ -186,9 +186,13 @@ describe("Main lock", () => {
     expect(await screen.findByRole("dialog", { name: "Réglages" })).toBeInTheDocument();
   });
 
-  it("focus_returns_to_settings_button_after_closing", async () => {
+  it("focus_returns_to_settings_button_after_closing_when_no_list", async () => {
     const user = userEvent.setup();
-    renderMain(await seededClient());
+    // Empty vault: no entry list to take the focus back.
+    const client = createDemoClient({ delayMs: 0 });
+    await client.createVault("password-1");
+    renderMain(client);
+    await screen.findByText("Aucun élément");
     const button = await screen.findByRole("button", { name: "Réglages" });
     await user.click(button);
     await screen.findByRole("dialog", { name: "Réglages" });
@@ -296,6 +300,73 @@ describe("Main shortcuts", () => {
     await user.keyboard("{Control>}c{/Control}");
     await new Promise((r) => setTimeout(r, 20));
     expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("ctrl_c_copies_after_closing_settings", async () => {
+    const { user, client } = await ready();
+    const spy = vi.spyOn(client, "copyEntryField");
+    await selectBanque(user);
+    await user.click(screen.getByRole("button", { name: "Réglages" }));
+    await screen.findByRole("dialog", { name: "Réglages" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("listbox", { name: "Éléments" })).toHaveFocus();
+    await user.keyboard("{Control>}c{/Control}");
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    expect(spy.mock.calls[0][1]).toBe("password");
+  });
+
+  it("ctrl_c_copies_after_closing_a_sheet", async () => {
+    const { user, client } = await ready();
+    const spy = vi.spyOn(client, "copyEntryField");
+    await selectBanque(user);
+    await user.click(screen.getByRole("button", { name: "Nouvel élément" }));
+    await screen.findByRole("dialog", { name: "Nouvel élément" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("listbox", { name: "Éléments" })).toHaveFocus();
+    await user.keyboard("{Control>}c{/Control}");
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+  });
+
+  it("ctrl_c_copies_after_a_sidebar_filter_click", async () => {
+    const { user, client } = await ready();
+    const spy = vi.spyOn(client, "copyEntryField");
+    await selectBanque(user);
+    // The filter keeps the selected entry visible: the focus goes back to the list.
+    await user.click(screen.getByRole("button", { name: /Tous les éléments/ }));
+    await waitFor(() => expect(screen.getByRole("listbox", { name: "Éléments" })).toHaveFocus());
+    await user.keyboard("{Control>}c{/Control}");
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    expect(spy.mock.calls[0][1]).toBe("password");
+  });
+
+  it("delete_with_focus_on_list_toolbar_does_nothing", async () => {
+    const { user, client } = await ready();
+    const spy = vi.spyOn(client, "trashEntry");
+    await selectBanque(user);
+    screen.getByRole("button", { name: "Nouvel élément" }).focus();
+    await user.keyboard("{Delete}");
+    screen.getByRole("button", { name: "Générateur" }).focus();
+    await user.keyboard("{Delete}");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(spy).not.toHaveBeenCalled();
+    expect(screen.getByRole("option", { name: /Banque \(exemple\)/ })).toBeInTheDocument();
+  });
+
+  it("unlock_puts_the_focus_on_the_list", async () => {
+    const { client } = await ready();
+    await act(async () => {
+      await probe.current?.lock();
+    });
+    await waitFor(() => expect(probe.current?.status).toBe("locked"));
+    (document.activeElement as HTMLElement | null)?.blur();
+    await act(async () => {
+      await client.unlockVault("password-1");
+      await probe.current?.refreshStatus();
+    });
+    await screen.findByRole("option", { name: /Banque \(exemple\)/ });
+    await waitFor(() => expect(screen.getByRole("listbox", { name: "Éléments" })).toHaveFocus());
   });
 
   it("ctrl_b_copies_username", async () => {
