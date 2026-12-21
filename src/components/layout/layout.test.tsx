@@ -227,7 +227,7 @@ describe("ItemList selection follows visibility", () => {
     await findRows();
     screen.getByRole("listbox").focus();
     await user.keyboard("{End}");
-    expect(rows().at(-1)).toHaveAttribute("aria-selected", "true");
+    expect(rows()[rows().length - 1]).toHaveAttribute("aria-selected", "true");
     await user.keyboard("{Home}");
     expect(rows()[0]).toHaveAttribute("aria-selected", "true");
   });
