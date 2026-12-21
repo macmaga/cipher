@@ -23,6 +23,7 @@ const COMMANDS: &[&str] = &[
     "restore_entry",
     "delete_entry",
     "empty_trash",
+    "generate_password",
 ];
 
 fn main() {

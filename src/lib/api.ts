@@ -96,6 +96,30 @@ export const restoreEntry = (id: string) => invoke<void>("restore_entry", { id }
 export const deleteEntry = (id: string) => invoke<void>("delete_entry", { id });
 export const emptyTrash = () => invoke<number>("empty_trash");
 
+export type PassphraseSeparator = "hyphen" | "space" | "period" | "underscore" | "comma";
+
+export type GeneratorOptions =
+  | {
+      mode: "random";
+      length: number;
+      lowercase: boolean;
+      uppercase: boolean;
+      digits: boolean;
+      symbols: boolean;
+      excludeAmbiguous: boolean;
+    }
+  | {
+      mode: "passphrase";
+      words: number;
+      separator: PassphraseSeparator;
+      capitalize: boolean;
+      includeNumber: boolean;
+      wordlist: "eff_en";
+    };
+
+export const generatePassword = (options: GeneratorOptions) =>
+  invoke<{ password: string; entropyBits: number }>("generate_password", { options });
+
 export const getWindowStyle = () => invoke<WindowStyle>("get_window_style");
 export const setWindowStyle = (style: WindowStyle) =>
   invoke<boolean>("set_window_style", { style });

@@ -2,11 +2,13 @@ pub mod commands;
 pub mod crypto;
 pub mod dto;
 pub mod format;
+pub mod generator;
 pub mod preferences;
 pub mod session;
 pub mod storage;
 pub mod vault;
 pub mod window;
+pub mod wordlist;
 
 use commands::{SessionState, WINDOW_STATE_FLAGS};
 use session::Session;
@@ -56,7 +58,8 @@ pub fn run() {
             commands::trash_entry,
             commands::restore_entry,
             commands::delete_entry,
-            commands::empty_trash
+            commands::empty_trash,
+            commands::generate_password
         ])
         .setup(|app| {
             let prefs = preferences::load(&preferences::preferences_path(app.handle()));

@@ -470,6 +470,7 @@ dependencies = [
  "cfg-if",
  "cipher 0.5.2",
  "cpufeatures",
+ "rand_core",
  "zeroize",
 ]
 
@@ -494,6 +495,7 @@ dependencies = [
  "chacha20poly1305",
  "getrandom 0.4.4",
  "poly1305",
+ "rand",
  "serde",
  "serde_json",
  "subtle",
@@ -2558,6 +2560,17 @@ name = "r-efi"
 version = "7.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
+
+[[package]]
+name = "rand"
+version = "0.10.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3c39e495a89562f371647a166266ac5e2e5e1734a9961edbf41222eab2697d7"
+dependencies = [
+ "chacha20",
+ "getrandom 0.4.4",
+ "rand_core",
+]
 
 [[package]]
 name = "rand_core"

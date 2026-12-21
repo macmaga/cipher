@@ -17,6 +17,14 @@ pub enum EntryKindTag {
     SecureNote,
 }
 
+/// Generated secret sent to the front for display or copy (the user asked for it).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GeneratedDto {
+    pub password: String,
+    pub entropy_bits: f64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EntrySummary {

@@ -8,7 +8,8 @@
 //! `async` and run their work through [`call`] (`spawn_blocking`). Only the `RunEvent::Exit` hook
 //! locks the mutex from the main thread, once, as the process ends.
 
-use crate::dto::{EntryDetail, EntryInput, EntrySummary, SessionError, VaultStatus};
+use crate::dto::{EntryDetail, EntryInput, EntrySummary, GeneratedDto, SessionError, VaultStatus};
+use crate::generator::{self, GeneratorOptions};
 use crate::preferences::{self, Preferences, WindowStyle};
 use crate::session::{self, Session};
 use crate::vault::{SecretText, now_millis};
@@ -307,6 +308,16 @@ pub async fn delete_entry(state: State<'_, SessionState>, id: Uuid) -> Result<()
 #[tauri::command]
 pub async fn empty_trash(state: State<'_, SessionState>) -> Result<usize, SessionError> {
     call(&state.0, Activity::Touch, |s| s.empty_trash()).await
+}
+
+/// Generates a password or passphrase. Does not touch the session: usable while locked.
+#[tauri::command]
+pub fn generate_password(options: GeneratorOptions) -> Result<GeneratedDto, SessionError> {
+    let generated = generator::generate(&options)?;
+    Ok(GeneratedDto {
+        password: generated.password.to_string(),
+        entropy_bits: generated.entropy_bits,
+    })
 }
 
 #[cfg(test)]
