@@ -1,0 +1,42 @@
+// Abstraction over the Rust commands so screens can run against a demo client in tests/dev.
+import * as api from "./api";
+
+export interface ApiClient {
+  vaultStatus: typeof api.vaultStatus;
+  createVault: typeof api.createVault;
+  unlockVault: typeof api.unlockVault;
+  lockVault: typeof api.lockVault;
+  restoreBackup: typeof api.restoreBackup;
+  reportActivity: typeof api.reportActivity;
+  listEntries: typeof api.listEntries;
+  getEntry: typeof api.getEntry;
+  revealPassword: typeof api.revealPassword;
+  createEntry: typeof api.createEntry;
+  updateEntry: typeof api.updateEntry;
+  duplicateEntry: typeof api.duplicateEntry;
+  trashEntry: typeof api.trashEntry;
+  restoreEntry: typeof api.restoreEntry;
+  deleteEntry: typeof api.deleteEntry;
+  emptyTrash: typeof api.emptyTrash;
+  onVaultLocked: typeof api.onVaultLocked;
+}
+
+export const realClient: ApiClient = {
+  vaultStatus: api.vaultStatus,
+  createVault: api.createVault,
+  unlockVault: api.unlockVault,
+  lockVault: api.lockVault,
+  restoreBackup: api.restoreBackup,
+  reportActivity: api.reportActivity,
+  listEntries: api.listEntries,
+  getEntry: api.getEntry,
+  revealPassword: api.revealPassword,
+  createEntry: api.createEntry,
+  updateEntry: api.updateEntry,
+  duplicateEntry: api.duplicateEntry,
+  trashEntry: api.trashEntry,
+  restoreEntry: api.restoreEntry,
+  deleteEntry: api.deleteEntry,
+  emptyTrash: api.emptyTrash,
+  onVaultLocked: api.onVaultLocked,
+};

@@ -1,0 +1,62 @@
+import type { EntrySummary } from "./api";
+
+export type Filter =
+  { kind: "all" | "favorites" | "logins" | "notes" | "trash" } | { kind: "tag"; tag: string };
+
+export type SortKey = "name" | "updated";
+
+export function filterEntries(list: EntrySummary[], filter: Filter): EntrySummary[] {
+  if (filter.kind === "trash") return list.filter((e) => e.deletedAt !== null);
+  const live = list.filter((e) => e.deletedAt === null);
+  switch (filter.kind) {
+    case "all":
+      return live;
+    case "favorites":
+      return live.filter((e) => e.favorite);
+    case "logins":
+      return live.filter((e) => e.kind === "login");
+    case "notes":
+      return live.filter((e) => e.kind === "secure_note");
+    case "tag":
+      return live.filter((e) => e.tags.includes(filter.tag));
+  }
+}
+
+function normalize(s: string): string {
+  return s.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
+}
+
+/** Matches title, URL and username; notes are not part of the summary so are not searched. */
+export function searchEntries(list: EntrySummary[], query: string): EntrySummary[] {
+  const q = normalize(query.trim());
+  if (q === "") return list;
+  return list.filter((e) =>
+    [e.title, e.url, e.username].some((f) => f !== null && normalize(f).includes(q)),
+  );
+}
+
+export function sortEntries(list: EntrySummary[], sort: SortKey): EntrySummary[] {
+  const copy = [...list];
+  if (sort === "updated") return copy.sort((a, b) => b.updatedAt - a.updatedAt);
+  const collator = new Intl.Collator("fr", { sensitivity: "base" });
+  return copy.sort((a, b) => collator.compare(a.title, b.title));
+}
+
+export function countByFilter(
+  list: EntrySummary[],
+): Record<"all" | "favorites" | "logins" | "notes" | "trash", number> {
+  return {
+    all: filterEntries(list, { kind: "all" }).length,
+    favorites: filterEntries(list, { kind: "favorites" }).length,
+    logins: filterEntries(list, { kind: "logins" }).length,
+    notes: filterEntries(list, { kind: "notes" }).length,
+    trash: filterEntries(list, { kind: "trash" }).length,
+  };
+}
+
+/** Sorted distinct tags of non-trashed entries. */
+export function allTags(list: EntrySummary[]): string[] {
+  const tags = new Set<string>();
+  for (const e of list) if (e.deletedAt === null) e.tags.forEach((t) => tags.add(t));
+  return [...tags].sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }));
+}
