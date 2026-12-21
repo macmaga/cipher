@@ -64,5 +64,33 @@
     "noResultsHint": "Essayez une autre recherche.",
     "trashEmpty": "La corbeille est vide",
     "untitled": "Sans titre"
+  },
+  "detail": {
+    "none": "Aucun élément sélectionné",
+    "noneHint": "Choisissez un élément dans la liste.",
+    "website": "Site web",
+    "username": "Nom d’utilisateur",
+    "password": "Mot de passe",
+    "notes": "Notes",
+    "text": "Texte",
+    "tags": "Étiquettes",
+    "favorite": "Favori",
+    "created": "Création",
+    "updated": "Modification",
+    "history": "Historique",
+    "historyItem": "Modifié le {date}",
+    "edit": "Modifier",
+    "duplicate": "Dupliquer",
+    "trash": "Mettre à la corbeille",
+    "restore": "Restaurer",
+    "deleteForever": "Supprimer définitivement",
+    "deleteTitle": "Supprimer définitivement ?",
+    "deleteMessage": "Cet élément sera supprimé pour toujours. Cette action est irréversible.",
+    "emptyTrash": "Vider la corbeille",
+    "emptyTrashTitle": "Vider la corbeille ?",
+    "emptyTrashMessage": "Tous les éléments de la corbeille seront supprimés pour toujours. Cette action est irréversible.",
+    "show": "Afficher le mot de passe",
+    "hide": "Masquer le mot de passe",
+    "loading": "Chargement…"
   }
 }

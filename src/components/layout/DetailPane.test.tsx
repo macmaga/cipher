@@ -1,0 +1,251 @@
+import { useEffect, type ReactNode } from "react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { ClientProvider } from "../../lib/ClientContext";
+import { createDemoClient, seedDemoEntries } from "../../lib/demoClient";
+import type { ApiClient } from "../../lib/client";
+import { VaultProvider, useVault, type VaultContextValue } from "../../store/VaultStore";
+import { DetailPane } from "./DetailPane";
+import { PasswordField } from "../vault/PasswordField";
+
+const probe: { current: VaultContextValue | null } = { current: null };
+function vault(): VaultContextValue {
+  if (!probe.current) throw new Error("probe not mounted");
+  return probe.current;
+}
+
+function Probe({ children }: { children: ReactNode }) {
+  const v = useVault();
+  useEffect(() => {
+    probe.current = v;
+  });
+  const { refreshEntries } = v;
+  useEffect(() => {
+    void refreshEntries();
+  }, [refreshEntries]);
+  return <>{children}</>;
+}
+
+async function seededClient(): Promise<ApiClient> {
+  const client = createDemoClient({ delayMs: 0 });
+  await client.createVault("password-1");
+  await seedDemoEntries(client);
+  return client;
+}
+
+function renderPane(client: ApiClient, onEdit: () => void = () => {}) {
+  return render(
+    <ClientProvider client={client}>
+      <VaultProvider>
+        <Probe>
+          <DetailPane onEdit={onEdit} />
+        </Probe>
+      </VaultProvider>
+    </ClientProvider>,
+  );
+}
+
+async function selectTitle(title: string) {
+  await waitFor(() => expect(vault().entries.length).toBeGreaterThan(0));
+  const entry = vault().entries.find((e) => e.title === title);
+  if (!entry) throw new Error("missing seed entry");
+  act(() => vault().select(entry.id));
+  return entry;
+}
+
+const BANQUE = "Exemple — Banque";
+
+describe("DetailPane", () => {
+  it("shows an empty state when nothing is selected", async () => {
+    renderPane(await seededClient());
+    expect(await screen.findByText("Aucun élément sélectionné")).toBeInTheDocument();
+  });
+
+  it("detail_shows_login_fields_without_password", async () => {
+    renderPane(await seededClient());
+    await selectTitle(BANQUE);
+    expect(await screen.findByRole("heading", { name: BANQUE })).toBeInTheDocument();
+    expect(screen.getByText("https://banque.example")).toBeInTheDocument();
+    expect(screen.getByText("jean.dupont")).toBeInTheDocument();
+    expect(screen.getByText("Site web")).toBeInTheDocument();
+    expect(screen.getByText("Nom d’utilisateur")).toBeInTheDocument();
+    expect(screen.getByText("Mot de passe")).toBeInTheDocument();
+    expect(screen.queryByText("demo-banque-1")).not.toBeInTheDocument();
+    expect(screen.getByText("finance")).toBeInTheDocument();
+    expect(screen.getByText("Création")).toBeInTheDocument();
+  });
+
+  it("reveal_fetches_and_hides_clears", async () => {
+    const user = userEvent.setup();
+    const client = await seededClient();
+    const spy = vi.spyOn(client, "revealPassword");
+    renderPane(client);
+    await selectTitle(BANQUE);
+    await screen.findByRole("heading", { name: BANQUE });
+    expect(spy).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Afficher le mot de passe" }));
+    expect(await screen.findByText("demo-banque-1")).toBeInTheDocument();
+    expect(spy).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "Masquer le mot de passe" }));
+    expect(screen.queryByText("demo-banque-1")).not.toBeInTheDocument();
+  });
+
+  it("revealed_password_is_cleared_on_selection_change", async () => {
+    const user = userEvent.setup();
+    renderPane(await seededClient());
+    await selectTitle(BANQUE);
+    await user.click(await screen.findByRole("button", { name: "Afficher le mot de passe" }));
+    expect(await screen.findByText("demo-banque-1")).toBeInTheDocument();
+    await selectTitle("Exemple — Courriel");
+    await screen.findByRole("heading", { name: "Exemple — Courriel" });
+    expect(screen.queryByText("demo-banque-1")).not.toBeInTheDocument();
+    expect(screen.queryByText("demo-mail-1")).not.toBeInTheDocument();
+    await selectTitle(BANQUE);
+    await screen.findByRole("heading", { name: BANQUE });
+    expect(screen.queryByText("demo-banque-1")).not.toBeInTheDocument();
+  });
+
+  it("ignores a late reveal response after the entry changed", async () => {
+    const user = userEvent.setup();
+    const client = await seededClient();
+    let release: (v: string) => void = () => {};
+    vi.spyOn(client, "revealPassword").mockImplementation(
+      () => new Promise<string>((resolve) => (release = resolve)),
+    );
+    renderPane(client);
+    await selectTitle(BANQUE);
+    await user.click(await screen.findByRole("button", { name: "Afficher le mot de passe" }));
+    await selectTitle("Exemple — Courriel");
+    await screen.findByRole("heading", { name: "Exemple — Courriel" });
+    await act(async () => {
+      release("late-secret");
+      await Promise.resolve();
+    });
+    expect(screen.queryByText("late-secret")).not.toBeInTheDocument();
+  });
+
+  it("secure_note_shows_text", async () => {
+    renderPane(await seededClient());
+    await selectTitle("Exemple — Code du portail");
+    expect(await screen.findByText("Code d’exemple : 1234 (fictif)")).toBeInTheDocument();
+    expect(screen.queryByText("Mot de passe")).not.toBeInTheDocument();
+  });
+
+  it("trash_then_restore", async () => {
+    const user = userEvent.setup();
+    renderPane(await seededClient());
+    const entry = await selectTitle(BANQUE);
+    await user.click(await screen.findByRole("button", { name: "Mettre à la corbeille" }));
+    await waitFor(() =>
+      expect(vault().entries.find((e) => e.id === entry.id)?.deletedAt).not.toBeNull(),
+    );
+    act(() => vault().setFilter({ kind: "trash" }));
+    act(() => vault().select(entry.id));
+    await user.click(await screen.findByRole("button", { name: "Restaurer" }));
+    await waitFor(() =>
+      expect(vault().entries.find((e) => e.id === entry.id)?.deletedAt).toBeNull(),
+    );
+  });
+
+  it("delete_requires_confirmation", async () => {
+    const user = userEvent.setup();
+    const client = await seededClient();
+    renderPane(client);
+    const entry = await selectTitle(BANQUE);
+    await user.click(await screen.findByRole("button", { name: "Mettre à la corbeille" }));
+    await waitFor(() =>
+      expect(vault().entries.find((e) => e.id === entry.id)?.deletedAt).toBeTruthy(),
+    );
+    act(() => vault().setFilter({ kind: "trash" }));
+    act(() => vault().select(entry.id));
+    await user.click(await screen.findByRole("button", { name: "Supprimer définitivement" }));
+    await screen.findByRole("dialog");
+    expect(vault().entries.some((e) => e.id === entry.id)).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Annuler" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(vault().entries.some((e) => e.id === entry.id)).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Supprimer définitivement" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Supprimer définitivement" }));
+    await waitFor(() => expect(vault().entries.some((e) => e.id === entry.id)).toBe(false));
+  });
+
+  it("empty_trash_requires_confirmation", async () => {
+    const user = userEvent.setup();
+    const client = await seededClient();
+    renderPane(client);
+    const entry = await selectTitle(BANQUE);
+    await client.trashEntry(entry.id);
+    act(() => vault().setFilter({ kind: "trash" }));
+    await act(() => vault().refreshEntries());
+    act(() => vault().select(null));
+    const spy = vi.spyOn(client, "emptyTrash");
+    await user.click(await screen.findByRole("button", { name: "Vider la corbeille" }));
+    expect(spy).not.toHaveBeenCalled();
+    await screen.findByRole("dialog");
+    await user.click(screen.getByRole("button", { name: "Annuler" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(spy).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Vider la corbeille" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Vider la corbeille" }));
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(vault().entries.some((e) => e.id === entry.id)).toBe(false));
+  });
+
+  it("duplicate_selects_copy", async () => {
+    const user = userEvent.setup();
+    renderPane(await seededClient());
+    const entry = await selectTitle(BANQUE);
+    await user.click(await screen.findByRole("button", { name: "Dupliquer" }));
+    expect(await screen.findByRole("heading", { name: `${BANQUE} (copie)` })).toBeInTheDocument();
+    expect(vault().selectedId).not.toBe(entry.id);
+    expect(vault().entries.some((e) => e.title === `${BANQUE} (copie)`)).toBe(true);
+  });
+
+  it("history_shows_dates_only", async () => {
+    const client = await seededClient();
+    renderPane(client);
+    const entry = await selectTitle(BANQUE);
+    await client.updateEntry(entry.id, {
+      title: BANQUE,
+      favorite: true,
+      tags: ["finance"],
+      folder: null,
+      fields: {
+        type: "login",
+        url: "https://banque.example",
+        username: "jean.dupont",
+        password: "changed-secret-2",
+        notes: "",
+      },
+    });
+    act(() => vault().select(null));
+    act(() => vault().select(entry.id));
+    expect(await screen.findByText(/Modifié le/)).toBeInTheDocument();
+    expect(screen.queryByText("demo-banque-1")).not.toBeInTheDocument();
+    expect(screen.queryByText("changed-secret-2")).not.toBeInTheDocument();
+  });
+
+  it("calls onEdit with the entry detail", async () => {
+    const user = userEvent.setup();
+    const onEdit = vi.fn();
+    renderPane(await seededClient(), onEdit);
+    await selectTitle(BANQUE);
+    await user.click(await screen.findByRole("button", { name: "Modifier" }));
+    expect(onEdit).toHaveBeenCalledWith(expect.objectContaining({ title: BANQUE }));
+  });
+});
+
+describe("PasswordField", () => {
+  it("is masked by default", async () => {
+    const client = await seededClient();
+    render(
+      <ClientProvider client={client}>
+        <PasswordField entryId="demo-1" />
+      </ClientProvider>,
+    );
+    expect(screen.getByText("••••••••••")).toBeInTheDocument();
+  });
+});

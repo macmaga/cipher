@@ -1,0 +1,109 @@
+.pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg);
+  font-size: var(--font-body);
+}
+
+.scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: 1;
+  min-height: 0;
+  padding: 24px;
+  overflow-y: auto;
+}
+
+.emptyWrap {
+  flex: 1;
+  min-height: 0;
+}
+
+.trashBar {
+  display: flex;
+  justify-content: flex-end;
+  padding: 10px 14px 0;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.headText {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-title);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.favorite {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--warning);
+  font-size: var(--font-section);
+}
+
+.multiline {
+  white-space: pre-wrap;
+}
+
+.tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.tag {
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: var(--selection);
+  color: var(--accent);
+  font-size: var(--font-section);
+}
+
+.section {
+  margin: 0 0 6px 4px;
+  color: var(--text-secondary);
+  font-size: var(--font-section);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.error {
+  margin: 0;
+  color: var(--danger);
+}
+
+.loading {
+  margin: 24px;
+  color: var(--text-secondary);
+}
