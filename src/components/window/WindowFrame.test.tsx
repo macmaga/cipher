@@ -107,16 +107,18 @@ describe("WindowFrame", () => {
     await waitFor(() => expect(screen.getByRole("group")).not.toHaveAttribute("data-inactive"));
   });
 
-  it("double-click on the empty title bar toggles maximize", async () => {
-    const { spies, bar, user } = setup();
-    await user.dblClick(bar);
-    expect(spies.toggleMaximize).toHaveBeenCalledTimes(1);
+  it("title bar empty area is a Tauri drag region", () => {
+    const { bar } = setup();
+    expect(bar).toHaveAttribute("data-tauri-drag-region");
+    expect(bar.querySelector("div[data-tauri-drag-region]")).not.toBeNull();
   });
 
-  it("double-click on a traffic light does not toggle maximize", async () => {
-    const { spies, user } = setup();
-    await user.dblClick(screen.getByRole("button", { name: "Réduire" }));
-    expect(spies.toggleMaximize).not.toHaveBeenCalled();
+  it("traffic lights are not drag regions", () => {
+    setup();
+    for (const button of screen.getAllByRole("button")) {
+      expect(button.tagName).toBe("BUTTON");
+      expect(button).not.toHaveAttribute("data-tauri-drag-region");
+    }
   });
 
   it("uses a fade only when reduced motion is requested", () => {
