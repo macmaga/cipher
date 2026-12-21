@@ -186,3 +186,111 @@ describe("EntrySheet", () => {
     expect(screen.getByLabelText("Mot de passe")).toHaveValue("");
   });
 });
+
+function deferred<T>() {
+  let resolve!: (v: T) => void;
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
+}
+
+describe("EntrySheet in-flight and edge cases", () => {
+  it("cannot_close_while_saving_and_saves_once", async () => {
+    const client = await makeClient();
+    const real = await existingLogin(client);
+    const d = deferred<EntryDetail>();
+    const spy = vi.spyOn(client, "createEntry").mockReturnValue(d.promise);
+    const { onSaved, onClose } = setup(client);
+    await userEvent.type(screen.getByLabelText("Titre"), "x");
+    const save = screen.getByRole("button", { name: "Enregistrer" });
+    await userEvent.dblClick(save);
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "Annuler" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Annuler" }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(spy).toHaveBeenCalledTimes(1);
+    d.resolve(real);
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("onsaved_throwing_does_not_show_save_error", async () => {
+    const client = await makeClient();
+    const onClose = vi.fn();
+    const onSaved = vi.fn(() => {
+      throw new Error("boom");
+    });
+    const errors: unknown[] = [];
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const handler = (e: PromiseRejectionEvent | Event) => e.preventDefault?.();
+    window.addEventListener("unhandledrejection", handler);
+    render(
+      <ClientProvider client={client}>
+        <EntrySheet open mode={{ kind: "create" }} onClose={onClose} onSaved={onSaved} />
+      </ClientProvider>,
+    );
+    await userEvent.type(screen.getByLabelText("Titre"), "x");
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    window.removeEventListener("unhandledrejection", handler);
+    expect(errors).toEqual([]);
+    expect(logged).toHaveBeenCalled();
+    logged.mockRestore();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it("switching_type_clears_incompatible_fields", async () => {
+    const client = await makeClient();
+    const spy = vi.spyOn(client, "createEntry");
+    const { onSaved } = setup(client);
+    await userEvent.type(screen.getByLabelText("Titre"), "T");
+    await userEvent.type(screen.getByLabelText("Mot de passe"), "secret");
+    await userEvent.click(screen.getByRole("radio", { name: "Note sécurisée" }));
+    await userEvent.type(screen.getByLabelText("Texte"), "abc");
+    await userEvent.click(screen.getByRole("radio", { name: "Identifiant" }));
+    expect(screen.getByLabelText("Mot de passe")).toHaveValue("");
+    await userEvent.click(screen.getByRole("radio", { name: "Note sécurisée" }));
+    expect(screen.getByLabelText("Texte")).toHaveValue("");
+    await userEvent.type(screen.getByLabelText("Texte"), "z");
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(spy.mock.calls[0]?.[0]).toMatchObject({
+      title: "T",
+      fields: { type: "secure_note", text: "z" },
+    });
+  });
+
+  it("password_input_attributes", async () => {
+    const client = await makeClient();
+    setup(client);
+    const pw = screen.getByLabelText("Mot de passe");
+    expect(pw).toHaveAttribute("type", "password");
+    expect(pw).toHaveAttribute("autocomplete", "new-password");
+    expect(pw).toHaveAttribute("spellcheck", "false");
+  });
+
+  it("edit_secure_note_keeps_folder", async () => {
+    const client = await makeClient();
+    const entry = await client.createEntry({
+      title: "Note",
+      favorite: false,
+      tags: [],
+      folder: "dossier",
+      fields: { type: "secure_note", text: "ancien" },
+    });
+    const spy = vi.spyOn(client, "updateEntry");
+    const { onSaved } = setup(client, { kind: "edit", entry });
+    expect(screen.getByLabelText("Texte")).toHaveValue("ancien");
+    expect(screen.queryByLabelText("Mot de passe")).not.toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Texte"), "!");
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(spy).toHaveBeenCalledWith(entry.id, {
+      title: "Note",
+      favorite: false,
+      tags: [],
+      folder: "dossier",
+      fields: { type: "secure_note", text: "ancien!" },
+    });
+  });
+});

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import fr from "../../i18n/fr.json";
 import type { EntryDetail, EntryInput } from "../../lib/api";
@@ -89,10 +89,18 @@ export function EntrySheet({ open, mode, onClose, onSaved }: EntrySheetProps) {
     setBusy(false);
   }
 
+  const passwordHintId = useId();
+  const tagsHintId = useId();
   const isEdit = mode.kind === "edit";
-  useEffect(() => {
-    inFlight.current = false;
-  }, [open]);
+  // A save in flight cannot be abandoned: ignore close requests until it settles.
+  const guardedClose = () => {
+    if (!busy) onClose();
+  };
+  function switchType(type: FormState["type"]) {
+    if (type === form.type) return;
+    const blank = initialState({ kind: "create" });
+    setForm((f) => ({ ...blank, type, title: f.title, tags: f.tags, favorite: f.favorite }));
+  }
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
@@ -108,7 +116,7 @@ export function EntrySheet({ open, mode, onClose, onSaved }: EntrySheetProps) {
       title: form.title.trim(),
       favorite: form.favorite,
       tags: parseTags(form.tags),
-      folder: null,
+      folder: mode.kind === "edit" ? mode.entry.folder : null,
     };
     const input: EntryInput =
       form.type === "login"
@@ -123,23 +131,36 @@ export function EntrySheet({ open, mode, onClose, onSaved }: EntrySheetProps) {
             },
           }
         : { ...base, fields: { type: "secure_note", text: form.text } };
+    let detail: EntryDetail;
     try {
-      const detail =
+      detail =
         mode.kind === "edit"
           ? await client.updateEntry(mode.entry.id, input)
           : await client.createEntry(input);
-      onSaved(detail);
-      onClose();
     } catch (e) {
       setError(errorMessage(e));
       setBusy(false);
       inFlight.current = false;
+      return;
     }
+    // Saved: callbacks run outside the try so a parent error is never shown as a save error.
+    setBusy(false);
+    inFlight.current = false;
+    try {
+      onSaved(detail);
+    } catch (e) {
+      console.error("onSaved handler failed", e);
+    }
+    onClose();
   }
 
   const isLogin = form.type === "login";
   return (
-    <Sheet open={open} title={isEdit ? fr.entry.editTitle : fr.entry.createTitle} onClose={onClose}>
+    <Sheet
+      open={open}
+      title={isEdit ? fr.entry.editTitle : fr.entry.createTitle}
+      onClose={guardedClose}
+    >
       <form className={styles.form} onSubmit={(e) => void submit(e)} noValidate>
         {!isEdit ? (
           <fieldset className={styles.group}>
@@ -157,7 +178,7 @@ export function EntrySheet({ open, mode, onClose, onSaved }: EntrySheetProps) {
                     name="entry-type"
                     value={value}
                     checked={form.type === value}
-                    onChange={() => set("type", value)}
+                    onChange={() => switchType(value)}
                   />
                   <span>{label}</span>
                 </label>
@@ -200,10 +221,10 @@ export function EntrySheet({ open, mode, onClose, onSaved }: EntrySheetProps) {
                 autoComplete="new-password"
                 spellCheck={false}
                 autoCapitalize="off"
-                aria-describedby={isEdit ? "entry-password-hint" : undefined}
+                aria-describedby={isEdit ? passwordHintId : undefined}
               />
               {isEdit ? (
-                <span id="entry-password-hint" className={styles.hint}>
+                <span id={passwordHintId} className={styles.hint}>
                   {fr.entry.passwordKeepHint}
                 </span>
               ) : null}
@@ -227,9 +248,9 @@ export function EntrySheet({ open, mode, onClose, onSaved }: EntrySheetProps) {
             value={form.tags}
             onChange={(e) => set("tags", e.target.value)}
             autoComplete="off"
-            aria-describedby="entry-tags-hint"
+            aria-describedby={tagsHintId}
           />
-          <span id="entry-tags-hint" className={styles.hint}>
+          <span id={tagsHintId} className={styles.hint}>
             {fr.entry.tagsHint}
           </span>
         </div>
@@ -247,7 +268,7 @@ export function EntrySheet({ open, mode, onClose, onSaved }: EntrySheetProps) {
           </span>
         ) : null}
         <div className={styles.actions}>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>
             {fr.ui.cancel}
           </Button>
           <Button variant="primary" type="submit" disabled={!canSave}>
