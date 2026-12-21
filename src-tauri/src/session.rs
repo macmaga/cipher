@@ -51,6 +51,12 @@ pub fn slept(previous_wall: SystemTime, now_wall: SystemTime) -> bool {
         .unwrap_or(false)
 }
 
+/// The injected `now` advanced by the real time spent since `started` (the KDF run), so that a
+/// failure delay starts when the attempt ends. Never panics on overflow.
+fn after(now: Instant, started: Instant) -> Instant {
+    now.checked_add(started.elapsed()).unwrap_or(now)
+}
+
 /// Failed-attempt counter shared by unlock and (later) master-password change.
 #[derive(Debug, Default)]
 struct Throttle {
@@ -65,11 +71,15 @@ impl Throttle {
             return Ok(());
         };
         let wait = retry_delay(self.failures);
-        let elapsed = now.saturating_duration_since(last);
-        if elapsed >= wait {
+        // Measured from the deadline: `last` may be later than an injected `now` (it includes the
+        // KDF duration of the failed attempt).
+        let Some(deadline) = last.checked_add(wait) else {
+            return Ok(());
+        };
+        let remaining = deadline.saturating_duration_since(now);
+        if remaining.is_zero() {
             return Ok(());
         }
-        let remaining = wait - elapsed;
         // Round up to the next millisecond so the front never retries a hair too early.
         let ms = remaining
             .as_nanos()
@@ -155,6 +165,7 @@ impl Session {
             return Err(SessionError::NoVault);
         }
         let bytes = storage::read_vault(&self.dir).map_err(|_| SessionError::ReadFailed)?;
+        let kdf_started = Instant::now();
         match format::unlock(&bytes, password.expose().as_bytes()) {
             Ok(vault) => {
                 self.vault = Some(vault);
@@ -165,7 +176,8 @@ impl Session {
             Err(e) => {
                 let err = SessionError::from(e);
                 if matches!(err, SessionError::WrongPassword) {
-                    self.throttle.record_failure(now);
+                    // The delay starts when the attempt ends, not before Argon2 ran.
+                    self.throttle.record_failure(after(now, kdf_started));
                 }
                 Err(err)
             }
@@ -204,15 +216,18 @@ impl Session {
         now: Instant,
     ) -> Result<(), SessionError> {
         let vault = self.vault.as_ref().ok_or(SessionError::Locked)?;
-        self.throttle.check(now)?;
-        if !vault.verify_password(current.expose().as_bytes()) {
-            self.throttle.record_failure(now);
-            return Err(SessionError::WrongPassword);
-        }
-        self.throttle.reset();
+        // Free check first: a too-short `next` costs no Argon2 run and is not a failed attempt.
         if next.expose().chars().count() < MIN_PASSWORD_CHARS {
             return Err(SessionError::PasswordTooShort);
         }
+        self.throttle.check(now)?;
+        let kdf_started = Instant::now();
+        if !vault.verify_password(current.expose().as_bytes()) {
+            // The delay starts when the attempt ends, not before Argon2 ran.
+            self.throttle.record_failure(after(now, kdf_started));
+            return Err(SessionError::WrongPassword);
+        }
+        self.throttle.reset();
         let mut updated = vault.clone();
         updated.change_password(next.expose().as_bytes(), (self.kdf)())?;
         let bytes = updated.to_bytes().map_err(|_| SessionError::SaveFailed)?;
@@ -399,7 +414,12 @@ impl Session {
         Ok(detail)
     }
 
+    /// Moves an entry to the trash. Already trashed: no-op, nothing written (each write rotates
+    /// the backups, so no-op saves would push real history out).
     pub fn trash_entry(&mut self, id: Uuid, now: i64) -> Result<(), SessionError> {
+        if self.find(id)?.deleted_at.is_some() {
+            return Ok(());
+        }
         self.mutate(|data| {
             let entry = data
                 .entries
@@ -411,7 +431,11 @@ impl Session {
         })
     }
 
+    /// Takes an entry out of the trash. Not trashed: no-op, nothing written.
     pub fn restore_entry(&mut self, id: Uuid) -> Result<(), SessionError> {
+        if self.find(id)?.deleted_at.is_none() {
+            return Ok(());
+        }
         self.mutate(|data| {
             let entry = data
                 .entries
@@ -440,7 +464,17 @@ impl Session {
     }
 
     /// Permanently removes every trashed entry and returns how many were removed.
+    /// Empty trash: returns 0 without writing.
     pub fn empty_trash(&mut self) -> Result<usize, SessionError> {
+        let any_trashed = self
+            .vault()?
+            .data()
+            .entries
+            .iter()
+            .any(|e| e.deleted_at.is_some());
+        if !any_trashed {
+            return Ok(0);
+        }
         self.mutate(|data| {
             let before = data.entries.len();
             data.entries.retain(|e| e.deleted_at.is_none());
@@ -580,12 +614,12 @@ mod tests {
         std::fs::remove_file(storage::vault_path(dir.path())).unwrap();
         match s.unlock(&pw("correct horse"), t0) {
             Err(SessionError::TooManyAttempts { retry_after_ms }) => {
-                assert!(retry_after_ms > 0 && retry_after_ms <= 1000);
+                assert!(retry_after_ms > 0 && retry_after_ms < 2000);
             }
             other => panic!("expected TooManyAttempts, got {other:?}"),
         }
-        // Once the delay elapsed, the file is read again.
-        let later = t0 + Duration::from_millis(1001);
+        // Once the delay elapsed (1 s after the end of the KDF), the file is read again.
+        let later = t0 + Duration::from_secs(2);
         assert!(matches!(
             s.unlock(&pw("correct horse"), later),
             Err(SessionError::NoVault)
@@ -614,11 +648,11 @@ mod tests {
         let t1 = t0 + Duration::from_secs(2);
         s.unlock(&pw("correct horse"), t1).unwrap();
         s.lock();
-        // A fresh failure is delayed by 1 s again, not 2 s.
+        // A fresh failure is delayed by 1 s again (from the end of the KDF), not 2 s.
         let _ = s.unlock(&pw("wrong password"), t1);
         match s.unlock(&pw("correct horse"), t1) {
             Err(SessionError::TooManyAttempts { retry_after_ms }) => {
-                assert!(retry_after_ms <= 1000);
+                assert!(retry_after_ms < 2000);
             }
             other => panic!("expected TooManyAttempts, got {other:?}"),
         }
@@ -1157,6 +1191,109 @@ mod tests {
         assert!(matches!(
             s.change_master_password(&pw("correct horse"), &pw("battery staple"), now),
             Err(SessionError::Locked)
+        ));
+    }
+
+    #[test]
+    fn unlock_failure_delay_counts_from_end_of_kdf() {
+        let dir = TempDir::new().unwrap();
+        let t0 = Instant::now();
+        let mut s = created(&dir, t0);
+        let _ = s.unlock(&pw("wrong password"), t0);
+        // The failure is recorded at `t0 + KDF duration`, so the full second is still ahead.
+        match s.unlock(&pw("correct horse"), t0) {
+            Err(SessionError::TooManyAttempts { retry_after_ms }) => {
+                assert!(retry_after_ms > 1000, "got {retry_after_ms}");
+            }
+            other => panic!("expected TooManyAttempts, got {other:?}"),
+        }
+        assert!(matches!(
+            s.unlock(&pw("correct horse"), t0 + Duration::from_millis(999)),
+            Err(SessionError::TooManyAttempts { .. })
+        ));
+    }
+
+    #[test]
+    fn change_password_failure_delay_counts_from_end_of_kdf() {
+        let dir = TempDir::new().unwrap();
+        let t0 = Instant::now();
+        let mut s = unlocked(&dir);
+        let _ = s.change_master_password(&pw("not the one"), &pw("battery staple"), t0);
+        match s.change_master_password(&pw("correct horse"), &pw("battery staple"), t0) {
+            Err(SessionError::TooManyAttempts { retry_after_ms }) => {
+                assert!(retry_after_ms > 1000, "got {retry_after_ms}");
+            }
+            other => panic!("expected TooManyAttempts, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn change_password_short_new_is_checked_before_current_and_not_counted() {
+        let dir = TempDir::new().unwrap();
+        let now = Instant::now();
+        let mut s = unlocked(&dir);
+        // A too-short `next` is refused before the (slow) verification of `current`...
+        assert!(matches!(
+            s.change_master_password(&pw("not the one"), &pw("short"), now),
+            Err(SessionError::PasswordTooShort)
+        ));
+        // ...and is not a failed attempt: no delay before the next try.
+        s.change_master_password(&pw("correct horse"), &pw("battery staple"), now)
+            .unwrap();
+    }
+
+    fn vault_bytes(dir: &TempDir) -> Vec<u8> {
+        std::fs::read(storage::vault_path(dir.path())).unwrap()
+    }
+
+    fn backup_bytes(dir: &TempDir) -> Vec<Option<Vec<u8>>> {
+        (1..=storage::BACKUP_COUNT)
+            .map(|n| std::fs::read(storage::backup_path(dir.path(), n)).ok())
+            .collect()
+    }
+
+    #[test]
+    fn empty_trash_without_trash_does_not_write() {
+        let dir = TempDir::new().unwrap();
+        let mut s = with_backups(&dir);
+        let (vault, backups) = (vault_bytes(&dir), backup_bytes(&dir));
+        for _ in 0..3 {
+            assert_eq!(s.empty_trash().unwrap(), 0);
+        }
+        assert_eq!(vault_bytes(&dir), vault);
+        assert_eq!(backup_bytes(&dir), backups);
+    }
+
+    #[test]
+    fn trashing_a_trashed_entry_does_not_write() {
+        let dir = TempDir::new().unwrap();
+        let mut s = with_backups(&dir);
+        let id = s.list_entries().unwrap()[0].id;
+        s.trash_entry(id, 10).unwrap();
+        let (vault, backups) = (vault_bytes(&dir), backup_bytes(&dir));
+        for t in 11..14 {
+            s.trash_entry(id, t).unwrap();
+        }
+        assert_eq!(vault_bytes(&dir), vault);
+        assert_eq!(backup_bytes(&dir), backups);
+        // The original trash date is kept.
+        assert_eq!(s.get_entry(id).unwrap().summary.deleted_at, Some(10));
+    }
+
+    #[test]
+    fn restoring_a_live_entry_does_not_write() {
+        let dir = TempDir::new().unwrap();
+        let mut s = with_backups(&dir);
+        let id = s.list_entries().unwrap()[0].id;
+        let (vault, backups) = (vault_bytes(&dir), backup_bytes(&dir));
+        for _ in 0..3 {
+            s.restore_entry(id).unwrap();
+        }
+        assert_eq!(vault_bytes(&dir), vault);
+        assert_eq!(backup_bytes(&dir), backups);
+        assert!(matches!(
+            s.restore_entry(Uuid::new_v4()),
+            Err(SessionError::NotFound)
         ));
     }
 }
