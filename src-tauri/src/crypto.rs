@@ -87,6 +87,10 @@ pub fn derive_kek(
     salt: &[u8; SALT_LEN],
     params: KdfParams,
 ) -> Result<Key, CryptoError> {
+    // Reject hostile costs before any allocation (the memory below is sized from them).
+    if !params.is_within_bounds() {
+        return Err(CryptoError::Kdf);
+    }
     let params = Params::new(
         params.m_cost_kib,
         params.t_cost,
@@ -216,6 +220,27 @@ mod tests {
 
     fn hex(b: &[u8]) -> String {
         b.iter().map(|x| format!("{x:02x}")).collect()
+    }
+
+    #[test]
+    fn derive_kek_rejects_out_of_range_params() {
+        let ok = KdfParams::insecure_for_tests();
+        let bad = [
+            KdfParams {
+                m_cost_kib: u32::MAX,
+                ..ok
+            },
+            KdfParams { t_cost: 0, ..ok },
+            KdfParams { p_cost: 17, ..ok },
+        ];
+        let start = std::time::Instant::now();
+        for p in bad {
+            assert!(matches!(
+                derive_kek(PASSWORD, &SALT, p),
+                Err(CryptoError::Kdf)
+            ));
+        }
+        assert!(start.elapsed() < std::time::Duration::from_secs(1));
     }
 
     #[test]
