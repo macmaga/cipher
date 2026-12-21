@@ -18,11 +18,12 @@
   /* Phase 5 design tokens (light) */
   --bg: #f5f5f7;
   --card: #ffffff;
-  --text-secondary: #6e6e73;
+  --text-secondary: #86868b;
   --separator: rgba(0, 0, 0, 0.1);
   --accent: #007aff;
   --accent-contrast: #ffffff;
   --danger: #ff3b30;
+  --danger-contrast: #ffffff;
   --sidebar-bg: #ececef;
   --selection: rgba(0, 122, 255, 0.14);
   --overlay: rgba(0, 0, 0, 0.32);
@@ -50,10 +51,11 @@
     --bg: #1e1e1e;
     --card: #2c2c2e;
     --text-secondary: #98989d;
-    --separator: rgba(255, 255, 255, 0.12);
+    --separator: rgba(255, 255, 255, 0.1);
     --accent: #0a84ff;
     --accent-contrast: #ffffff;
     --danger: #ff453a;
+    --danger-contrast: #ffffff;
     --sidebar-bg: #252526;
     --selection: rgba(10, 132, 255, 0.28);
     --overlay: rgba(0, 0, 0, 0.5);

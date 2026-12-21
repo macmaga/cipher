@@ -7,7 +7,14 @@ interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   error?: string;
 }
 
-export function TextField({ label, error, id, className, ...rest }: TextFieldProps) {
+export function TextField({
+  label,
+  error,
+  id,
+  className,
+  "aria-describedby": describedBy,
+  ...rest
+}: TextFieldProps) {
   const generated = useId();
   const inputId = id ?? generated;
   const errorId = `${inputId}-error`;
@@ -19,12 +26,14 @@ export function TextField({ label, error, id, className, ...rest }: TextFieldPro
       <input
         id={inputId}
         className={[styles.input, error ? styles.invalid : "", className].filter(Boolean).join(" ")}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? errorId : undefined}
         {...rest}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={
+          [describedBy, error ? errorId : undefined].filter(Boolean).join(" ") || undefined
+        }
       />
       {error ? (
-        <span id={errorId} className={styles.error}>
+        <span id={errorId} role="alert" className={styles.error}>
           {error}
         </span>
       ) : null}

@@ -1,5 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { Button } from "./Button";
 import { Card, CardRow } from "./Card";
@@ -39,6 +40,7 @@ describe("TextField", () => {
     expect(invalid).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByText("Champ requis")).toBeInTheDocument();
     expect(invalid).toHaveAccessibleDescription("Champ requis");
+    expect(screen.getByRole("alert")).toHaveTextContent("Champ requis");
   });
 });
 
@@ -78,6 +80,64 @@ describe("Sheet", () => {
     }
   });
 
+  it("sheet_escape_works_after_focus_leaves_panel", async () => {
+    const onClose = vi.fn();
+    render(
+      <>
+        <button>dehors</button>
+        <Sheet open title="Titre" onClose={onClose}>
+          <input aria-label="champ" />
+        </Sheet>
+      </>,
+    );
+    act(() => screen.getByRole("button", { name: "dehors" }).focus());
+    await userEvent.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("sheet_tab_stays_inside_after_focus_leaves_panel", async () => {
+    render(
+      <>
+        <button>dehors</button>
+        <Sheet open title="Titre" onClose={() => {}}>
+          <input aria-label="champ" />
+        </Sheet>
+      </>,
+    );
+    act(() => screen.getByRole("button", { name: "dehors" }).focus());
+    await userEvent.tab();
+    expect(screen.getByRole("dialog")).toContainElement(document.activeElement as HTMLElement);
+  });
+
+  it("sheet_renders_in_body_portal", () => {
+    const { container } = render(
+      <Sheet open title="Titre" onClose={() => {}}>
+        <p>x</p>
+      </Sheet>,
+    );
+    expect(container).not.toContainElement(screen.getByRole("dialog"));
+  });
+
+  it("sheet_restores_focus_on_close", async () => {
+    function Harness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>ouvrir</button>
+          <Sheet open={open} title="Titre" onClose={() => setOpen(false)}>
+            <input aria-label="champ" />
+          </Sheet>
+        </>
+      );
+    }
+    render(<Harness />);
+    const opener = screen.getByRole("button", { name: "ouvrir" });
+    await userEvent.click(opener);
+    expect(screen.getByLabelText("champ")).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(opener).toHaveFocus();
+  });
+
   it("sheet_hidden_when_closed", () => {
     render(
       <Sheet open={false} title="Titre" onClose={() => {}}>
@@ -104,7 +164,7 @@ describe("ConfirmDialog", () => {
         onCancel={onCancel}
       />,
     );
-    expect(screen.getByText("Irréversible")).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription("Irréversible");
     await userEvent.click(screen.getByRole("button", { name: "Supprimer" }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
     await userEvent.click(screen.getByRole("button", { name: "Annuler" }));

@@ -1,3 +1,4 @@
+import { useId } from "react";
 import fr from "../../i18n/fr.json";
 import { Button } from "./Button";
 import { Sheet } from "./Sheet";
@@ -22,9 +23,12 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const messageId = useId();
   return (
-    <Sheet open={open} title={title} onClose={onCancel}>
-      <p className={styles.message}>{message}</p>
+    <Sheet open={open} title={title} onClose={onCancel} describedBy={messageId}>
+      <p id={messageId} className={styles.message}>
+        {message}
+      </p>
       <div className={styles.actions}>
         <Button variant="secondary" onClick={onCancel}>
           {fr.ui.cancel}
