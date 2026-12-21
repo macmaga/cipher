@@ -6,8 +6,14 @@
 //! is stored, compared in constant time with the clipboard content read back at clearing time
 //! (itself held in `Zeroizing`).
 //!
+//! A clear that fails (clipboard held by another program) keeps the copy pending and is retried
+//! every tick until [`CLEAR_RETRY_WINDOW`] past its scheduled time; a lock-time failure too.
+//!
 //! Lock order: when both mutexes are needed (copy of an entry field), the session mutex is taken
 //! first, then the clipboard mutex. Code holding the clipboard mutex never takes the session one.
+//! `copy_entry_field` holds the session mutex during the clipboard write on purpose, so that the
+//! copy is atomic with respect to a lock (no secret written after the lock cleared the
+//! clipboard). That hold is short: bounded by arboard's own open retries.
 
 use crate::crypto;
 use crate::dto::SessionError;
@@ -19,6 +25,9 @@ use zeroize::Zeroizing;
 
 /// How often the clearing thread checks whether a pending clear is due.
 pub const CLEAR_TICK: Duration = Duration::from_secs(1);
+/// After a failed clear (clipboard held by another program), retries go on every tick until this
+/// long past the scheduled clearing time, then the copy is forgotten.
+pub const CLEAR_RETRY_WINDOW: Duration = Duration::from_secs(60);
 
 /// The system clipboard could not be used. Carries no detail (no content, no OS message).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,11 +107,31 @@ impl ClipboardBackend for ArboardBackend {
     }
 }
 
-/// The copy we may still clear.
-struct Pending {
-    fingerprint: [u8; 32],
+/// Fingerprint of one copy.
+struct Tracked {
     salt: [u8; 16],
+    fingerprint: [u8; 32],
+}
+
+/// Most copies tracked at once (only failed writes add to the list; the oldest is dropped).
+const MAX_TRACKED: usize = 4;
+
+/// What we may still clear: normally one copy; more only when writes failed (a failed write may
+/// or may not have reached the clipboard, so the earlier copy is kept as well).
+struct Pending {
+    copies: Vec<Tracked>,
     clear_at: Instant,
+    /// Past this, a clear that keeps failing is abandoned.
+    give_up_at: Instant,
+}
+
+impl Pending {
+    /// Constant-time comparison with each tracked copy (no early exit).
+    fn matches(&self, current: &str) -> bool {
+        self.copies.iter().fold(false, |found, t| {
+            found | bool::from(fingerprint(&t.salt, current).ct_eq(&t.fingerprint))
+        })
+    }
 }
 
 fn fingerprint(salt: &[u8; 16], text: &str) -> [u8; 32] {
@@ -130,41 +159,96 @@ impl<B: ClipboardBackend> ClipboardGuard<B> {
 
     /// Writes `text` and schedules its clearing at `now + delay`, replacing any pending clear.
     /// Returns the number of this copy. Empty text is refused (`InvalidInput`).
+    ///
+    /// The fingerprint is computed before writing (an RNG failure leaves nothing untracked). If
+    /// the write fails, it may still have reached the clipboard: the copy is tracked anyway, next
+    /// to the previous one, and the error returned.
     pub fn copy(&mut self, text: &str, delay: Duration, now: Instant) -> Result<u64, SessionError> {
         if text.is_empty() {
             return Err(SessionError::InvalidInput);
         }
-        self.backend.set_secret(text)?;
         let salt = crypto::random_bytes::<16>();
-        self.pending = Some(Pending {
+        let tracked = Tracked {
             fingerprint: fingerprint(&salt, text),
             salt,
-            clear_at: now + delay,
-        });
-        self.generation += 1;
-        Ok(self.generation)
+        };
+        let clear_at = now + delay;
+        let give_up_at = clear_at + CLEAR_RETRY_WINDOW;
+        match self.backend.set_secret(text) {
+            Ok(()) => {
+                self.pending = Some(Pending {
+                    copies: vec![tracked],
+                    clear_at,
+                    give_up_at,
+                });
+                self.generation += 1;
+                Ok(self.generation)
+            }
+            Err(failure) => {
+                match &mut self.pending {
+                    Some(p) => {
+                        if p.copies.len() >= MAX_TRACKED {
+                            p.copies.remove(0);
+                        }
+                        p.copies.push(tracked);
+                        p.clear_at = p.clear_at.min(clear_at);
+                        p.give_up_at = p.give_up_at.max(give_up_at);
+                    }
+                    None => {
+                        self.pending = Some(Pending {
+                            copies: vec![tracked],
+                            clear_at,
+                            give_up_at,
+                        });
+                    }
+                }
+                Err(failure.into())
+            }
+        }
     }
 
-    /// Clears the clipboard if it still holds our last copy. Forgets the pending copy in any
-    /// case (an unreadable clipboard is not retried). Returns whether it was cleared. Never fails.
+    /// Lock hook: clears the clipboard now if it still holds our copy. Returns whether it was
+    /// cleared. Never fails: if the clipboard cannot be used, the copy stays pending and the
+    /// clearing thread retries at its next tick.
     pub fn clear_if_ours(&mut self) -> bool {
-        let Some(pending) = self.pending.take() else {
-            return false;
-        };
-        let ours = match self.backend.get_text() {
-            Ok(Some(current)) => {
-                bool::from(fingerprint(&pending.salt, &current).ct_eq(&pending.fingerprint))
-            }
-            Ok(None) | Err(_) => false,
-        };
-        ours && self.backend.clear().is_ok()
+        self.try_clear(Instant::now())
     }
 
     /// Clears (see [`Self::clear_if_ours`]) only once the pending copy's deadline has passed.
     pub fn clear_due(&mut self, now: Instant) -> bool {
         match &self.pending {
-            Some(p) if now >= p.clear_at => self.clear_if_ours(),
+            Some(p) if now >= p.clear_at => self.try_clear(now),
             _ => false,
+        }
+    }
+
+    /// One clearing attempt. Our copy gone (other content, empty) or cleared ⇒ forgotten.
+    /// Clipboard unusable ⇒ kept, due at once (retried every tick) until `give_up_at`.
+    fn try_clear(&mut self, now: Instant) -> bool {
+        let Some(pending) = &self.pending else {
+            return false;
+        };
+        let attempt = self.backend.get_text().and_then(|current| {
+            let ours = current.is_some_and(|text| pending.matches(&text));
+            if ours {
+                self.backend.clear()?;
+            }
+            Ok(ours)
+        });
+        match attempt {
+            Ok(cleared) => {
+                self.pending = None;
+                cleared
+            }
+            Err(ClipboardFailure) => {
+                let give_up = self.pending.as_ref().is_some_and(|p| now >= p.give_up_at);
+                if give_up {
+                    self.pending = None;
+                } else if let Some(p) = &mut self.pending {
+                    p.clear_at = p.clear_at.min(now);
+                }
+                false
+            }
         }
     }
 
@@ -222,7 +306,12 @@ pub mod fake {
     #[derive(Default)]
     pub struct FakeBackend {
         pub content: Option<String>,
+        /// Every operation fails (nothing written).
         pub fail: bool,
+        /// `set_secret` writes the text, then reports a failure (e.g. exclusion formats refused).
+        pub fail_after_write: bool,
+        /// Only `clear` fails.
+        pub fail_clear: bool,
         pub sets: usize,
         pub clears: usize,
     }
@@ -234,6 +323,9 @@ pub mod fake {
             }
             self.sets += 1;
             self.content = Some(text.to_owned());
+            if self.fail_after_write {
+                return Err(ClipboardFailure);
+            }
             Ok(())
         }
 
@@ -245,7 +337,7 @@ pub mod fake {
         }
 
         fn clear(&mut self) -> Result<(), ClipboardFailure> {
-            if self.fail {
+            if self.fail || self.fail_clear {
                 return Err(ClipboardFailure);
             }
             self.clears += 1;
@@ -275,10 +367,12 @@ mod tests {
         assert_eq!(g.backend_mut().content.as_deref(), Some("s3cret-value"));
         let pending = g.pending.as_ref().unwrap();
         assert_eq!(pending.clear_at, now + DELAY);
-        assert_eq!(
-            pending.fingerprint,
-            fingerprint(&pending.salt, "s3cret-value")
-        );
+        assert_eq!(pending.give_up_at, now + DELAY + CLEAR_RETRY_WINDOW);
+        assert_eq!(pending.copies.len(), 1);
+        let t = &pending.copies[0];
+        assert_eq!(t.fingerprint, fingerprint(&t.salt, "s3cret-value"));
+        assert!(pending.matches("s3cret-value"));
+        assert!(!pending.matches("other"));
         // Not due yet.
         assert!(!g.clear_due(now + DELAY - Duration::from_millis(1)));
         assert_eq!(g.backend_mut().content.as_deref(), Some("s3cret-value"));
@@ -360,10 +454,14 @@ mod tests {
     fn salt_differs_per_copy() {
         let mut g = guard();
         let now = Instant::now();
+        let last = |g: &ClipboardGuard<FakeBackend>| {
+            let p = g.pending.as_ref().unwrap();
+            (p.copies[0].salt, p.copies[0].fingerprint)
+        };
         g.copy("same text", DELAY, now).unwrap();
-        let first = g.pending.as_ref().map(|p| (p.salt, p.fingerprint)).unwrap();
+        let first = last(&g);
         g.copy("same text", DELAY, now).unwrap();
-        let second = g.pending.as_ref().map(|p| (p.salt, p.fingerprint)).unwrap();
+        let second = last(&g);
         assert_ne!(first.0, second.0);
         assert_ne!(first.1, second.1);
         // Same salt and text match; another text does not.
@@ -380,7 +478,98 @@ mod tests {
         assert_eq!(err.code(), "clipboard_unavailable");
         assert_eq!(err.to_string(), "Impossible d'accéder au presse-papiers.");
         assert!(!format!("{err:?} {err}").contains("s3cret-value"));
+        // Tracked in case it was written; here nothing was, so nothing gets cleared.
+        g.backend_mut().fail = false;
+        assert!(!g.clear_due(Instant::now() + DELAY));
+        assert_eq!(g.backend_mut().clears, 0);
         assert!(g.pending.is_none());
+    }
+
+    const TICK: Duration = Duration::from_secs(1);
+
+    #[test]
+    fn clear_retries_after_transient_failure() {
+        let mut g = guard();
+        let now = Instant::now();
+        g.copy("s3cret-value", DELAY, now).unwrap();
+        g.backend_mut().fail = true;
+        assert!(!g.clear_due(now + DELAY));
+        assert!(g.pending.is_some());
+        g.backend_mut().fail = false;
+        assert!(g.clear_due(now + DELAY + TICK));
+        assert_eq!(g.backend_mut().content, None);
+        assert!(g.pending.is_none());
+    }
+
+    #[test]
+    fn clear_failure_keeps_pending() {
+        let mut g = guard();
+        let now = Instant::now();
+        g.copy("s3cret-value", DELAY, now).unwrap();
+        g.backend_mut().fail_clear = true;
+        assert!(!g.clear_due(now + DELAY));
+        assert!(g.pending.is_some());
+        g.backend_mut().fail_clear = false;
+        assert!(g.clear_due(now + DELAY + TICK));
+        assert_eq!(g.backend_mut().content, None);
+    }
+
+    #[test]
+    fn clear_gives_up_after_retry_window() {
+        let mut g = guard();
+        let now = Instant::now();
+        g.copy("s3cret-value", DELAY, now).unwrap();
+        g.backend_mut().fail = true;
+        let deadline = now + DELAY;
+        assert!(!g.clear_due(deadline + CLEAR_RETRY_WINDOW - TICK));
+        assert!(g.pending.is_some());
+        assert!(!g.clear_due(deadline + CLEAR_RETRY_WINDOW));
+        assert!(g.pending.is_none());
+        g.backend_mut().fail = false;
+        assert!(!g.clear_due(deadline + CLEAR_RETRY_WINDOW + TICK));
+        assert_eq!(g.backend_mut().content.as_deref(), Some("s3cret-value"));
+    }
+
+    #[test]
+    fn lock_failure_keeps_pending_for_retry() {
+        let mut g = guard();
+        let now = Instant::now();
+        g.copy("s3cret-value", DELAY, now).unwrap();
+        g.backend_mut().fail = true;
+        assert!(!g.clear_if_ours());
+        assert!(g.pending.is_some());
+        g.backend_mut().fail = false;
+        // Retried at the next tick, without waiting for the original deadline.
+        assert!(g.clear_due(Instant::now() + TICK));
+        assert_eq!(g.backend_mut().content, None);
+    }
+
+    #[test]
+    fn failed_write_is_still_tracked() {
+        let mut g = guard();
+        let now = Instant::now();
+        g.backend_mut().fail_after_write = true;
+        assert!(matches!(
+            g.copy("s3cret-value", DELAY, now),
+            Err(SessionError::ClipboardUnavailable)
+        ));
+        assert_eq!(g.backend_mut().content.as_deref(), Some("s3cret-value"));
+        assert!(g.clear_due(now + DELAY));
+        assert_eq!(g.backend_mut().content, None);
+    }
+
+    #[test]
+    fn failed_write_keeps_previous_copy_tracked() {
+        let mut g = guard();
+        let now = Instant::now();
+        g.copy("first", DELAY, now).unwrap();
+        g.backend_mut().fail = true;
+        assert!(g.copy("second", DELAY, now + TICK).is_err());
+        g.backend_mut().fail = false;
+        // Nothing was written: the first copy is still there and still cleared.
+        assert_eq!(g.backend_mut().content.as_deref(), Some("first"));
+        assert!(g.clear_due(now + DELAY));
+        assert_eq!(g.backend_mut().content, None);
     }
 
     #[test]

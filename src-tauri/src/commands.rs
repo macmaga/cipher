@@ -8,10 +8,12 @@
 //! `async` and run their work through [`call`] (`spawn_blocking`). Only the `RunEvent::Exit` hook
 //! locks the mutex from the main thread, once, as the process ends.
 //!
-//! Clipboard (phase 6): its mutex is separate. Lock order is session first, then clipboard (only
-//! `copy_entry_field` holds both, for the duration of one clipboard write, so a lock cannot slip
-//! between reading the secret and writing it). Lock points release the session mutex before
-//! taking the clipboard one; nothing ever takes the session mutex while holding the clipboard one.
+//! Clipboard (phase 6): its mutex is separate. Lock order is session first, then clipboard. Only
+//! `copy_entry_field` holds both: it keeps the session mutex during the clipboard write on
+//! purpose, so the copy is atomic with respect to a lock (a lock cannot slip between reading the
+//! secret and writing it); the hold is bounded by arboard's own open retries. Lock points release
+//! the session mutex, emit `vault-locked`, then take the clipboard one; nothing ever takes the
+//! session mutex while holding the clipboard one.
 
 use crate::clipboard::{self, ClipboardBackend, ClipboardGuard, ClipboardState};
 use crate::dto::{
@@ -168,8 +170,9 @@ pub fn spawn_auto_lock_watcher<B: ClipboardBackend + 'static>(
                 Err(_) => true,
             };
             if locked {
-                clipboard::clear_on_lock(&clipboard);
+                // Tell the front first: the clipboard may be slow (held by another program).
                 let _ = app.emit(VAULT_LOCKED_EVENT, ());
+                clipboard::clear_on_lock(&clipboard);
             }
         }
     });
@@ -210,28 +213,33 @@ async fn clear_clipboard<B: ClipboardBackend + 'static>(clip: &Arc<Mutex<Clipboa
     let _ = tauri::async_runtime::spawn_blocking(move || clipboard::clear_on_lock(&clip)).await;
 }
 
-/// Locks the session, then (session mutex released) clears our clipboard copy.
+/// Locks the session, runs `notify` (tells the front), then, session mutex released, clears our
+/// clipboard copy: the front hides secrets at once even if the clipboard is slow.
 async fn lock_session_and_clipboard<B: ClipboardBackend + 'static>(
     session: &Arc<Mutex<Session>>,
     clip: &Arc<Mutex<ClipboardGuard<B>>>,
+    notify: impl FnOnce(),
 ) {
     let _ = call(session, Activity::Passive, |s| {
         s.lock();
         Ok(())
     })
     .await;
+    notify();
     clear_clipboard(clip).await;
 }
 
-/// Locks the vault, clears our clipboard copy and tells the front.
+/// Locks the vault, tells the front, then clears our clipboard copy.
 #[tauri::command]
 pub async fn lock_vault(
     app: AppHandle,
     state: State<'_, SessionState>,
     clip: State<'_, ClipboardState>,
 ) -> Result<(), SessionError> {
-    lock_session_and_clipboard(&state.0, &clip.0).await;
-    let _ = app.emit(VAULT_LOCKED_EVENT, ());
+    lock_session_and_clipboard(&state.0, &clip.0, || {
+        let _ = app.emit(VAULT_LOCKED_EVENT, ());
+    })
+    .await;
     Ok(())
 }
 
@@ -655,7 +663,12 @@ mod tests {
             DELAY,
         ))
         .unwrap();
-        tauri::async_runtime::block_on(lock_session_and_clipboard(&session, &clip));
+        let notified_before_clear = std::cell::Cell::new(false);
+        tauri::async_runtime::block_on(lock_session_and_clipboard(&session, &clip, || {
+            let still_there = clipboard::acquire(&clip).backend_mut().content.is_some();
+            notified_before_clear.set(still_there);
+        }));
+        assert!(notified_before_clear.get());
         assert!(!acquire(&session).unwrap().is_unlocked());
         assert_eq!(clipboard::acquire(&clip).backend_mut().content, None);
     }
