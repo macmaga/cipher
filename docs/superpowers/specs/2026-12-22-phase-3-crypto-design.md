@@ -37,9 +37,15 @@ façon atomique avec 3 sauvegardes. Tout est écrit tests d'abord.
   paramètres réduits (`KdfParams::insecure_for_tests()`, m = 8 Mio, t = 1, p = 1) exposés
   uniquement sous `#[cfg(test)]`.
 - **Clés** : DEK 32 octets aléatoires ; KEK = Argon2id(mot de passe, sel) 32 octets ; toutes deux
-  en `Zeroizing<[u8; 32]>`. Changement de mot de passe = nouveau sel + nouvelle KEK + nouvelle
-  enveloppe de la même DEK (les données sont re-chiffrées avec la même DEK à la sauvegarde
-  suivante, ce qui arrive de toute façon à chaque sauvegarde).
+  en `Zeroizing<[u8; 32]>`. Changement de mot de passe = nouveau sel + nouvelle KEK + **nouvelle
+  DEK** (décision de la nuit du 21/12 : avec la même DEK, une vieille copie du coffre + l'ancien
+  mot de passe donneraient une clé qui ouvre tous les fichiers futurs ; les données sont de toute
+  façon re-chiffrées à chaque sauvegarde, donc la rotation ne coûte rien). Limite : les
+  sauvegardes `bak1..3` antérieures restent ouvrables avec l'ancien mot de passe jusqu'à leur
+  rotation — à traiter en phase 4 (réécriture ou avertissement).
+- **Le cœur garde la KEK en mémoire** (`Zeroizing`) tant que le coffre est ouvert, pour
+  ré-envelopper la DEK avec un nonce neuf à chaque sauvegarde. La DEK en mémoire donnant déjà
+  l'accès complet, cela n'ajoute pas d'exposition.
 - **Nonces** : neufs (OsRng) à chaque sauvegarde, pour l'enveloppe comme pour les données.
 - **Erreurs** : `VaultError::{ WrongPasswordOrCorrupted, UnsupportedVersion(u16), Io(std::io::Error) }`.
   Mauvais mot de passe, octet modifié, fichier tronqué/vide/magic faux, paramètres hors bornes
