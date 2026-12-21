@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { Plus, Search, SearchX, Trash2, Inbox } from "lucide-react";
 import fr from "../../i18n/fr.json";
@@ -25,10 +25,20 @@ export function ItemList({ onCreate }: { onCreate: () => void }) {
     if (selectedId) optionRefs.current.get(selectedId)?.scrollIntoView?.({ block: "nearest" });
   }, [selectedId]);
 
+  // A filter or search change can hide the selected entry: fall back to the first visible one.
+  const selectedVisible = selectedId !== null && visible.some((e) => e.id === selectedId);
+  useEffect(() => {
+    if (selectedId !== null && !selectedVisible) select(visible[0]?.id ?? null);
+  }, [selectedId, selectedVisible, visible, select]);
+
   function onKeyDown(event: KeyboardEvent<HTMLUListElement>) {
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
     if (visible.length === 0) return;
+    if (event.key === "Home" || event.key === "End") {
+      select(visible[event.key === "Home" ? 0 : visible.length - 1].id);
+      return;
+    }
     const index = visible.findIndex((e) => e.id === selectedId);
     const next =
       event.key === "ArrowDown"
@@ -39,7 +49,7 @@ export function ItemList({ onCreate }: { onCreate: () => void }) {
     select(visible[next].id);
   }
 
-  let empty: { icon: React.ReactNode; title: string; hint?: string } | null = null;
+  let empty: { icon: ReactNode; title: string; hint?: string } | null = null;
   if (visible.length === 0) {
     if (query.trim() !== "") {
       empty = {
@@ -97,11 +107,11 @@ export function ItemList({ onCreate }: { onCreate: () => void }) {
           role="listbox"
           tabIndex={0}
           aria-label={fr.list.label}
-          aria-activedescendant={selectedId ? `entry-${selectedId}` : undefined}
+          aria-activedescendant={selectedVisible ? `entry-${selectedId}` : undefined}
           onKeyDown={onKeyDown}
         >
           {visible.map((entry, i) => {
-            const selected = entry.id === selectedId;
+            const selected = selectedVisible && entry.id === selectedId;
             const title = entry.title.trim() === "" ? fr.list.untitled : entry.title;
             return (
               <motion.li

@@ -189,3 +189,46 @@ describe("ItemList", () => {
     expect(titles()).toEqual(["Milieu", "Zeta", "Alpha"]);
   });
 });
+
+describe("ItemList selection follows visibility", () => {
+  it("hidden_selection_moves_to_first_visible", async () => {
+    const user = userEvent.setup();
+    renderWith(
+      await seededClient(),
+      <>
+        <Sidebar />
+        <ItemList onCreate={() => {}} />
+      </>,
+    );
+    const all = await findRows();
+    const boutique = all.find((o) => o.getAttribute("data-title") === "Exemple — Boutique");
+    if (!boutique) throw new Error("seed missing");
+    await user.click(boutique);
+    expect(rows().find((o) => o.getAttribute("aria-selected") === "true")).toBe(boutique);
+    await user.click(screen.getByRole("button", { name: /Favoris/ }));
+    const first = rows()[0];
+    expect(first).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("listbox")).toHaveAttribute("aria-activedescendant", first.id);
+  });
+
+  it("no_match_clears_selection", async () => {
+    const user = userEvent.setup();
+    renderWith(await seededClient(), <ItemList onCreate={() => {}} />);
+    await user.click((await findRows())[0]);
+    await user.type(screen.getByRole("searchbox", { name: "Rechercher" }), "zzzzzz");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    await user.clear(screen.getByRole("searchbox", { name: "Rechercher" }));
+    expect(rows().filter((o) => o.getAttribute("aria-selected") === "true")).toHaveLength(0);
+  });
+
+  it("home_and_end_jump_to_bounds", async () => {
+    const user = userEvent.setup();
+    renderWith(await seededClient(), <ItemList onCreate={() => {}} />);
+    await findRows();
+    screen.getByRole("listbox").focus();
+    await user.keyboard("{End}");
+    expect(rows().at(-1)).toHaveAttribute("aria-selected", "true");
+    await user.keyboard("{Home}");
+    expect(rows()[0]).toHaveAttribute("aria-selected", "true");
+  });
+});

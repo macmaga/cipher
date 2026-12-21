@@ -4,7 +4,7 @@
   justify-content: center;
   flex: none;
   border-radius: 50%;
-  color: #ffffff;
+  color: var(--avatar-text);
   font-weight: 600;
   line-height: 1;
   user-select: none;

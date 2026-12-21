@@ -60,7 +60,6 @@
 }
 
 .item:hover {
-  background: var(--selection);
   background: color-mix(in srgb, var(--text) 6%, transparent);
 }
 
