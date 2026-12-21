@@ -104,6 +104,11 @@ tronqué/vide/version inconnue = erreur propre.
 
 - Code, commentaires, identifiants : **anglais**. UI et README : **français** (i18n prévue,
   `src/i18n/fr.json`, anglais plus tard).
+- **i18n** : toute chaîne d'interface passe par `src/i18n` (`import { t, format } from "…/i18n"`,
+  `t.section.clé`, `format(t.x, { seconds })` pour les `{variables}`) ; jamais d'import direct de
+  `fr.json` (test `no_direct_fr_json_imports_outside_i18n`). Ajouter une langue : créer
+  `src/i18n/<code>.json` (mêmes clés que `fr.json`), l'ajouter à `CATALOGS` et `LOCALES` dans
+  `src/i18n/index.ts` ; `setLocale` exige ensuite un nouveau rendu (clé sur la racine).
 - Le front appelle Rust uniquement via `src/lib/api.ts` (une fonction typée par commande).
   Les écrans passent par l'interface `ApiClient` (`src/lib/client.ts`) injectée par
   `ClientProvider` / `useClient()` : `realClient` sous Tauri, client démo en dev/tests.

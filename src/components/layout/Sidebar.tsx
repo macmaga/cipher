@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import { Lock, Star, KeyRound, StickyNote, Tag, Trash2, Layers } from "lucide-react";
-import fr from "../../i18n/fr.json";
+import { t } from "../../i18n";
 import { allTags, countByFilter, type Filter } from "../../lib/entries";
 import { useVault } from "../../store/VaultStore";
 import styles from "./Sidebar.module.css";
@@ -44,25 +44,25 @@ export function Sidebar() {
   };
 
   return (
-    <nav className={styles.sidebar} aria-label={fr.sidebar.label}>
+    <nav className={styles.sidebar} aria-label={t.sidebar.label}>
       <div className={styles.scroll}>
-        <h2 className={styles.section}>{fr.sidebar.library}</h2>
+        <h2 className={styles.section}>{t.sidebar.library}</h2>
         <ul className={styles.list}>
-          {item({ kind: "all" }, <Layers size={16} />, fr.sidebar.all, counts.all)}
-          {item({ kind: "favorites" }, <Star size={16} />, fr.sidebar.favorites, counts.favorites)}
-          {item({ kind: "logins" }, <KeyRound size={16} />, fr.sidebar.logins, counts.logins)}
-          {item({ kind: "notes" }, <StickyNote size={16} />, fr.sidebar.notes, counts.notes)}
+          {item({ kind: "all" }, <Layers size={16} />, t.sidebar.all, counts.all)}
+          {item({ kind: "favorites" }, <Star size={16} />, t.sidebar.favorites, counts.favorites)}
+          {item({ kind: "logins" }, <KeyRound size={16} />, t.sidebar.logins, counts.logins)}
+          {item({ kind: "notes" }, <StickyNote size={16} />, t.sidebar.notes, counts.notes)}
         </ul>
         {tags.length > 0 ? (
           <>
-            <h2 className={styles.section}>{fr.sidebar.tags}</h2>
+            <h2 className={styles.section}>{t.sidebar.tags}</h2>
             <ul className={styles.list}>
               {tags.map((tag) => item({ kind: "tag", tag }, <Tag size={16} />, tag, tagCount(tag)))}
             </ul>
           </>
         ) : null}
         <ul className={`${styles.list} ${styles.trash}`}>
-          {item({ kind: "trash" }, <Trash2 size={16} />, fr.sidebar.trash, counts.trash)}
+          {item({ kind: "trash" }, <Trash2 size={16} />, t.sidebar.trash, counts.trash)}
         </ul>
       </div>
       <div className={styles.footer}>
@@ -74,7 +74,7 @@ export function Sidebar() {
           <span className={styles.icon} aria-hidden="true">
             <Lock size={16} />
           </span>
-          <span className={styles.label}>{fr.sidebar.lock}</span>
+          <span className={styles.label}>{t.sidebar.lock}</span>
         </button>
       </div>
     </nav>

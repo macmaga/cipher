@@ -1,5 +1,5 @@
 import type { MouseEvent } from "react";
-import fr from "../../i18n/fr.json";
+import { t } from "../../i18n";
 import { useWindowControls } from "../../lib/WindowControlsContext";
 import styles from "./TrafficLights.module.css";
 
@@ -37,7 +37,7 @@ export function TrafficLights({ inactive, onClose, onMinimize }: TrafficLightsPr
       <button
         type="button"
         className={`${styles.light} ${styles.close}`}
-        aria-label={fr.window.close}
+        aria-label={t.window.close}
         onClick={onClose}
       >
         <svg {...svgProps}>
@@ -47,7 +47,7 @@ export function TrafficLights({ inactive, onClose, onMinimize }: TrafficLightsPr
       <button
         type="button"
         className={`${styles.light} ${styles.minimize}`}
-        aria-label={fr.window.minimize}
+        aria-label={t.window.minimize}
         onClick={onMinimize}
       >
         <svg {...svgProps}>
@@ -57,7 +57,7 @@ export function TrafficLights({ inactive, onClose, onMinimize }: TrafficLightsPr
       <button
         type="button"
         className={`${styles.light} ${styles.maximize}`}
-        aria-label={fr.window.maximize}
+        aria-label={t.window.maximize}
         onClick={(e) => void onMaximize(e).catch((err) => console.error(err))}
       >
         <svg {...svgProps} stroke="none">

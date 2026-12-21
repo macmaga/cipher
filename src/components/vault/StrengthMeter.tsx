@@ -1,13 +1,13 @@
-import fr from "../../i18n/fr.json";
+import { t } from "../../i18n";
 import type { Score } from "../../lib/strength";
 import styles from "./StrengthMeter.module.css";
 
 export function StrengthMeter({ score }: { score: Score }) {
-  const label = fr.strength.levels[score];
+  const label = t.strength.levels[score];
   return (
     <div
       role="meter"
-      aria-label={fr.strength.label}
+      aria-label={t.strength.label}
       aria-valuemin={0}
       aria-valuemax={4}
       aria-valuenow={score}

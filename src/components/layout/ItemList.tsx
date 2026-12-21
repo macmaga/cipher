@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { Plus, Search, SearchX, Trash2, Inbox, Wand2 } from "lucide-react";
-import fr from "../../i18n/fr.json";
+import { t } from "../../i18n";
 import { filterEntries, searchEntries, sortEntries, type SortKey } from "../../lib/entries";
 import { useVault } from "../../store/VaultStore";
 import { EmptyState } from "../ui/EmptyState";
@@ -60,26 +60,26 @@ export function ItemList({ onCreate, onOpenGenerator }: ItemListProps) {
     if (query.trim() !== "") {
       empty = {
         icon: <SearchX size={32} />,
-        title: fr.list.noResults,
-        hint: fr.list.noResultsHint,
+        title: t.list.noResults,
+        hint: t.list.noResultsHint,
       };
     } else if (filter.kind === "trash") {
-      empty = { icon: <Trash2 size={32} />, title: fr.list.trashEmpty };
+      empty = { icon: <Trash2 size={32} />, title: t.list.trashEmpty };
     } else {
-      empty = { icon: <Inbox size={32} />, title: fr.list.empty, hint: fr.list.emptyHint };
+      empty = { icon: <Inbox size={32} />, title: t.list.empty, hint: t.list.emptyHint };
     }
   }
 
   return (
-    <section className={styles.pane} aria-label={fr.list.label}>
+    <section className={styles.pane} aria-label={t.list.label}>
       <div className={styles.toolbar}>
         <div className={styles.search}>
           <Search size={14} className={styles.searchIcon} aria-hidden="true" />
           <input
             type="search"
             className={styles.searchInput}
-            aria-label={fr.list.search}
-            placeholder={fr.list.search}
+            aria-label={t.list.search}
+            placeholder={t.list.search}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -88,8 +88,8 @@ export function ItemList({ onCreate, onOpenGenerator }: ItemListProps) {
           <button
             type="button"
             className={styles.add}
-            aria-label={fr.generator.open}
-            title={fr.generator.open}
+            aria-label={t.generator.open}
+            title={t.generator.open}
             onClick={onOpenGenerator}
           >
             <Wand2 size={16} aria-hidden="true" />
@@ -98,8 +98,8 @@ export function ItemList({ onCreate, onOpenGenerator }: ItemListProps) {
         <button
           type="button"
           className={styles.add}
-          aria-label={fr.list.create}
-          title={fr.list.create}
+          aria-label={t.list.create}
+          title={t.list.create}
           onClick={onCreate}
         >
           <Plus size={16} aria-hidden="true" />
@@ -108,12 +108,12 @@ export function ItemList({ onCreate, onOpenGenerator }: ItemListProps) {
       <div className={styles.sortRow}>
         <select
           className={styles.sort}
-          aria-label={fr.list.sortBy}
+          aria-label={t.list.sortBy}
           value={sort}
           onChange={(e) => setSort(e.target.value as SortKey)}
         >
-          <option value="name">{fr.list.sortName}</option>
-          <option value="updated">{fr.list.sortUpdated}</option>
+          <option value="name">{t.list.sortName}</option>
+          <option value="updated">{t.list.sortUpdated}</option>
         </select>
       </div>
       {empty ? (
@@ -123,13 +123,13 @@ export function ItemList({ onCreate, onOpenGenerator }: ItemListProps) {
           className={styles.list}
           role="listbox"
           tabIndex={0}
-          aria-label={fr.list.label}
+          aria-label={t.list.label}
           aria-activedescendant={selectedVisible ? `entry-${selectedId}` : undefined}
           onKeyDown={onKeyDown}
         >
           {visible.map((entry, i) => {
             const selected = selectedVisible && entry.id === selectedId;
-            const title = entry.title.trim() === "" ? fr.list.untitled : entry.title;
+            const title = entry.title.trim() === "" ? t.list.untitled : entry.title;
             return (
               <motion.li
                 key={entry.id}

@@ -2,7 +2,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RestartBanner } from "./components/window/RestartBanner";
 import { WindowFrame } from "./components/window/WindowFrame";
-import fr from "./i18n/fr.json";
+import { t } from "./i18n";
 import { startActivityReporter } from "./lib/activity";
 import { useClient } from "./lib/ClientContext";
 import { errorMessage } from "./lib/errors";
@@ -55,7 +55,7 @@ function VaultScreens() {
   if (status === null) {
     return (
       <main className={styles.splash} aria-busy={error === null}>
-        {fr.app.name}
+        {t.app.name}
         {error !== null ? (
           <p role="alert" className={styles.error}>
             {error}
@@ -103,7 +103,7 @@ function VaultScreens() {
       {error !== null ? (
         <AlertBanner
           className={styles.banner}
-          title={fr.app.statusError}
+          title={t.app.statusError}
           message={error}
           onRetry={reload}
         />

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import fr from "../i18n/fr.json";
+import { t } from "../i18n";
 import type { EntryDetail } from "../lib/api";
 import { filterEntries, searchEntries } from "../lib/entries";
 import { errorMessage } from "../lib/errors";
@@ -73,7 +73,7 @@ export function Main() {
         {loadError !== null ? (
           <AlertBanner
             className={styles.banner}
-            title={fr.list.loadError}
+            title={t.list.loadError}
             message={loadError}
             onRetry={() => void loadEntries()}
           />

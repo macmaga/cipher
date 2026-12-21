@@ -1,6 +1,6 @@
 import { Eye, EyeOff } from "lucide-react";
 import { useId, useMemo, useState } from "react";
-import fr from "../../i18n/fr.json";
+import { format, t } from "../../i18n";
 import { evaluatePassword } from "../../lib/strength";
 import { StrengthMeter } from "./StrengthMeter";
 import styles from "./PasswordTester.module.css";
@@ -19,7 +19,7 @@ export function PasswordTester() {
     <div className={styles.tester}>
       <div className={styles.field}>
         <label htmlFor={id} className={styles.label}>
-          {fr.tester.field}
+          {t.tester.field}
         </label>
         <div className={styles.inputRow}>
           <input
@@ -36,7 +36,7 @@ export function PasswordTester() {
           <button
             type="button"
             className={styles.toggle}
-            aria-label={shown ? fr.detail.hide : fr.detail.show}
+            aria-label={shown ? t.detail.hide : t.detail.show}
             aria-pressed={shown}
             onClick={() => setShown((s) => !s)}
           >
@@ -48,10 +48,10 @@ export function PasswordTester() {
         <div className={styles.result}>
           <StrengthMeter score={evaluation.score} />
           <p className={styles.line}>
-            {fr.tester.entropy.replace("{bits}", String(Math.round(evaluation.entropyBits)))}
+            {format(t.tester.entropy, { bits: Math.round(evaluation.entropyBits) })}
           </p>
           <p className={styles.line}>
-            {fr.tester.crackTime} <span className={styles.value}>{evaluation.crackTime}</span>
+            {t.tester.crackTime} <span className={styles.value}>{evaluation.crackTime}</span>
           </p>
           {evaluation.warning !== "" || evaluation.suggestions.length > 0 ? (
             <div data-testid="tester-feedback" className={styles.feedback}>
@@ -69,7 +69,7 @@ export function PasswordTester() {
           ) : null}
         </div>
       ) : null}
-      <p className={styles.note}>{fr.tester.local}</p>
+      <p className={styles.note}>{t.tester.local}</p>
     </div>
   );
 }

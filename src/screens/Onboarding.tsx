@@ -1,6 +1,6 @@
 import { useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { KeyRound } from "lucide-react";
-import fr from "../i18n/fr.json";
+import { t } from "../i18n";
 import { useClient } from "../lib/ClientContext";
 import { errorMessage } from "../lib/errors";
 import { passwordScore } from "../lib/strength";
@@ -56,12 +56,12 @@ export function Onboarding({ onCreated }: { onCreated: () => void }) {
         <div className={styles.icon} aria-hidden="true">
           <KeyRound size={28} strokeWidth={2} />
         </div>
-        <h1 className={styles.title}>{fr.onboarding.title}</h1>
-        <p className={styles.subtitle}>{fr.onboarding.subtitle}</p>
+        <h1 className={styles.title}>{t.onboarding.title}</h1>
+        <p className={styles.subtitle}>{t.onboarding.subtitle}</p>
 
         <div className={styles.fields}>
           <TextField
-            label={fr.onboarding.password}
+            label={t.onboarding.password}
             type="password"
             autoComplete="new-password"
             spellCheck={false}
@@ -73,22 +73,22 @@ export function Onboarding({ onCreated }: { onCreated: () => void }) {
           <StrengthMeter score={score} />
           {tooWeak ? (
             <p id={hintId} className={styles.hint}>
-              {fr.onboarding.strengthHint}
+              {t.onboarding.strengthHint}
             </p>
           ) : null}
           <TextField
-            label={fr.onboarding.confirm}
+            label={t.onboarding.confirm}
             type="password"
             autoComplete="new-password"
             spellCheck={false}
             autoCapitalize="off"
             value={confirmation}
             onChange={(e) => setConfirmation(e.target.value)}
-            error={mismatch ? fr.onboarding.mismatch : undefined}
+            error={mismatch ? t.onboarding.mismatch : undefined}
           />
         </div>
 
-        <p className={styles.warning}>{fr.onboarding.warning}</p>
+        <p className={styles.warning}>{t.onboarding.warning}</p>
 
         <label className={styles.check}>
           <input
@@ -96,7 +96,7 @@ export function Onboarding({ onCreated }: { onCreated: () => void }) {
             checked={understood}
             onChange={(e) => setUnderstood(e.target.checked)}
           />
-          <span>{fr.onboarding.understood}</span>
+          <span>{t.onboarding.understood}</span>
         </label>
 
         {error ? (
@@ -106,7 +106,7 @@ export function Onboarding({ onCreated }: { onCreated: () => void }) {
         ) : null}
 
         <Button variant="primary" type="submit" disabled={!canCreate} className={styles.submit}>
-          {fr.onboarding.create}
+          {t.onboarding.create}
         </Button>
       </form>
     </main>

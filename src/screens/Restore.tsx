@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { History } from "lucide-react";
-import fr from "../i18n/fr.json";
+import { t } from "../i18n";
 import { useClient } from "../lib/ClientContext";
 import { errorMessage } from "../lib/errors";
 import { Button } from "../components/ui/Button";
@@ -34,8 +34,8 @@ export function Restore({ onRestored }: { onRestored: () => void }) {
         <div className={styles.icon} aria-hidden="true">
           <History size={28} strokeWidth={2} />
         </div>
-        <h1 className={styles.title}>{fr.restore.title}</h1>
-        <p className={`${styles.subtitle} ${styles.subtitleLast}`}>{fr.restore.body}</p>
+        <h1 className={styles.title}>{t.restore.title}</h1>
+        <p className={`${styles.subtitle} ${styles.subtitleLast}`}>{t.restore.body}</p>
         {error ? (
           <p role="alert" className={styles.error}>
             {error}
@@ -47,7 +47,7 @@ export function Restore({ onRestored }: { onRestored: () => void }) {
           onClick={() => void restore()}
           className={styles.submit}
         >
-          {fr.restore.action}
+          {t.restore.action}
         </Button>
       </div>
     </main>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { KeyRound } from "lucide-react";
-import fr from "../i18n/fr.json";
+import { format, t } from "../i18n";
 import { useClient } from "../lib/ClientContext";
 import { isApiError } from "../lib/api";
 import { errorMessage, retryAfter } from "../lib/errors";
@@ -71,12 +71,12 @@ export function Lock({ onUnlocked }: { onUnlocked: () => void }) {
         <div className={onboarding.icon} aria-hidden="true">
           <KeyRound size={28} strokeWidth={2} />
         </div>
-        <h1 className={onboarding.title}>{fr.lock.title}</h1>
-        <p className={onboarding.subtitle}>{fr.lock.subtitle}</p>
+        <h1 className={onboarding.title}>{t.lock.title}</h1>
+        <p className={onboarding.subtitle}>{t.lock.subtitle}</p>
 
         <div ref={fieldWrap}>
           <TextField
-            label={fr.lock.password}
+            label={t.lock.password}
             type="password"
             autoComplete="off"
             spellCheck={false}
@@ -91,10 +91,10 @@ export function Lock({ onUnlocked }: { onUnlocked: () => void }) {
         {throttled ? (
           <>
             <span role="status" className={styles.srOnly}>
-              {fr.lock.tooMany}
+              {t.lock.tooMany}
             </span>
             <p className={onboarding.error} aria-hidden="true">
-              {fr.lock.retryIn.replace("{seconds}", String(secondsLeft))}
+              {format(t.lock.retryIn, { seconds: secondsLeft })}
             </p>
           </>
         ) : error ? (
@@ -109,7 +109,7 @@ export function Lock({ onUnlocked }: { onUnlocked: () => void }) {
           disabled={pending || throttled}
           className={onboarding.submit}
         >
-          {fr.lock.unlock}
+          {t.lock.unlock}
         </Button>
       </form>
     </main>

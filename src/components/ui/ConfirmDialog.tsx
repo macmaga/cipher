@@ -1,5 +1,5 @@
 import { useId } from "react";
-import fr from "../../i18n/fr.json";
+import { t } from "../../i18n";
 import { Button } from "./Button";
 import { Sheet } from "./Sheet";
 import styles from "./ConfirmDialog.module.css";
@@ -31,7 +31,7 @@ export function ConfirmDialog({
       </p>
       <div className={styles.actions}>
         <Button variant="secondary" onClick={onCancel}>
-          {fr.ui.cancel}
+          {t.ui.cancel}
         </Button>
         <Button variant={danger ? "danger" : "primary"} onClick={onConfirm}>
           {confirmLabel}

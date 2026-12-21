@@ -1,5 +1,5 @@
 import { AlertTriangle } from "lucide-react";
-import fr from "../../i18n/fr.json";
+import { t } from "../../i18n";
 import { Button } from "./Button";
 import styles from "./AlertBanner.module.css";
 
@@ -19,7 +19,7 @@ export function AlertBanner({ title, message, onRetry, className }: AlertBannerP
         <strong className={styles.title}>{title}</strong> {message}
       </p>
       <Button variant="secondary" onClick={onRetry}>
-        {fr.ui.retry}
+        {t.ui.retry}
       </Button>
     </div>
   );

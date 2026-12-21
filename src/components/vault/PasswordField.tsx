@@ -1,6 +1,6 @@
 import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import fr from "../../i18n/fr.json";
+import { t } from "../../i18n";
 import { useClient } from "../../lib/ClientContext";
 import { errorMessage } from "../../lib/errors";
 import styles from "./PasswordField.module.css";
@@ -49,7 +49,7 @@ export function PasswordField({ entryId }: { entryId: string }) {
     }
   }
 
-  const label = visible !== null ? fr.detail.hide : fr.detail.show;
+  const label = visible !== null ? t.detail.hide : t.detail.show;
   return (
     <span className={styles.field}>
       <span className={visible !== null ? styles.revealed : styles.masked}>

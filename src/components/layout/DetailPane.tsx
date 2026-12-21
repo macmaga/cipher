@@ -1,6 +1,6 @@
 import { Copy, ExternalLink, KeyRound, Star, Trash2, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import fr from "../../i18n/fr.json";
+import { format, t } from "../../i18n";
 import type { CopyField, EntryDetail } from "../../lib/api";
 import { useClient } from "../../lib/ClientContext";
 import { errorMessage } from "../../lib/errors";
@@ -112,7 +112,7 @@ export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void })
     run(async () => {
       if (!detail) return;
       const { clearAfterSeconds } = await client.copyEntryField(detail.id, field);
-      toast.show(fr.toast.copied.replace("{seconds}", String(clearAfterSeconds)));
+      toast.show(format(t.toast.copied, { seconds: clearAfterSeconds }));
     });
   const openSite = () =>
     run(async () => {
@@ -164,7 +164,7 @@ export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void })
         disabled={trashCount === 0 || busy}
         onClick={() => setConfirm("emptyTrash")}
       >
-        {fr.detail.emptyTrash}
+        {t.detail.emptyTrash}
       </Button>
     </div>
   ) : null;
@@ -173,9 +173,9 @@ export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void })
     <>
       <ConfirmDialog
         open={confirm === "openSite"}
-        title={fr.detail.openSiteTitle}
-        message={`${fr.detail.urlCredentialsWarning} ${fr.detail.openSiteMessage}`}
-        confirmLabel={fr.detail.openSiteAnyway}
+        title={t.detail.openSiteTitle}
+        message={format(t.detail.openSiteMessage, { warning: t.url.credentialsWarning })}
+        confirmLabel={t.detail.openSiteAnyway}
         onConfirm={() => {
           setConfirm(null);
           void openSite();
@@ -184,18 +184,18 @@ export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void })
       />
       <ConfirmDialog
         open={confirm === "delete"}
-        title={fr.detail.deleteTitle}
-        message={fr.detail.deleteMessage}
-        confirmLabel={fr.detail.deleteForever}
+        title={t.detail.deleteTitle}
+        message={t.detail.deleteMessage}
+        confirmLabel={t.detail.deleteForever}
         danger
         onConfirm={() => void deleteForever()}
         onCancel={() => setConfirm(null)}
       />
       <ConfirmDialog
         open={confirm === "emptyTrash"}
-        title={fr.detail.emptyTrashTitle}
-        message={fr.detail.emptyTrashMessage}
-        confirmLabel={fr.detail.emptyTrash}
+        title={t.detail.emptyTrashTitle}
+        message={t.detail.emptyTrashMessage}
+        confirmLabel={t.detail.emptyTrash}
         danger
         onConfirm={() => void emptyTrash()}
         onCancel={() => setConfirm(null)}
@@ -216,11 +216,11 @@ export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void })
           {selectedId === null ? (
             <EmptyState
               icon={<KeyRound size={32} />}
-              title={fr.detail.none}
-              hint={fr.detail.noneHint}
+              title={t.detail.none}
+              hint={t.detail.noneHint}
             />
           ) : error === null ? (
-            <p className={styles.loading}>{fr.detail.loading}</p>
+            <p className={styles.loading}>{t.detail.loading}</p>
           ) : null}
         </div>
         {dialogs}
@@ -240,7 +240,7 @@ export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void })
             {detail.favorite ? (
               <span className={styles.favorite}>
                 <Star size={13} fill="currentColor" aria-hidden="true" />
-                {fr.detail.favorite}
+                {t.detail.favorite}
               </span>
             ) : null}
           </div>
@@ -256,12 +256,12 @@ export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void })
           <>
             <Card>
               <CardRow
-                label={fr.detail.website}
+                label={t.detail.website}
                 breakAnywhere
                 actions={
                   isHttpUrl(detail.url) ? (
                     <RowButton
-                      label={fr.detail.openSite}
+                      label={t.detail.openSite}
                       disabled={busy}
                       onClick={() =>
                         hasCredentials(detail.url) ? setConfirm("openSite") : void openSite()
@@ -276,16 +276,16 @@ export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void })
               </CardRow>
               {hasCredentials(detail.url) ? (
                 <p role="note" className={styles.urlWarning}>
-                  {fr.detail.urlCredentialsWarning}
+                  {t.url.credentialsWarning}
                 </p>
               ) : null}
               <CardRow
-                label={fr.detail.username}
+                label={t.detail.username}
                 breakAnywhere
                 actions={
                   detail.username ? (
                     <RowButton
-                      label={fr.detail.copyUsername}
+                      label={t.detail.copyUsername}
                       disabled={busy}
                       onClick={() => void copy("username")}
                     >
@@ -297,11 +297,11 @@ export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void })
                 {detail.username ?? "—"}
               </CardRow>
               <CardRow
-                label={fr.detail.password}
+                label={t.detail.password}
                 actions={
                   detail.hasPassword ? (
                     <RowButton
-                      label={fr.detail.copyPassword}
+                      label={t.detail.copyPassword}
                       disabled={busy}
                       onClick={() => void copy("password")}
                     >
@@ -320,7 +320,7 @@ export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void })
             </Card>
             {detail.notes ? (
               <Card>
-                <CardRow label={fr.detail.notes}>
+                <CardRow label={t.detail.notes}>
                   <span className={styles.multiline}>{detail.notes}</span>
                 </CardRow>
               </Card>
@@ -328,7 +328,7 @@ export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void })
           </>
         ) : (
           <Card>
-            <CardRow label={fr.detail.text}>
+            <CardRow label={t.detail.text}>
               <span className={styles.multiline}>{detail.text}</span>
             </CardRow>
           </Card>
@@ -336,7 +336,7 @@ export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void })
 
         {detail.tags.length > 0 ? (
           <Card>
-            <CardRow label={fr.detail.tags}>
+            <CardRow label={t.detail.tags}>
               <span className={styles.tags}>
                 {detail.tags.map((t) => (
                   <span key={t} className={styles.tag}>
@@ -349,16 +349,16 @@ export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void })
         ) : null}
 
         <Card>
-          <CardRow label={fr.detail.created}>{formatDate(detail.createdAt)}</CardRow>
-          <CardRow label={fr.detail.updated}>{formatDate(detail.updatedAt)}</CardRow>
+          <CardRow label={t.detail.created}>{formatDate(detail.createdAt)}</CardRow>
+          <CardRow label={t.detail.updated}>{formatDate(detail.updatedAt)}</CardRow>
         </Card>
 
         {detail.passwordHistory.length > 0 ? (
-          <section aria-label={fr.detail.history}>
-            <h3 className={styles.section}>{fr.detail.history}</h3>
+          <section aria-label={t.detail.history}>
+            <h3 className={styles.section}>{t.detail.history}</h3>
             <Card>
               {detail.passwordHistory.map((h, i) => (
-                <CardRow key={`${h.changedAt}-${i}`} label={fr.detail.historyLabel}>
+                <CardRow key={`${h.changedAt}-${i}`} label={t.detail.historyLabel}>
                   {formatDate(h.changedAt)}
                 </CardRow>
               ))}
@@ -370,22 +370,22 @@ export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void })
           {trashed ? (
             <>
               <Button variant="secondary" disabled={busy} onClick={() => void restore()}>
-                <Undo2 size={14} aria-hidden="true" /> {fr.detail.restore}
+                <Undo2 size={14} aria-hidden="true" /> {t.detail.restore}
               </Button>
               <Button variant="danger" disabled={busy} onClick={() => setConfirm("delete")}>
-                {fr.detail.deleteForever}
+                {t.detail.deleteForever}
               </Button>
             </>
           ) : (
             <>
               <Button variant="primary" disabled={busy} onClick={() => onEdit(detail)}>
-                {fr.detail.edit}
+                {t.detail.edit}
               </Button>
               <Button variant="secondary" disabled={busy} onClick={() => void duplicate()}>
-                <Copy size={14} aria-hidden="true" /> {fr.detail.duplicate}
+                <Copy size={14} aria-hidden="true" /> {t.detail.duplicate}
               </Button>
               <Button variant="secondary" disabled={busy} onClick={() => void trash()}>
-                <Trash2 size={14} aria-hidden="true" /> {fr.detail.trash}
+                <Trash2 size={14} aria-hidden="true" /> {t.detail.trash}
               </Button>
             </>
           )}

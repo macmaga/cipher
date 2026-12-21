@@ -2,7 +2,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
-import fr from "./i18n/fr.json";
+import { t } from "./i18n";
 import { ClientProvider } from "./lib/ClientContext";
 import { realClient, type ApiClient } from "./lib/client";
 import { WindowControlsProvider } from "./lib/WindowControlsContext";
@@ -38,7 +38,7 @@ void pickClient().then((client) => {
   if (client === null) {
     root.render(
       <p style={{ margin: 0, padding: 24, fontFamily: "var(--font-stack)" }}>
-        {fr.app.tauriRequired}
+        {t.app.tauriRequired}
       </p>,
     );
     return;

@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
-import fr from "../../i18n/fr.json";
+import { t } from "../../i18n";
 import { Button } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
 import { GeneratorPanel } from "./GeneratorPanel";
@@ -21,8 +21,8 @@ function GeneratorContent({ onClose }: { onClose: () => void }) {
   const baseId = useId();
   const tabRefs = useRef(new Map<Tab, HTMLButtonElement>());
   const labels: Record<Tab, string> = {
-    generate: fr.generator.tabGenerate,
-    test: fr.generator.tabTest,
+    generate: t.generator.tabGenerate,
+    test: t.generator.tabTest,
   };
   const tabId = (t: Tab) => `${baseId}-tab-${t}`;
   const panelId = (t: Tab) => `${baseId}-panel-${t}`;
@@ -45,7 +45,7 @@ function GeneratorContent({ onClose }: { onClose: () => void }) {
       <div
         className={styles.tabs}
         role="tablist"
-        aria-label={fr.generator.tabs}
+        aria-label={t.generator.tabs}
         onKeyDown={onKeyDown}
       >
         {TABS.map((t) => (
@@ -75,7 +75,7 @@ function GeneratorContent({ onClose }: { onClose: () => void }) {
       </div>
       <div className={styles.footer}>
         <Button variant="secondary" onClick={onClose}>
-          {fr.ui.close}
+          {t.ui.close}
         </Button>
       </div>
     </div>
@@ -91,7 +91,7 @@ export function GeneratorSheet({ open, onClose }: GeneratorSheetProps) {
     if (open) setSession((s) => s + 1);
   }
   return (
-    <Sheet open={open} title={fr.generator.title} onClose={onClose}>
+    <Sheet open={open} title={t.generator.title} onClose={onClose}>
       <GeneratorContent key={session} onClose={onClose} />
     </Sheet>
   );

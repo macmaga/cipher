@@ -1,7 +1,7 @@
 import { Copy, RefreshCw } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
-import fr from "../../i18n/fr.json";
+import { format, t } from "../../i18n";
 import type { GeneratorOptions, PassphraseSeparator } from "../../lib/api";
 import { useClient } from "../../lib/ClientContext";
 import { errorMessage } from "../../lib/errors";
@@ -41,7 +41,7 @@ const SETS = ["lowercase", "uppercase", "digits", "symbols"] as const;
 
 /** Generator strength label: < 60 bits weak, < 80 fair, < 100 strong, otherwise excellent. */
 export function strengthLabel(bits: number): string {
-  const { levels } = fr.generator;
+  const { levels } = t.generator;
   if (bits < 60) return levels.weak;
   if (bits < 80) return levels.fair;
   if (bits < 100) return levels.strong;
@@ -224,13 +224,13 @@ export function GeneratorPanel({ onUse }: GeneratorPanelProps) {
     try {
       setCopyError(null);
       const { clearAfterSeconds } = await client.copyGenerated(result.password);
-      toast.show(fr.toast.copied.replace("{seconds}", String(clearAfterSeconds)));
+      toast.show(format(t.toast.copied, { seconds: clearAfterSeconds }));
     } catch (e) {
       setCopyError(errorMessage(e));
     }
   }
 
-  const g = fr.generator;
+  const g = t.generator;
   return (
     <div className={styles.panel}>
       <div className={styles.segmented} role="radiogroup" aria-label={g.mode}>
@@ -272,7 +272,7 @@ export function GeneratorPanel({ onUse }: GeneratorPanelProps) {
             <p className={styles.notice}>{g.noSet}</p>
           ) : result !== null ? (
             <p className={styles.entropy}>
-              <span>{g.entropy.replace("{bits}", String(Math.round(result.entropyBits)))}</span>
+              <span>{format(g.entropy, { bits: Math.round(result.entropyBits) })}</span>
               <span> · </span>
               <span className={styles.level}>{strengthLabel(result.entropyBits)}</span>
             </p>

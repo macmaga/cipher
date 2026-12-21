@@ -1,7 +1,7 @@
 import { Wand2 } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import fr from "../../i18n/fr.json";
+import { t } from "../../i18n";
 import type { EntryDetail, EntryInput } from "../../lib/api";
 import { useClient } from "../../lib/ClientContext";
 import { errorMessage } from "../../lib/errors";
@@ -172,19 +172,19 @@ export function EntrySheet({ open, mode, onClose, onSaved }: EntrySheetProps) {
   return (
     <Sheet
       open={open}
-      title={isEdit ? fr.entry.editTitle : fr.entry.createTitle}
+      title={isEdit ? t.entry.editTitle : t.entry.createTitle}
       onClose={guardedClose}
     >
       <form className={styles.form} onSubmit={(e) => void submit(e)} noValidate>
         <div className={styles.body}>
           {!isEdit ? (
             <fieldset className={styles.group}>
-              <legend className={styles.legend}>{fr.entry.type}</legend>
-              <div className={styles.segmented} role="radiogroup" aria-label={fr.entry.type}>
+              <legend className={styles.legend}>{t.entry.type}</legend>
+              <div className={styles.segmented} role="radiogroup" aria-label={t.entry.type}>
                 {(
                   [
-                    ["login", fr.entry.login],
-                    ["secure_note", fr.entry.secureNote],
+                    ["login", t.entry.login],
+                    ["secure_note", t.entry.secureNote],
                   ] as const
                 ).map(([value, label]) => (
                   <label key={value} className={styles.segment}>
@@ -202,7 +202,7 @@ export function EntrySheet({ open, mode, onClose, onSaved }: EntrySheetProps) {
             </fieldset>
           ) : null}
           <TextField
-            label={fr.entry.title}
+            label={t.entry.title}
             value={form.title}
             onChange={(e) => set("title", e.target.value)}
             autoComplete="off"
@@ -211,7 +211,7 @@ export function EntrySheet({ open, mode, onClose, onSaved }: EntrySheetProps) {
           {isLogin ? (
             <>
               <TextField
-                label={fr.entry.website}
+                label={t.entry.website}
                 value={form.url}
                 onChange={(e) => set("url", e.target.value)}
                 autoComplete="off"
@@ -221,11 +221,11 @@ export function EntrySheet({ open, mode, onClose, onSaved }: EntrySheetProps) {
               />
               {hasCredentials(form.url) ? (
                 <p role="note" className={styles.urlWarning}>
-                  {fr.entry.urlCredentialsWarning}
+                  {t.url.credentialsWarning}
                 </p>
               ) : null}
               <TextField
-                label={fr.entry.username}
+                label={t.entry.username}
                 value={form.username}
                 onChange={(e) => set("username", e.target.value)}
                 autoComplete="off"
@@ -235,7 +235,7 @@ export function EntrySheet({ open, mode, onClose, onSaved }: EntrySheetProps) {
               <div className={styles.group}>
                 <div className={styles.passwordField}>
                   <TextField
-                    label={fr.entry.password}
+                    label={t.entry.password}
                     type="password"
                     value={form.password}
                     onChange={(e) => set("password", e.target.value)}
@@ -249,8 +249,8 @@ export function EntrySheet({ open, mode, onClose, onSaved }: EntrySheetProps) {
                     ref={wandRef}
                     type="button"
                     className={styles.wand}
-                    aria-label={fr.generator.entryWand}
-                    title={fr.generator.entryWand}
+                    aria-label={t.generator.entryWand}
+                    title={t.generator.entryWand}
                     aria-expanded={generatorOpen}
                     aria-controls={generatorOpen ? generatorId : undefined}
                     onClick={() => setGeneratorOpen((o) => !o)}
@@ -260,7 +260,7 @@ export function EntrySheet({ open, mode, onClose, onSaved }: EntrySheetProps) {
                 </div>
                 {isEdit ? (
                   <span id={passwordHintId} className={styles.hint}>
-                    {fr.entry.passwordKeepHint}
+                    {t.entry.passwordKeepHint}
                   </span>
                 ) : null}
                 {generatorOpen ? (
@@ -270,28 +270,28 @@ export function EntrySheet({ open, mode, onClose, onSaved }: EntrySheetProps) {
                 ) : null}
               </div>
               <TextArea
-                label={fr.entry.notes}
+                label={t.entry.notes}
                 value={form.notes}
                 onChange={(e) => set("notes", e.target.value)}
               />
             </>
           ) : (
             <TextArea
-              label={fr.entry.text}
+              label={t.entry.text}
               value={form.text}
               onChange={(e) => set("text", e.target.value)}
             />
           )}
           <div className={styles.group}>
             <TextField
-              label={fr.entry.tags}
+              label={t.entry.tags}
               value={form.tags}
               onChange={(e) => set("tags", e.target.value)}
               autoComplete="off"
               aria-describedby={tagsHintId}
             />
             <span id={tagsHintId} className={styles.hint}>
-              {fr.entry.tagsHint}
+              {t.entry.tagsHint}
             </span>
           </div>
           <label className={styles.check}>
@@ -300,7 +300,7 @@ export function EntrySheet({ open, mode, onClose, onSaved }: EntrySheetProps) {
               checked={form.favorite}
               onChange={(e) => set("favorite", e.target.checked)}
             />
-            {fr.entry.favorite}
+            {t.entry.favorite}
           </label>
         </div>
         {error !== null ? (
@@ -310,10 +310,10 @@ export function EntrySheet({ open, mode, onClose, onSaved }: EntrySheetProps) {
         ) : null}
         <div className={styles.actions}>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
-            {fr.ui.cancel}
+            {t.ui.cancel}
           </Button>
           <Button variant="primary" type="submit" disabled={!canSave}>
-            {fr.entry.save}
+            {t.entry.save}
           </Button>
         </div>
       </form>
