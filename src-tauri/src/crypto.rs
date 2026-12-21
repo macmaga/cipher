@@ -108,6 +108,55 @@ pub fn derive_kek(
     Ok(out)
 }
 
+/// Target duration of one key derivation on this machine.
+const CALIBRATION_TARGET_MS: f64 = 750.0;
+/// Below this measured duration the defaults are raised.
+const CALIBRATION_FLOOR_MS: f64 = 500.0;
+const MAX_CALIBRATED_M_KIB: u32 = 262_144;
+const MAX_CALIBRATED_T: u32 = 10;
+
+/// Scales Argon2 costs up from `base` so a derivation takes about 750 ms, given the
+/// `measured` duration of `base`. Memory is raised first (up to 256 MiB), then time (up to 10).
+/// Never goes below `base`; a measurement of 500 ms or more keeps `base`.
+pub fn scale_params(base: KdfParams, measured: std::time::Duration) -> KdfParams {
+    let measured_ms = (measured.as_secs_f64() * 1_000.0).max(1.0);
+    if measured_ms >= CALIBRATION_FLOOR_MS {
+        return base;
+    }
+    let factor = CALIBRATION_TARGET_MS / measured_ms;
+    let wanted = (f64::from(base.m_cost_kib) * factor).min(f64::from(MAX_CALIBRATED_M_KIB));
+    // Float to int is a saturating cast; the value is within 0..=262_144 here.
+    let m_cost_kib = ((wanted as u32) / 1_024 * 1_024)
+        .max(base.m_cost_kib)
+        .min(MAX_CALIBRATED_M_KIB.max(base.m_cost_kib));
+    let after_memory_ms = measured_ms * f64::from(m_cost_kib) / f64::from(base.m_cost_kib);
+    let factor_t = CALIBRATION_TARGET_MS / after_memory_ms;
+    let t_cost = if factor_t > 1.0 {
+        let t = (f64::from(base.t_cost) * factor_t)
+            .ceil()
+            .min(f64::from(MAX_CALIBRATED_T));
+        (t as u32).max(base.t_cost)
+    } else {
+        base.t_cost
+    };
+    KdfParams {
+        m_cost_kib,
+        t_cost,
+        ..base
+    }
+}
+
+/// Measures one default derivation (dummy password and salt) and scales the costs to this machine.
+pub fn calibrate() -> KdfParams {
+    let base = KdfParams::default();
+    let start = std::time::Instant::now();
+    let measured = match derive_kek(b"calibration-dummy-password", &[0x5a; SALT_LEN], base) {
+        Ok(_) => start.elapsed(),
+        Err(_) => return base,
+    };
+    scale_params(base, measured)
+}
+
 /// XChaCha20-Poly1305 encryption. The caller must use a fresh random nonce every time.
 pub fn seal(
     key: &Key,
@@ -324,6 +373,68 @@ mod tests {
         for p in bad {
             assert!(!p.is_within_bounds(), "{p:?}");
         }
+    }
+
+    use std::time::Duration;
+
+    fn ms(n: u64) -> Duration {
+        Duration::from_millis(n)
+    }
+
+    #[test]
+    fn scale_params_keeps_defaults_when_slow_enough() {
+        let base = KdfParams::default();
+        assert_eq!(scale_params(base, ms(600)), base);
+        assert_eq!(scale_params(base, ms(500)), base);
+    }
+
+    #[test]
+    fn scale_params_raises_memory_first() {
+        let p = scale_params(KdfParams::default(), ms(175));
+        assert_eq!((p.m_cost_kib, p.t_cost, p.p_cost), (262_144, 4, 4));
+        let q = scale_params(KdfParams::default(), ms(400));
+        assert_eq!(q.t_cost, 3);
+        assert!(q.m_cost_kib > 65_536 && q.m_cost_kib.is_multiple_of(1_024));
+    }
+
+    #[test]
+    fn scale_params_then_raises_time() {
+        let p = scale_params(KdfParams::default(), ms(100));
+        assert_eq!((p.m_cost_kib, p.t_cost), (262_144, 6));
+    }
+
+    #[test]
+    fn scale_params_caps_time() {
+        let p = scale_params(KdfParams::default(), ms(1));
+        assert_eq!((p.m_cost_kib, p.t_cost), (262_144, 10));
+    }
+
+    #[test]
+    fn scale_params_handles_zero() {
+        let p = scale_params(KdfParams::default(), Duration::ZERO);
+        assert_eq!((p.m_cost_kib, p.t_cost), (262_144, 10));
+    }
+
+    #[test]
+    fn scaled_params_stay_within_bounds() {
+        for n in [0u64, 1, 5, 50, 100, 175, 300, 499, 500, 5_000] {
+            let p = scale_params(KdfParams::default(), ms(n));
+            assert!(p.is_within_bounds(), "{n} ms -> {p:?}");
+            assert!(p.m_cost_kib >= 65_536 && p.t_cost >= 3);
+        }
+    }
+
+    /// Real measurement; run in release: `cargo test --release -- --ignored calibrate_lands`
+    #[test]
+    #[ignore]
+    fn calibrate_lands_in_target_window() {
+        let p = calibrate();
+        assert!(p.is_within_bounds());
+        let start = std::time::Instant::now();
+        derive_kek(PASSWORD, &SALT, p).unwrap();
+        let e = start.elapsed();
+        println!("calibrated {p:?}: {e:?}");
+        assert!(e >= ms(300) && e <= ms(1_500), "{e:?}");
     }
 
     /// Manual calibration of the default Argon2 cost; run in release mode:

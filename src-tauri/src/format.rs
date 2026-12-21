@@ -49,6 +49,7 @@ impl From<CryptoError> for VaultError {
 ///
 /// The KEK is kept alongside the DEK so every save can re-wrap the DEK under a fresh nonce
 /// without asking for the master password again. Both are equally sensitive while unlocked.
+#[derive(Clone)]
 pub struct UnlockedVault {
     dek: Key,
     kek: Key,
@@ -157,6 +158,34 @@ impl UnlockedVault {
         self.salt = salt;
         self.params = params;
         Ok(())
+    }
+
+    /// Checks a candidate master password against this vault's KEK, in constant time.
+    /// Any error (including a failed derivation) gives `false`.
+    pub fn verify_password(&self, password: &[u8]) -> bool {
+        use subtle::ConstantTimeEq;
+        match derive_kek(password, &self.salt, self.params) {
+            Ok(candidate) => bool::from(candidate.as_slice().ct_eq(self.kek.as_slice())),
+            Err(_) => false,
+        }
+    }
+
+    /// Opens `backup` with `old_password` and returns its data encrypted under this vault's
+    /// keys, salt and parameters (fresh nonces). The backup's own keys are dropped (wiped) here.
+    pub fn reencrypt_backup(
+        &self,
+        backup: &[u8],
+        old_password: &[u8],
+    ) -> Result<Vec<u8>, VaultError> {
+        let old = unlock(backup, old_password)?;
+        let rebuilt = UnlockedVault {
+            dek: self.dek.clone(),
+            kek: self.kek.clone(),
+            params: self.params,
+            salt: self.salt,
+            data: old.data,
+        };
+        rebuilt.to_bytes()
     }
 
     pub fn data(&self) -> &VaultData {
@@ -542,6 +571,55 @@ mod tests {
         assert!(!out.contains(&format!("{dek:?}")));
         assert!(out.contains("entries: 2"), "{out}");
         assert!(out.contains("m_cost_kib"), "{out}");
+    }
+
+    #[test]
+    fn verify_password_accepts_right_and_rejects_wrong() {
+        let v = sample_vault(PASSWORD);
+        assert!(v.verify_password(PASSWORD));
+        assert!(!v.verify_password(b"test-mastes"));
+        assert!(!v.verify_password(b""));
+    }
+
+    #[test]
+    fn cloned_vault_roundtrips() {
+        let v = sample_vault(PASSWORD);
+        let c = v.clone();
+        assert_eq!(c.data(), v.data());
+        let back = unlock(&c.to_bytes().unwrap(), PASSWORD).unwrap();
+        assert_eq!(back.data(), v.data());
+        assert!(c.verify_password(PASSWORD));
+    }
+
+    #[test]
+    fn reencrypt_backup_opens_with_new_password_only() {
+        let backup = sample_vault(b"old-master").to_bytes().unwrap();
+        let mut current = create_vault(b"new-master", params()).unwrap();
+        current.data_mut().entries.clear();
+        let out = current.reencrypt_backup(&backup, b"old-master").unwrap();
+        let back = unlock(&out, b"new-master").unwrap();
+        assert_eq!(back.data().entries.len(), 2);
+        assert_eq!(
+            back.data().entries.first().map(|e| e.title.as_str()),
+            Some(TITLE)
+        );
+        assert!(is_generic(&unlock(&out, b"old-master")));
+        assert_eq!(
+            out.get(..HEADER_LEN),
+            current.to_bytes().unwrap().get(..HEADER_LEN)
+        );
+        let again = current.reencrypt_backup(&backup, b"old-master").unwrap();
+        assert_ne!(out, again);
+    }
+
+    #[test]
+    fn reencrypt_backup_rejects_wrong_old_password() {
+        let backup = sample_vault(b"old-master").to_bytes().unwrap();
+        let current = create_vault(b"new-master", params()).unwrap();
+        let r = current.reencrypt_backup(&backup, b"wrong");
+        assert!(matches!(r, Err(VaultError::WrongPasswordOrCorrupted)));
+        let r = current.reencrypt_backup(&backup[..10], b"old-master");
+        assert!(r.is_err());
     }
 
     #[test]
