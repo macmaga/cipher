@@ -249,4 +249,10 @@ describe("demo generator", () => {
     expect(await c.copyGenerated("x")).toEqual({ clearAfterSeconds: 30 });
     await c.openEntryUrl(e.id);
   });
+
+  it("demo_copy_generated_does_not_require_unlocked_session", async () => {
+    const c = createDemoClient({ password: "password-1", delayMs: 0 });
+    expect(await c.vaultStatus()).toBe("locked");
+    expect(await c.copyGenerated("x")).toEqual({ clearAfterSeconds: 30 });
+  });
 });

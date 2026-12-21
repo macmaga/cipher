@@ -54,3 +54,9 @@ html[data-window-style="opaque"] body {
 *:hover::-webkit-scrollbar-thumb {
   background: var(--separator);
 }
+
+/* WebView2 adds its own reveal/clear icons to inputs; the app has its own eye buttons. */
+input::-ms-reveal,
+input::-ms-clear {
+  display: none;
+}

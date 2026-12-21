@@ -44,7 +44,9 @@ function RowButton({
       type="button"
       className={styles.rowButton}
       aria-label={label}
-      disabled={disabled}
+      // Not `disabled`: a focused button that becomes disabled loses keyboard focus. The
+      // in-flight guard in run() already ignores clicks while an action is running.
+      aria-disabled={disabled || undefined}
       onClick={onClick}
     >
       {children}

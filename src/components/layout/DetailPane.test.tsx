@@ -364,6 +364,38 @@ describe("DetailPane guards", () => {
       expect(reveal).not.toHaveBeenCalled();
     });
 
+    it("copy_keeps_keyboard_focus_on_button", async () => {
+      const user = userEvent.setup();
+      renderPane(await seededClient());
+      await selectTitle(BANQUE);
+      const button = await screen.findByRole("button", { name: "Copier le mot de passe" });
+      button.focus();
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Copié"));
+      expect(document.activeElement).toBe(button);
+    });
+
+    it("copy_in_flight_does_not_disable_buttons", async () => {
+      const user = userEvent.setup();
+      const client = await seededClient();
+      let release: (v: { clearAfterSeconds: number }) => void = () => {};
+      const spy = vi
+        .spyOn(client, "copyEntryField")
+        .mockImplementation(() => new Promise((resolve) => (release = resolve)));
+      renderPane(client);
+      await selectTitle(BANQUE);
+      const button = await screen.findByRole("button", { name: "Copier le mot de passe" });
+      await user.click(button);
+      expect(button).not.toBeDisabled();
+      // The in-flight guard still blocks a second copy.
+      await user.click(button);
+      expect(spy).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        release({ clearAfterSeconds: 30 });
+        await Promise.resolve();
+      });
+    });
+
     it("copy_shows_toast_with_delay", async () => {
       const user = userEvent.setup();
       renderPane(await seededClient());
@@ -425,7 +457,7 @@ describe("DetailPane guards", () => {
       await selectTitle(BANQUE);
       await user.click(await screen.findByRole("button", { name: "Copier le mot de passe" }));
       expect((await screen.findByRole("alert")).textContent).toContain("presse-papiers");
-      expect(screen.queryByRole("status")).toBeNull();
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
     });
 
     it("no_copy_password_button_without_password", async () => {

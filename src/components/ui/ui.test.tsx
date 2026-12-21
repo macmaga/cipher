@@ -230,4 +230,46 @@ describe("Toast", () => {
     expect(status.parentElement).toBe(document.body);
     expect(screen.getByRole("dialog").contains(status)).toBe(false);
   });
+
+  it("toast_live_region_is_persistent_and_starts_empty", async () => {
+    render(
+      <ToastProvider>
+        <ShowButton />
+      </ToastProvider>,
+    );
+    const region = screen.getByRole("status");
+    expect(region).toBeEmptyDOMElement();
+    await userEvent.click(screen.getByRole("button", { name: "Montrer" }));
+    // Same element: text is filled into the existing region, not a new node.
+    expect(screen.getByRole("status")).toBe(region);
+    expect(region).toHaveTextContent("Copié");
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+  });
+
+  it("toast_replaces_message_in_same_region", async () => {
+    function Two() {
+      const toast = useToast();
+      return (
+        <>
+          <button type="button" onClick={() => toast.show("Un")}>
+            Un
+          </button>
+          <button type="button" onClick={() => toast.show("Deux")}>
+            Deux
+          </button>
+        </>
+      );
+    }
+    render(
+      <ToastProvider>
+        <Two />
+      </ToastProvider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Un" }));
+    const region = screen.getByRole("status");
+    await userEvent.click(screen.getByRole("button", { name: "Deux" }));
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(screen.getByRole("status")).toBe(region);
+    expect(region).toHaveTextContent("Deux");
+  });
 });

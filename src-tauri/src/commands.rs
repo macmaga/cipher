@@ -370,8 +370,12 @@ pub fn generate_password(options: GeneratorOptions) -> Result<GeneratedDto, Sess
 // ---------------------------------------------------------------------------
 
 /// The clearing delay, read from the preferences at each copy (a change applies at once).
-fn clipboard_delay(app: &AppHandle) -> Duration {
-    preferences::load(&preferences::preferences_path(app)).clipboard_clear_after()
+/// The file read runs in the blocking pool, never on the async thread.
+async fn clipboard_delay(app: &AppHandle) -> Duration {
+    let path = preferences::preferences_path(app);
+    tauri::async_runtime::spawn_blocking(move || preferences::load(&path).clipboard_clear_after())
+        .await
+        .unwrap_or_else(|_| preferences::Preferences::default().clipboard_clear_after())
 }
 
 fn copy_result(delay: Duration) -> CopyResult {
@@ -444,7 +448,7 @@ pub async fn copy_entry_field(
     id: Uuid,
     field: CopyField,
 ) -> Result<CopyResult, SessionError> {
-    let delay = clipboard_delay(&app);
+    let delay = clipboard_delay(&app).await;
     copy_entry_field_with(&state.0, &clip.0, id, field, delay).await
 }
 
@@ -455,7 +459,7 @@ pub async fn copy_generated(
     clip: State<'_, ClipboardState>,
     text: SecretText,
 ) -> Result<CopyResult, SessionError> {
-    let delay = clipboard_delay(&app);
+    let delay = clipboard_delay(&app).await;
     copy_text_with(&clip.0, text, delay).await
 }
 

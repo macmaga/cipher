@@ -1,4 +1,12 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ClientProvider } from "../../lib/ClientContext";
@@ -182,6 +190,32 @@ describe("GeneratorPanel", () => {
     expect(
       await screen.findByText("Copié · effacé du presse-papiers dans 30 s"),
     ).toBeInTheDocument();
+  });
+
+  it("native_copy_of_password_goes_through_protected_copy", async () => {
+    const client = await makeClient();
+    const spy = vi.spyOn(client, "copyGenerated");
+    renderPanel(client);
+    const password = await waitForPassword();
+    const event = createEvent.copy(generated());
+    fireEvent(generated(), event);
+    expect(event.defaultPrevented).toBe(true);
+    await waitFor(() => expect(spy).toHaveBeenCalledWith(password));
+    expect(
+      await screen.findByText("Copié · effacé du presse-papiers dans 30 s"),
+    ).toBeInTheDocument();
+  });
+
+  it("copy_failure_is_shown_as_alert_in_panel", async () => {
+    const client = await makeClient();
+    vi.spyOn(client, "copyGenerated").mockRejectedValue({
+      code: "clipboard_unavailable",
+      message: "Impossible d’accéder au presse-papiers.",
+    });
+    renderPanel(client);
+    await waitForPassword();
+    await userEvent.click(screen.getByRole("button", { name: "Copier" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("presse-papiers");
   });
 
   it("no_set_selected_disables_and_explains", async () => {

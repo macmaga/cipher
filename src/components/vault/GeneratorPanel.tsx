@@ -143,6 +143,7 @@ export function GeneratorPanel({ onUse }: GeneratorPanelProps) {
   const [result, setResult] = useState<Result | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
   // Bumped on every request: only the latest response is shown.
   const seq = useRef(0);
   const modeName = useId();
@@ -221,10 +222,11 @@ export function GeneratorPanel({ onUse }: GeneratorPanelProps) {
   async function copy() {
     if (result === null) return;
     try {
+      setCopyError(null);
       const { clearAfterSeconds } = await client.copyGenerated(result.password);
       toast.show(fr.toast.copied.replace("{seconds}", String(clearAfterSeconds)));
     } catch (e) {
-      toast.show(errorMessage(e));
+      setCopyError(errorMessage(e));
     }
   }
 
@@ -252,7 +254,15 @@ export function GeneratorPanel({ onUse }: GeneratorPanelProps) {
       </div>
 
       <div className={styles.result}>
-        <p className={styles.password} data-testid="generated-password">
+        <p
+          className={styles.password}
+          data-testid="generated-password"
+          onCopy={(e) => {
+            // A native copy would bypass the clipboard exclusions and auto-clear.
+            e.preventDefault();
+            void copy();
+          }}
+        >
           {noSet || result === null ? "" : result.password}
         </p>
         {/* Announces entropy and strength after each draw (or why nothing is drawn),
@@ -271,6 +281,11 @@ export function GeneratorPanel({ onUse }: GeneratorPanelProps) {
         {error !== null ? (
           <p role="alert" className={styles.error}>
             {error}
+          </p>
+        ) : null}
+        {copyError !== null ? (
+          <p role="alert" className={styles.error}>
+            {copyError}
           </p>
         ) : null}
       </div>

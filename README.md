@@ -5,7 +5,7 @@ localement et protégé par un mot de passe maître. Son interface s'inspire des
 Chaque personne crée son propre coffre sur son ordinateur : l'application est partagée, jamais
 les données.
 
-**Statut : en développement (phase 1).** Pas encore utilisable.
+**Statut : en développement (phases 1 à 6 terminées : fenêtre, coffre chiffré, écrans, générateur et presse-papiers).** Pas encore utilisable.
 
 ## Fonctionnalités
 
@@ -38,4 +38,4 @@ pnpm tauri build    # produire l'installeur
 ## Crédits
 
 - Phrases de passe : [EFF large wordlist](https://www.eff.org/dice) de l'Electronic Frontier
-  Foundation, sous licence [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+  Foundation, sous licence [CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/).

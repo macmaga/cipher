@@ -39,7 +39,7 @@ propre coffre. Propriétaire : Macmaga (francophone).
 - `commands` : toutes les commandes Tauri + `SessionState(Arc<Mutex<Session>>)` + surveillant
   d'auto-verrouillage (fil, tic 5 s : inactivité `auto_lock_minutes` ou mise en veille ⇒
   verrouille et émet `vault-locked`). Verrouillage aussi à `RunEvent::Exit`.
-- `generator` : mots de passe aléatoires et phrases de passe (`rand` + `OsRng`), entropie ;
+- `generator` : mots de passe aléatoires et phrases de passe (RNG du système via `rand` 0.10 (`SysRng`)), entropie ;
   commande `generate_password`. `wordlist` : liste EFF large embarquée (`wordlists/`), enum
   `Wordlist` (seule valeur `eff_en`) = **point d'extension** pour une liste française : ajouter une
   variante + son fichier, sans changer les commandes. `clipboard` : copie via `arboard` (formats

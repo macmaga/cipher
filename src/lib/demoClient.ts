@@ -338,7 +338,7 @@ export function createDemoClient(options: DemoOptions = {}): ApiClient {
       }),
     copyGenerated: (text) =>
       call(() => {
-        requireUnlocked();
+        // Like Rust: copying a generated password does not touch the session.
         if (text === "") fail("invalid_input");
         return { clearAfterSeconds: DEMO_CLEAR_SECONDS };
       }),
