@@ -59,6 +59,20 @@ les données.
    intermédiaires (sérialisation JSON) ne sont pas garanties effacées. Effacement au mieux
    (`zeroize`/`secrecy`, audit `zeroize-audit` en phase 10), limite écrite dans SECURITY.md.
 
+## Demandes du propriétaire après le test de la phase 5
+
+- **Phase 6 — Vérificateur de mot de passe** : un outil « Tester un mot de passe », à côté du
+  générateur. Il prend n'importe quel mot de passe saisi et affiche, **hors ligne**, sa robustesse
+  (zxcvbn, déjà embarqué), l'entropie estimée, le temps de cassage estimé et des conseils en
+  français. Rien n'est enregistré ni journalisé, et le champ est vidé à la fermeture. La
+  vérification des fuites (Have I Been Pwned) reste en V2, car elle touche au réseau.
+- **Phase 7 — Panneau Apparence** dans Réglages (bouton Réglages en bas de la barre latérale,
+  `Ctrl/Cmd+,`) :
+  - thème Système / Clair / Sombre ;
+  - style de fenêtre Transparent / Opaque (remplace le raccourci temporaire de la phase 2) ;
+  - **fond de la fenêtre** au choix (quelques fonds embarqués, aucun téléchargement) ;
+  - **couleur d'accent** au choix (palette, contraste vérifié en clair et en sombre).
+
 ## Approches considérées
 
 - **Tauri 2 + Rust + React (retenue, imposée)** : crypto native, petit binaire, look HTML/CSS.
