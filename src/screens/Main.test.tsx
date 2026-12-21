@@ -1,15 +1,21 @@
 import { useEffect, type ReactNode } from "react";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { ClientProvider } from "../lib/ClientContext";
 import type { ApiClient } from "../lib/client";
 import { createDemoClient, seedDemoEntries } from "../lib/demoClient";
-import { VaultProvider, useVault } from "../store/VaultStore";
+import { VaultProvider, useVault, type VaultContextValue } from "../store/VaultStore";
 import { Main } from "./Main";
 
+const probe: { current: VaultContextValue | null } = { current: null };
+
 function Loader({ children }: { children: ReactNode }) {
-  const { refreshStatus } = useVault();
+  const v = useVault();
+  useEffect(() => {
+    probe.current = v;
+  });
+  const { refreshStatus } = v;
   useEffect(() => {
     void refreshStatus();
   }, [refreshStatus]);
@@ -119,5 +125,27 @@ describe("Main", () => {
     );
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+});
+
+describe("Main lock", () => {
+  it("generator_sheet_does_not_reopen_after_relock", async () => {
+    const user = userEvent.setup();
+    const client = await seededClient();
+    renderMain(client);
+    await screen.findByRole("option", { name: /Banque \(exemple\)/ });
+    await user.click(screen.getByRole("button", { name: "Générateur" }));
+    await screen.findByRole("dialog", { name: "Générateur" });
+    // Locking while the sheet is open (Main stays mounted during the lock animation).
+    await act(async () => {
+      await probe.current?.lock();
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await client.unlockVault("password-1");
+    await act(async () => {
+      await probe.current?.refreshStatus();
+    });
+    await screen.findByRole("option", { name: /Banque \(exemple\)/ });
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

@@ -58,7 +58,7 @@ function GeneratorContent({ onClose }: { onClose: () => void }) {
             role="tab"
             id={tabId(t)}
             aria-selected={tab === t}
-            aria-controls={panelId(t)}
+            aria-controls={tab === t ? panelId(t) : undefined}
             tabIndex={tab === t ? 0 : -1}
             className={styles.tab}
             onClick={() => setTab(t)}

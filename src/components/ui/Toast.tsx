@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import type { ReactNode } from "react";
 import styles from "./Toast.module.css";
 
@@ -14,10 +15,12 @@ export function Toast({ message, onDone, durationMs = 2500 }: ToastProps) {
     const timer = setTimeout(onDone, durationMs);
     return () => clearTimeout(timer);
   }, [message, onDone, durationMs]);
-  return (
+  // Portaled to body so it stays above an open sheet's overlay.
+  return createPortal(
     <div role="status" aria-live="polite" className={styles.toast}>
       {message}
-    </div>
+    </div>,
+    document.body,
   );
 }
 

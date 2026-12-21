@@ -18,6 +18,16 @@ export function Main() {
   const { status, filter, query, refreshEntries, select, setFilter, setQuery } = useVault();
   const [open, setOpen] = useState(false);
   const [generatorOpen, setGeneratorOpen] = useState(false);
+  const [prevStatus, setPrevStatus] = useState(status);
+  // Leaving "unlocked" closes the sheets: Main stays mounted during the lock animation,
+  // and a sheet left open would reappear after the next unlock.
+  if (prevStatus !== status) {
+    setPrevStatus(status);
+    if (status !== "unlocked") {
+      setGeneratorOpen(false);
+      setOpen(false);
+    }
+  }
   const [mode, setMode] = useState<EntrySheetMode>({ kind: "create" });
   const [loadError, setLoadError] = useState<string | null>(null);
 

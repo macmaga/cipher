@@ -64,14 +64,24 @@ describe("GeneratorPanel", () => {
     // The numeric field follows the slider, and typing a valid length regenerates too.
     const field = screen.getByRole("spinbutton", { name: "Longueur en caractères" });
     expect(field).toHaveValue(32);
+    // Typing does not draw on every keystroke: the value is committed on blur...
+    let calls = spy.mock.calls.length;
+    fireEvent.change(field, { target: { value: "1" } });
     fireEvent.change(field, { target: { value: "12" } });
-    await waitFor(() => expect(generated().textContent).toHaveLength(12));
-    // Out of range while typing: no request.
-    const calls = spy.mock.calls.length;
-    fireEvent.change(field, { target: { value: "3" } });
     expect(spy.mock.calls.length).toBe(calls);
     fireEvent.blur(field);
-    expect(field).toHaveValue(12);
+    await waitFor(() => expect(generated().textContent).toHaveLength(12));
+    expect(spy.mock.calls.length).toBe(calls + 1);
+    // ...or on Enter.
+    await userEvent.clear(field);
+    await userEvent.type(field, "40{Enter}");
+    await waitFor(() => expect(generated().textContent).toHaveLength(40));
+    // Out of range: no request, the field reverts.
+    calls = spy.mock.calls.length;
+    fireEvent.change(field, { target: { value: "3" } });
+    fireEvent.blur(field);
+    expect(spy.mock.calls.length).toBe(calls);
+    expect(field).toHaveValue(40);
   });
 
   it("ignores_late_responses", async () => {
@@ -138,6 +148,17 @@ describe("GeneratorPanel", () => {
     renderPanel(client);
     expect(await screen.findByText("≈ 59 bits")).toBeInTheDocument();
     expect(screen.getByText("Faible")).toBeInTheDocument();
+  });
+
+  it("announces_entropy_not_password", async () => {
+    const client = await makeClient();
+    renderPanel(client);
+    const password = await waitForPassword();
+    const live = screen.getByTestId("generator-live");
+    expect(live).toHaveAttribute("aria-live", "polite");
+    expect(live).toHaveTextContent(/≈ \d+ bits · (Faible|Correct|Fort|Excellent)/);
+    expect(live.textContent).not.toContain(password);
+    expect(live.contains(generated())).toBe(false);
   });
 
   it("regenerate_requests_new_password", async () => {
@@ -220,6 +241,10 @@ describe("GeneratorSheet", () => {
     const test = within(tablist).getByRole("tab", { name: "Tester" });
     expect(generate).toHaveAttribute("aria-selected", "true");
     expect(test).toHaveAttribute("aria-selected", "false");
+    // aria-controls only points at a panel that exists.
+    expect(test).not.toHaveAttribute("aria-controls");
+    const controlled = generate.getAttribute("aria-controls") ?? "";
+    expect(document.getElementById(controlled)).toHaveAttribute("role", "tabpanel");
     expect(within(dialog).getByRole("tabpanel", { name: "Générer" })).toBeInTheDocument();
     await userEvent.click(test);
     expect(test).toHaveAttribute("aria-selected", "true");

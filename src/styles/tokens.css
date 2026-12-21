@@ -37,6 +37,9 @@
   --hover-tint: rgba(0, 0, 0, 0.05);
   --active-tint: rgba(0, 0, 0, 0.12);
   --shadow-modal: 0 12px 40px rgba(0, 0, 0, 0.22), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+  /* Stacking: sheets above the window, toasts above sheets. */
+  --z-sheet: 100;
+  --z-toast: 110;
   --radius-control: 6px;
   --radius-card: 10px;
   --radius-modal: 12px;

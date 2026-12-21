@@ -8,6 +8,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { EmptyState } from "./EmptyState";
 import { Sheet } from "./Sheet";
 import { TextField } from "./TextField";
+import { ToastProvider, useToast } from "./Toast";
 
 describe("Button", () => {
   it("button_variants_render", async () => {
@@ -190,5 +191,43 @@ describe("EmptyState", () => {
     expect(screen.getByText("Vide")).toBeInTheDocument();
     expect(screen.getByText("Ajoutez")).toBeInTheDocument();
     expect(screen.getByTestId("i")).toBeInTheDocument();
+  });
+});
+
+describe("TextField className", () => {
+  it("textfield_forwards_class_name_to_input", () => {
+    render(<TextField label="Champ" className="extra" />);
+    expect(screen.getByLabelText("Champ")).toHaveClass("extra");
+  });
+});
+
+describe("Toast", () => {
+  function ShowButton() {
+    const toast = useToast();
+    return (
+      <button type="button" onClick={() => toast.show("Copié")}>
+        Montrer
+      </button>
+    );
+  }
+
+  it("toast_renders_above_open_sheet_in_body_portal", async () => {
+    const { container } = render(
+      <div data-testid="shell">
+        <ToastProvider>
+          <Sheet open title="Feuille" onClose={() => {}}>
+            <ShowButton />
+          </Sheet>
+        </ToastProvider>
+      </div>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Montrer" }));
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("Copié");
+    expect(status).toHaveAttribute("aria-live", "polite");
+    // Portaled to body, outside the shell and outside the sheet overlay.
+    expect(container.contains(status)).toBe(false);
+    expect(status.parentElement).toBe(document.body);
+    expect(screen.getByRole("dialog").contains(status)).toBe(false);
   });
 });

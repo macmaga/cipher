@@ -71,13 +71,20 @@ interface NumberControlProps {
   onChange: (value: number) => void;
 }
 
-/** Slider plus numeric field; the field only commits values within bounds. */
+/**
+ * Slider plus numeric field. The slider commits at once; the field commits on blur or
+ * Enter (no draw per keystroke), and only values within bounds — otherwise it reverts.
+ */
 function NumberControl({ label, fieldLabel, value, min, max, onChange }: NumberControlProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const labelId = useId();
   function commit(raw: string) {
     const n = Number(raw);
     if (Number.isInteger(n) && n >= min && n <= max && n !== value) onChange(n);
+  }
+  function commitDraft() {
+    if (draft !== null) commit(draft);
+    setDraft(null);
   }
   return (
     <div className={styles.number}>
@@ -93,7 +100,10 @@ function NumberControl({ label, fieldLabel, value, min, max, onChange }: NumberC
           max={max}
           step={1}
           value={value}
-          onChange={(e) => commit(e.target.value)}
+          onChange={(e) => {
+            setDraft(null);
+            commit(e.target.value);
+          }}
         />
         <input
           type="number"
@@ -103,12 +113,12 @@ function NumberControl({ label, fieldLabel, value, min, max, onChange }: NumberC
           max={max}
           step={1}
           value={draft ?? String(value)}
-          onChange={(e) => {
-            setDraft(e.target.value);
-            commit(e.target.value);
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commitDraft}
+          onKeyDown={(e) => {
+            blockEnter(e);
+            if (e.key === "Enter") commitDraft();
           }}
-          onBlur={() => setDraft(null)}
-          onKeyDown={blockEnter}
         />
       </div>
     </div>
@@ -168,6 +178,8 @@ export function GeneratorPanel({ onUse }: GeneratorPanelProps) {
   }
 
   // First draw with the defaults; later requests come from the option handlers.
+  // Same sequence guard as request(), written inline because the effect must not call a
+  // function that sets state synchronously (react-hooks/set-state-in-effect).
   useEffect(() => {
     const mine = ++seq.current;
     client.generatePassword(DEFAULT_RANDOM).then(
@@ -243,15 +255,19 @@ export function GeneratorPanel({ onUse }: GeneratorPanelProps) {
         <p className={styles.password} data-testid="generated-password">
           {noSet || result === null ? "" : result.password}
         </p>
-        {noSet ? (
-          <p className={styles.notice}>{g.noSet}</p>
-        ) : result !== null ? (
-          <p className={styles.entropy}>
-            <span>{g.entropy.replace("{bits}", String(Math.round(result.entropyBits)))}</span>
-            <span aria-hidden="true"> · </span>
-            <span className={styles.level}>{strengthLabel(result.entropyBits)}</span>
-          </p>
-        ) : null}
+        {/* Announces entropy and strength after each draw (or why nothing is drawn),
+            never the password itself. */}
+        <div aria-live="polite" aria-atomic="true" data-testid="generator-live">
+          {noSet ? (
+            <p className={styles.notice}>{g.noSet}</p>
+          ) : result !== null ? (
+            <p className={styles.entropy}>
+              <span>{g.entropy.replace("{bits}", String(Math.round(result.entropyBits)))}</span>
+              <span> · </span>
+              <span className={styles.level}>{strengthLabel(result.entropyBits)}</span>
+            </p>
+          ) : null}
+        </div>
         {error !== null ? (
           <p role="alert" className={styles.error}>
             {error}
