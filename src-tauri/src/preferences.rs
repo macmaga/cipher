@@ -76,7 +76,9 @@ pub fn save(path: &Path, prefs: &Preferences) -> std::io::Result<()> {
     file.write_all(json.as_bytes())?;
     file.sync_all()?;
     drop(file);
-    fs::rename(&tmp, path)
+    fs::rename(&tmp, path).inspect_err(|_| {
+        let _ = fs::remove_file(&tmp);
+    })
 }
 
 pub fn preferences_path(app: &AppHandle) -> PathBuf {
@@ -152,5 +154,15 @@ mod tests {
     #[test]
     fn linux_effective_style_is_always_opaque() {
         assert_eq!(WindowStyle::Transparent.effective(), WindowStyle::Opaque);
+    }
+
+    #[test]
+    fn save_removes_temp_file_when_rename_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("preferences.json");
+        // A non-empty directory at the target makes the final rename fail.
+        fs::create_dir_all(path.join("blocker")).unwrap();
+        assert!(save(&path, &Preferences::default()).is_err());
+        assert!(!path.with_extension("json.tmp").exists());
     }
 }

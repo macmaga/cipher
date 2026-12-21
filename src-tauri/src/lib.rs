@@ -2,8 +2,8 @@ pub mod commands;
 pub mod preferences;
 pub mod window;
 
+use commands::WINDOW_STATE_FLAGS;
 use tauri::Manager;
-use tauri_plugin_window_state::StateFlags;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -11,7 +11,7 @@ pub fn run() {
         // The window is shown by the front-end once mounted, so never persist visibility.
         .plugin(
             tauri_plugin_window_state::Builder::default()
-                .with_state_flags(StateFlags::all() & !StateFlags::VISIBLE)
+                .with_state_flags(WINDOW_STATE_FLAGS)
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![
