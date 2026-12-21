@@ -138,9 +138,12 @@ impl UnlockedVault {
         Ok(out)
     }
 
-    /// Re-keys the KEK with a new password, salt and parameters. The DEK is kept, so the
-    /// data itself does not change; the next `to_bytes` writes the re-wrapped DEK.
-    /// On error the vault is left unchanged.
+    /// Changes the master password: new salt, parameters and KEK, and a new random DEK.
+    ///
+    /// The DEK is rotated so that an old copy of the file (backup, cloud sync) plus the old
+    /// password yields a key that cannot open any file written afterwards. This costs
+    /// nothing: `to_bytes` re-encrypts all the data on every save anyway.
+    /// The new keys are built before any field changes, so on error the vault is unchanged.
     pub fn change_password(
         &mut self,
         new_password: &[u8],
@@ -148,6 +151,8 @@ impl UnlockedVault {
     ) -> Result<(), VaultError> {
         let salt = random_bytes::<SALT_LEN>();
         let kek = derive_kek(new_password, &salt, params)?;
+        let dek = generate_key();
+        self.dek = dek;
         self.kek = kek;
         self.salt = salt;
         self.params = params;
@@ -186,14 +191,17 @@ fn encode_header(params: KdfParams, salt: &[u8; SALT_LEN]) -> [u8; HEADER_LEN] {
     let mut at = 0;
     for field in fields {
         let end = at + field.len();
+        // Always in range: the field sizes sum to HEADER_LEN (checked at compile time below).
         if let Some(dst) = h.get_mut(at..end) {
             dst.copy_from_slice(field);
         }
         at = end;
     }
-    debug_assert_eq!(at, HEADER_LEN);
     h
 }
+
+// magic + version + kdf_id + three u32 costs + salt.
+const _: () = assert!(HEADER_LEN == 4 + 2 + 1 + 12 + SALT_LEN);
 
 /// Checks magic, version, KDF id and parameter bounds, in that order.
 fn parse_header(header: &[u8]) -> Result<(KdfParams, [u8; SALT_LEN]), VaultError> {
@@ -386,22 +394,36 @@ mod tests {
     }
 
     #[test]
-    fn change_password_preserves_dek() {
+    fn change_password_rotates_dek() {
         let mut v = sample_vault(PASSWORD);
         let old_file = v.to_bytes().unwrap();
         let dek_before = v.dek_bytes();
+        let data_before = v.data().clone();
         let salt_before = old_file.get(19..35).unwrap().to_vec();
         v.change_password(b"new-master", params()).unwrap();
-        assert_eq!(v.dek_bytes(), dek_before);
+        assert_ne!(v.dek_bytes(), dek_before);
+        assert_eq!(v.data(), &data_before);
         let new_file = v.to_bytes().unwrap();
         // A fresh salt is drawn for the new KEK.
         assert_ne!(new_file.get(19..35).unwrap(), &salt_before[..]);
         let reopened = unlock(&new_file, b"new-master").unwrap();
-        assert_eq!(reopened.dek_bytes(), dek_before);
-        assert_eq!(reopened.data(), v.data());
+        assert_eq!(reopened.dek_bytes(), v.dek_bytes());
+        assert_eq!(reopened.data(), &data_before);
         assert!(is_generic(&unlock(&new_file, PASSWORD)));
-        // The old file still opens with the old password and carries the same DEK.
-        assert_eq!(unlock(&old_file, PASSWORD).unwrap().dek_bytes(), dek_before);
+    }
+
+    #[test]
+    fn old_password_and_old_file_cannot_open_new_file() {
+        let mut v = sample_vault(PASSWORD);
+        let old_file = v.to_bytes().unwrap();
+        v.change_password(b"new-master", params()).unwrap();
+        let new_file = v.to_bytes().unwrap();
+        // The old file (e.g. a .bak or a synced copy) still opens with the old password...
+        let old_unlocked = unlock(&old_file, PASSWORD).unwrap();
+        let new_unlocked = unlock(&new_file, b"new-master").unwrap();
+        // ...but the DEK recovered from it is not the one protecting the new file.
+        assert_ne!(old_unlocked.dek_bytes(), new_unlocked.dek_bytes());
+        assert!(is_generic(&unlock(&new_file, PASSWORD)));
     }
 
     #[test]
@@ -457,6 +479,30 @@ mod tests {
             assert!(is_generic(&unlock(&bytes, PASSWORD)));
         }
         assert!(start.elapsed() < Duration::from_secs(1));
+    }
+
+    /// format.rs itself rejects hostile headers, before any Argon2 call.
+    #[test]
+    fn parse_header_rejects_bad_kdf_id_and_params() {
+        let salt = [7u8; SALT_LEN];
+        let good = encode_header(params(), &salt);
+        assert!(parse_header(&good).is_ok());
+        let patches: [(usize, &[u8]); 4] = [
+            (6, &[2u8]),
+            (7, &u32::MAX.to_le_bytes()),
+            (11, &21u32.to_le_bytes()),
+            (15, &0u32.to_le_bytes()),
+        ];
+        for (at, value) in patches {
+            let mut h = good;
+            h.get_mut(at..at + value.len())
+                .unwrap()
+                .copy_from_slice(value);
+            assert!(
+                matches!(parse_header(&h), Err(VaultError::WrongPasswordOrCorrupted)),
+                "patch at {at} accepted"
+            );
+        }
     }
 
     #[test]
