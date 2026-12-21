@@ -249,3 +249,44 @@ describe("PasswordField", () => {
     expect(screen.getByText("••••••••••")).toBeInTheDocument();
   });
 });
+
+describe("DetailPane hardening", () => {
+  it("drops the loaded detail after lock", async () => {
+    const client = await seededClient();
+    renderPane(client);
+    const entry = await selectTitle(BANQUE);
+    await screen.findByRole("heading", { name: BANQUE });
+    await act(() => vault().lock());
+    expect(screen.queryByText("jean.dupont")).not.toBeInTheDocument();
+    vi.spyOn(client, "getEntry").mockImplementation(() => new Promise(() => {}));
+    act(() => vault().select(entry.id));
+    expect(screen.queryByRole("heading", { name: BANQUE })).not.toBeInTheDocument();
+    expect(screen.queryByText("jean.dupont")).not.toBeInTheDocument();
+  });
+
+  it("shows the error instead of loading when getEntry fails", async () => {
+    const client = await seededClient();
+    renderPane(client);
+    await waitFor(() => expect(vault().entries.length).toBeGreaterThan(0));
+    vi.spyOn(client, "getEntry").mockRejectedValue(new Error("boom"));
+    await selectTitle(BANQUE);
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByText("Chargement…")).not.toBeInTheDocument();
+  });
+
+  it("closes an open confirm dialog when the selection changes", async () => {
+    const user = userEvent.setup();
+    renderPane(await seededClient());
+    const entry = await selectTitle(BANQUE);
+    await user.click(await screen.findByRole("button", { name: "Mettre à la corbeille" }));
+    await waitFor(() =>
+      expect(vault().entries.find((e) => e.id === entry.id)?.deletedAt).toBeTruthy(),
+    );
+    act(() => vault().setFilter({ kind: "trash" }));
+    act(() => vault().select(entry.id));
+    await user.click(await screen.findByRole("button", { name: "Supprimer définitivement" }));
+    await screen.findByRole("dialog");
+    act(() => vault().select(null));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+});

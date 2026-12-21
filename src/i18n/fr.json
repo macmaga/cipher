@@ -78,7 +78,7 @@
     "created": "Création",
     "updated": "Modification",
     "history": "Historique",
-    "historyItem": "Modifié le {date}",
+    "historyLabel": "Modifié le",
     "edit": "Modifier",
     "duplicate": "Dupliquer",
     "trash": "Mettre à la corbeille",

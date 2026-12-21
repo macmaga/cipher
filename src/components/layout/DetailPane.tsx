@@ -25,6 +25,15 @@ export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void })
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Confirm>(null);
 
+  // Reset per-selection state during render (no effect needed).
+  const [prevId, setPrevId] = useState(selectedId);
+  if (prevId !== selectedId) {
+    setPrevId(selectedId);
+    setConfirm(null);
+    setError(null);
+    if (selectedId === null) setLoaded(null);
+  }
+
   // Reload when the selection or the selected summary changes (edit, trash, restore).
   const stamp = entries.find((e) => e.id === selectedId);
   const version = stamp ? `${stamp.updatedAt}:${stamp.deletedAt ?? ""}` : "";
@@ -144,9 +153,9 @@ export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void })
               title={fr.detail.none}
               hint={fr.detail.noneHint}
             />
-          ) : (
+          ) : error === null ? (
             <p className={styles.loading}>{fr.detail.loading}</p>
-          )}
+          ) : null}
         </div>
         {dialogs}
       </section>
@@ -226,8 +235,8 @@ export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void })
             <h3 className={styles.section}>{fr.detail.history}</h3>
             <Card>
               {detail.passwordHistory.map((h, i) => (
-                <CardRow key={`${h.changedAt}-${i}`} label="">
-                  {fr.detail.historyItem.replace("{date}", formatDate(h.changedAt))}
+                <CardRow key={`${h.changedAt}-${i}`} label={fr.detail.historyLabel}>
+                  {formatDate(h.changedAt)}
                 </CardRow>
               ))}
             </Card>
