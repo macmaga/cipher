@@ -178,5 +178,29 @@
     "use": "Utiliser",
     "noSet": "Cochez au moins un jeu de caractères pour générer un mot de passe.",
     "entryWand": "Générer un mot de passe"
+  },
+  "appearance": {
+    "themes": {
+      "system": "Système",
+      "light": "Clair",
+      "dark": "Sombre"
+    },
+    "accents": {
+      "blue": "Bleu",
+      "graphite": "Graphite",
+      "green": "Vert",
+      "orange": "Orange",
+      "red": "Rouge",
+      "pink": "Rose",
+      "teal": "Sarcelle"
+    },
+    "backgrounds": {
+      "default": "Par défaut",
+      "mist": "Brume",
+      "slate": "Ardoise",
+      "sand": "Sable",
+      "forest": "Forêt",
+      "dawn": "Aube"
+    }
   }
 }

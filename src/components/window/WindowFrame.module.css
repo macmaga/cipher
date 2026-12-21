@@ -5,10 +5,10 @@
   overflow: hidden;
   background: var(--window-bg);
   border-radius: var(--radius-window);
+  /* --frame-border comes from tokens.css (light / dark). */
   box-shadow: inset 0 0 0 1px var(--frame-border);
   transform-origin: bottom center;
   opacity: 0;
-  --frame-border: rgba(0, 0, 0, 0.08);
 }
 
 .frame[data-window-style="opaque"] {
@@ -18,12 +18,6 @@
 
 .frame[data-window-style="transparent"] {
   background: var(--window-bg-translucent);
-}
-
-@media (prefers-color-scheme: dark) {
-  .frame {
-    --frame-border: rgba(255, 255, 255, 0.08);
-  }
 }
 
 .content {

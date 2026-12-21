@@ -5,6 +5,8 @@ import App from "./App";
 import { t } from "./i18n";
 import { ClientProvider } from "./lib/ClientContext";
 import { realClient, type ApiClient } from "./lib/client";
+import { PreferencesProvider } from "./lib/PreferencesContext";
+import { bootstrapPreferences } from "./lib/theme";
 import { WindowControlsProvider } from "./lib/WindowControlsContext";
 import { WindowStyleApiProvider } from "./lib/WindowStyleApiContext";
 import { createWindowControls } from "./lib/window";
@@ -34,7 +36,7 @@ async function pickClient(): Promise<ApiClient | null> {
 
 const root = ReactDOM.createRoot(document.getElementById("root") as HTMLElement);
 
-void pickClient().then((client) => {
+void pickClient().then(async (client) => {
   if (client === null) {
     root.render(
       <p style={{ margin: 0, padding: 24, fontFamily: "var(--font-stack)" }}>
@@ -43,15 +45,20 @@ void pickClient().then((client) => {
     );
     return;
   }
-  root.render(
-    <React.StrictMode>
-      <ClientProvider client={client}>
-        <WindowControlsProvider controls={createWindowControls()}>
-          <WindowStyleApiProvider api={createWindowStyleApi()}>
-            <App />
-          </WindowStyleApiProvider>
-        </WindowControlsProvider>
-      </ClientProvider>
-    </React.StrictMode>,
-  );
+  // Theme, accent and background are applied before the first render (no flash).
+  await bootstrapPreferences(client, (preferences) => {
+    root.render(
+      <React.StrictMode>
+        <ClientProvider client={client}>
+          <PreferencesProvider initial={preferences}>
+            <WindowControlsProvider controls={createWindowControls()}>
+              <WindowStyleApiProvider api={createWindowStyleApi()}>
+                <App />
+              </WindowStyleApiProvider>
+            </WindowControlsProvider>
+          </PreferencesProvider>
+        </ClientProvider>
+      </React.StrictMode>,
+    );
+  });
 });

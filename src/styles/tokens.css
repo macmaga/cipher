@@ -1,4 +1,16 @@
+/*
+ * Design tokens. Components read only these names.
+ * Appearance is driven by attributes on <html> (src/lib/theme.ts):
+ * - data-theme: "light" forces light, "dark" forces dark, "system" (or none) follows the OS.
+ * - data-accent: overrides --accent, --accent-contrast, --focus-ring, --selection.
+ * - data-background: overrides the window / sidebar tints (+ --text-secondary in light mode).
+ * Every dark block exists twice (forced by attribute, or followed from the OS): keep them identical.
+ * Contrast and "no purple" are checked by src/styles/palette.test.ts on these exact values.
+ */
+
+/* Light (default palette, PROMPT §5.5) */
 :root {
+  --frame-border: rgba(0, 0, 0, 0.08);
   --window-bg: #f5f5f7;
   --window-bg-translucent: rgba(245, 245, 247, 0.72);
   --window-border: rgba(0, 0, 0, 0.15);
@@ -59,8 +71,49 @@
     -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", Inter, system-ui, sans-serif;
 }
 
+/* Dark (default palette) */
+:root[data-theme="dark"] {
+  --frame-border: rgba(255, 255, 255, 0.08);
+  --window-bg: #1e1e1e;
+  --window-bg-translucent: rgba(30, 30, 30, 0.72);
+  --window-border: rgba(255, 255, 255, 0.15);
+  --text: #f5f5f7;
+  --light-inactive: #4d4d4d;
+  --light-inactive-border: #5c5c5c;
+  --focus-ring: rgba(10, 132, 255, 0.35);
+
+  --bg: #1e1e1e;
+  --card: #2c2c2e;
+  --text-secondary: #98989d;
+  --separator: rgba(255, 255, 255, 0.1);
+  --accent: #0a84ff;
+  --accent-contrast: #ffffff;
+  --danger: #ff453a;
+  --danger-contrast: #ffffff;
+  --warning: #ff9f0a;
+  --success: #7be08f;
+  --success-strong: #30d158;
+  --sidebar-bg: #252526;
+  --selection: rgba(10, 132, 255, 0.28);
+  --overlay: rgba(0, 0, 0, 0.5);
+  /* Tag chips: text/background contrast 9.3:1. */
+  --tag-bg: #1c3a5e;
+  --tag-text: #d6e8ff;
+  --avatar-0: #4f78a8;
+  --avatar-text: #ffffff;
+  --avatar-1: #437f6f;
+  --avatar-2: #5a803c;
+  --avatar-3: #8c6a1a;
+  --avatar-4: #b1602f;
+  --avatar-5: #a8525c;
+  --avatar-6: #7f6ba6;
+  --avatar-7: #6b7681;
+  --shadow-modal: 0 12px 40px rgba(0, 0, 0, 0.6), 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
+    --frame-border: rgba(255, 255, 255, 0.08);
     --window-bg: #1e1e1e;
     --window-bg-translucent: rgba(30, 30, 30, 0.72);
     --window-border: rgba(255, 255, 255, 0.15);
@@ -96,5 +149,279 @@
     --avatar-6: #7f6ba6;
     --avatar-7: #6b7681;
     --shadow-modal: 0 12px 40px rgba(0, 0, 0, 0.6), 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+  }
+}
+
+/* Accents: light value, then dark value; text drawn on the accent is --accent-contrast. */
+:root[data-accent="graphite"] {
+  --accent: #6e6e73;
+  --accent-contrast: #ffffff;
+  --focus-ring: rgba(110, 110, 115, 0.35);
+  --selection: rgba(110, 110, 115, 0.14);
+}
+
+:root[data-theme="dark"][data-accent="graphite"] {
+  --accent: #98989d;
+  --accent-contrast: #1d1d1f;
+  --focus-ring: rgba(152, 152, 157, 0.35);
+  --selection: rgba(152, 152, 157, 0.28);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])[data-accent="graphite"] {
+    --accent: #98989d;
+    --accent-contrast: #1d1d1f;
+    --focus-ring: rgba(152, 152, 157, 0.35);
+    --selection: rgba(152, 152, 157, 0.28);
+  }
+}
+
+:root[data-accent="green"] {
+  --accent: #1f7a35;
+  --accent-contrast: #ffffff;
+  --focus-ring: rgba(31, 122, 53, 0.35);
+  --selection: rgba(31, 122, 53, 0.14);
+}
+
+:root[data-theme="dark"][data-accent="green"] {
+  --accent: #30d158;
+  --accent-contrast: #1d1d1f;
+  --focus-ring: rgba(48, 209, 88, 0.35);
+  --selection: rgba(48, 209, 88, 0.28);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])[data-accent="green"] {
+    --accent: #30d158;
+    --accent-contrast: #1d1d1f;
+    --focus-ring: rgba(48, 209, 88, 0.35);
+    --selection: rgba(48, 209, 88, 0.28);
+  }
+}
+
+:root[data-accent="orange"] {
+  --accent: #b35000;
+  --accent-contrast: #ffffff;
+  --focus-ring: rgba(179, 80, 0, 0.35);
+  --selection: rgba(179, 80, 0, 0.14);
+}
+
+:root[data-theme="dark"][data-accent="orange"] {
+  --accent: #ff9f0a;
+  --accent-contrast: #1d1d1f;
+  --focus-ring: rgba(255, 159, 10, 0.35);
+  --selection: rgba(255, 159, 10, 0.28);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])[data-accent="orange"] {
+    --accent: #ff9f0a;
+    --accent-contrast: #1d1d1f;
+    --focus-ring: rgba(255, 159, 10, 0.35);
+    --selection: rgba(255, 159, 10, 0.28);
+  }
+}
+
+:root[data-accent="red"] {
+  --accent: #d70015;
+  --accent-contrast: #ffffff;
+  --focus-ring: rgba(215, 0, 21, 0.35);
+  --selection: rgba(215, 0, 21, 0.14);
+}
+
+:root[data-theme="dark"][data-accent="red"] {
+  --accent: #ff6961;
+  --accent-contrast: #1d1d1f;
+  --focus-ring: rgba(255, 105, 97, 0.35);
+  --selection: rgba(255, 105, 97, 0.28);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])[data-accent="red"] {
+    --accent: #ff6961;
+    --accent-contrast: #1d1d1f;
+    --focus-ring: rgba(255, 105, 97, 0.35);
+    --selection: rgba(255, 105, 97, 0.28);
+  }
+}
+
+:root[data-accent="pink"] {
+  --accent: #c4004b;
+  --accent-contrast: #ffffff;
+  --focus-ring: rgba(196, 0, 75, 0.35);
+  --selection: rgba(196, 0, 75, 0.14);
+}
+
+:root[data-theme="dark"][data-accent="pink"] {
+  --accent: #ff6482;
+  --accent-contrast: #1d1d1f;
+  --focus-ring: rgba(255, 100, 130, 0.35);
+  --selection: rgba(255, 100, 130, 0.28);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])[data-accent="pink"] {
+    --accent: #ff6482;
+    --accent-contrast: #1d1d1f;
+    --focus-ring: rgba(255, 100, 130, 0.35);
+    --selection: rgba(255, 100, 130, 0.28);
+  }
+}
+
+:root[data-accent="teal"] {
+  --accent: #007080;
+  --accent-contrast: #ffffff;
+  --focus-ring: rgba(0, 112, 128, 0.35);
+  --selection: rgba(0, 112, 128, 0.14);
+}
+
+:root[data-theme="dark"][data-accent="teal"] {
+  --accent: #40c8e0;
+  --accent-contrast: #1d1d1f;
+  --focus-ring: rgba(64, 200, 224, 0.35);
+  --selection: rgba(64, 200, 224, 0.28);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])[data-accent="teal"] {
+    --accent: #40c8e0;
+    --accent-contrast: #1d1d1f;
+    --focus-ring: rgba(64, 200, 224, 0.35);
+    --selection: rgba(64, 200, 224, 0.28);
+  }
+}
+
+/*
+ * Backgrounds: soft tints of the window and sidebar (pure CSS, no image). In the transparent
+ * window style the tint is translucent over the system effect. The spec grey #86868b cannot
+ * reach 4.5:1 on a tinted light surface, so light backgrounds use a darker secondary text.
+ */
+:root[data-background="mist"] {
+  --window-bg: #eef2f6;
+  --window-bg-translucent: rgba(238, 242, 246, 0.72);
+  --bg: #eef2f6;
+  --sidebar-bg: #e3e9ef;
+  --text-secondary: #5f5f64;
+}
+
+:root[data-theme="dark"][data-background="mist"] {
+  --window-bg: #1c2127;
+  --window-bg-translucent: rgba(28, 33, 39, 0.72);
+  --bg: #1c2127;
+  --sidebar-bg: #232a31;
+  --text-secondary: #98989d;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])[data-background="mist"] {
+    --window-bg: #1c2127;
+    --window-bg-translucent: rgba(28, 33, 39, 0.72);
+    --bg: #1c2127;
+    --sidebar-bg: #232a31;
+    --text-secondary: #98989d;
+  }
+}
+
+:root[data-background="slate"] {
+  --window-bg: #e8ebee;
+  --window-bg-translucent: rgba(232, 235, 238, 0.72);
+  --bg: #e8ebee;
+  --sidebar-bg: #dbdfe4;
+  --text-secondary: #5f5f64;
+}
+
+:root[data-theme="dark"][data-background="slate"] {
+  --window-bg: #202429;
+  --window-bg-translucent: rgba(32, 36, 41, 0.72);
+  --bg: #202429;
+  --sidebar-bg: #292e34;
+  --text-secondary: #98989d;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])[data-background="slate"] {
+    --window-bg: #202429;
+    --window-bg-translucent: rgba(32, 36, 41, 0.72);
+    --bg: #202429;
+    --sidebar-bg: #292e34;
+    --text-secondary: #98989d;
+  }
+}
+
+:root[data-background="sand"] {
+  --window-bg: #f6f1e7;
+  --window-bg-translucent: rgba(246, 241, 231, 0.72);
+  --bg: #f6f1e7;
+  --sidebar-bg: #ede5d6;
+  --text-secondary: #5f5f64;
+}
+
+:root[data-theme="dark"][data-background="sand"] {
+  --window-bg: #24211c;
+  --window-bg-translucent: rgba(36, 33, 28, 0.72);
+  --bg: #24211c;
+  --sidebar-bg: #2b2721;
+  --text-secondary: #98989d;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])[data-background="sand"] {
+    --window-bg: #24211c;
+    --window-bg-translucent: rgba(36, 33, 28, 0.72);
+    --bg: #24211c;
+    --sidebar-bg: #2b2721;
+    --text-secondary: #98989d;
+  }
+}
+
+:root[data-background="forest"] {
+  --window-bg: #edf3ee;
+  --window-bg-translucent: rgba(237, 243, 238, 0.72);
+  --bg: #edf3ee;
+  --sidebar-bg: #e0eae2;
+  --text-secondary: #5f5f64;
+}
+
+:root[data-theme="dark"][data-background="forest"] {
+  --window-bg: #1a221c;
+  --window-bg-translucent: rgba(26, 34, 28, 0.72);
+  --bg: #1a221c;
+  --sidebar-bg: #202a23;
+  --text-secondary: #98989d;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])[data-background="forest"] {
+    --window-bg: #1a221c;
+    --window-bg-translucent: rgba(26, 34, 28, 0.72);
+    --bg: #1a221c;
+    --sidebar-bg: #202a23;
+    --text-secondary: #98989d;
+  }
+}
+
+:root[data-background="dawn"] {
+  --window-bg: #f8efea;
+  --window-bg-translucent: rgba(248, 239, 234, 0.72);
+  --bg: #f8efea;
+  --sidebar-bg: #f0e2da;
+  --text-secondary: #5f5f64;
+}
+
+:root[data-theme="dark"][data-background="dawn"] {
+  --window-bg: #261f1c;
+  --window-bg-translucent: rgba(38, 31, 28, 0.72);
+  --bg: #261f1c;
+  --sidebar-bg: #2e2522;
+  --text-secondary: #98989d;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])[data-background="dawn"] {
+    --window-bg: #261f1c;
+    --window-bg-translucent: rgba(38, 31, 28, 0.72);
+    --bg: #261f1c;
+    --sidebar-bg: #2e2522;
+    --text-secondary: #98989d;
   }
 }
