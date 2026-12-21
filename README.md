@@ -5,7 +5,7 @@ localement et protégé par un mot de passe maître. Son interface s'inspire des
 Chaque personne crée son propre coffre sur son ordinateur : l'application est partagée, jamais
 les données.
 
-**Statut : en développement (phases 1 à 6 terminées : fenêtre, coffre chiffré, écrans, générateur et presse-papiers).** Pas encore utilisable.
+**Statut : en développement (phases 1 à 7 terminées : fenêtre, coffre chiffré, écrans, générateur et presse-papiers, réglages, thèmes, raccourcis et i18n).** Pas encore utilisable.
 
 ## Fonctionnalités
 

@@ -60,8 +60,12 @@ propre coffre. Propriétaire : Macmaga (francophone).
   `default|mist|slate|sand|forest|dawn` (`default`) ; `windowStyle` `transparent|opaque` ;
   `closeBehavior` `quit|hide` (`quit`) ; `lockOnMinimize` (`false`) ; `autoLockMinutes`
   (5, bornes 1–1440, choix proposés 1/2/5/10/15/30/60) ; `clipboardClearSeconds` (30, bornes
-  5–600, choix 10/30/60/120). Fichier abîmé, valeur inconnue ou hors bornes ⇒ défaut, jamais
-  d'erreur au démarrage ; valeur invalide envoyée par le front ⇒ `invalid_input`.
+  5–600, choix 10/30/60/120). Fichier absent ou abîmé, champ de mauvais type ou valeur inconnue
+  ⇒ défaut, jamais d'erreur au démarrage. Délais : `0` ⇒ défaut ; hors bornes ⇒ ramené à la
+  borne (`auto_lock_after`, `clipboard_clear_after` : c'est le délai réellement appliqué) ; le
+  front reçoit (`to_dto`) le choix proposé le plus proche (le plus petit en cas d'égalité), qui
+  peut donc différer d'une valeur éditée à la main (1440 min appliqué, « 60 min » affiché).
+  Valeur hors des choix envoyée par le front ⇒ `invalid_input`.
 - Commandes de réglages : `get_preferences`, `update_preferences` (patch partiel validé, écrit,
   puis délai de verrouillage appliqué à chaud ; le style de fenêtre passe par `set_window_style`
   et `restart_app`), `app_info` (nom, version), `vault_location`, `open_vault_folder` et
@@ -120,8 +124,10 @@ tronqué/vide/version inconnue = erreur propre.
 - **i18n** : toute chaîne d'interface passe par `src/i18n` (`import { t, format } from "…/i18n"`,
   `t.section.clé`, `format(t.x, { seconds })` pour les `{variables}`) ; jamais d'import direct de
   `fr.json` (test `no_direct_fr_json_imports_outside_i18n`). Ajouter une langue : créer
-  `src/i18n/<code>.json` (mêmes clés que `fr.json`), l'ajouter à `CATALOGS` et `LOCALES` dans
-  `src/i18n/index.ts` ; `setLocale` exige ensuite un nouveau rendu (clé sur la racine).
+  `src/i18n/<code>.json` (mêmes clés que `fr.json`), l'ajouter à `CATALOGS`, `LOCALES` et
+  `INTL_LOCALES` (balise BCP 47) dans `src/i18n/index.ts` ; `setLocale` exige ensuite un nouveau
+  rendu (clé sur la racine). Dates et tris passent par `intlLocale()`, jamais par une locale
+  écrite en dur (test `no_hard_coded_locales_outside_i18n`).
 - Le front appelle Rust uniquement via `src/lib/api.ts` (une fonction typée par commande).
   Les écrans passent par l'interface `ApiClient` (`src/lib/client.ts`) injectée par
   `ClientProvider` / `useClient()` : `realClient` sous Tauri, client démo en dev/tests.
@@ -133,14 +139,21 @@ tronqué/vide/version inconnue = erreur propre.
   `data-accent` et `data-background` sur `<html>` ; les couleurs vivent dans
   `src/styles/tokens.css` (par attribut). `bootstrapPreferences` lit les préférences **avant**
   le premier rendu (pas d'éclair) ; `PreferencesProvider` / `usePreferences()` les exposent ;
-  un réglage est enregistré (`update_preferences`) puis appliqué, et revient en arrière si
-  l'enregistrement échoue. `src/styles/palette.test.ts` vérifie sur les vraies valeurs de
-  `tokens.css` le contraste ≥ 4,5:1 de toutes les combinaisons accent × fond × thème et
-  l'absence de teinte violette (250°–320°) : le garder vert en ajoutant une couleur.
+  un réglage est appliqué tout de suite (optimiste), puis enregistré (`update_preferences`), et
+  revient en arrière si l'enregistrement échoue. `src/styles/palette.test.ts` vérifie sur les
+  vraies valeurs de `tokens.css` le contraste ≥ 4,5:1 de toutes les combinaisons accent × fond ×
+  thème et l'absence de teinte violette (250°–320°) : le garder vert en ajoutant une couleur.
+  Deux valeurs de la spec en sont exemptées, sur la palette par défaut seulement : le texte blanc
+  sur le bleu par défaut (`#007AFF` clair, `#0A84FF` sombre, ~4,0:1 / ~3,7:1) et
+  `--text-secondary` `#86868b` en clair sur le fond par défaut (`#f5f5f7`, ~3,3:1).
 - **Réglages** : `SettingsPanel` (panneau plein cadre dans la fenêtre, fermé au verrouillage) ;
   sections déclarées dans `src/components/settings/sections.ts`.
-- **Dialogues** : `useDialogFocus` (feuilles, confirmations, Réglages) tient une pile : seul le
-  dialogue du dessus réagit à Échap et Tab ; `hasOpenDialog()` dit si l'un est ouvert.
+- **Dialogues** : `useDialogFocus` (feuilles, confirmations, Réglages) inscrit chaque dialogue
+  ouvert dans la pile de `src/lib/dialogStack.ts` : seul le dialogue du dessus réagit à Échap et
+  Tab ; `hasOpenDialog()` dit si l'un est ouvert (lu par `shortcuts.ts`).
+- **Verrouillage pendant un changement de mot de passe maître** : le succès est noté dans
+  `VaultStore` (`passwordChanged`, gardé au verrouillage, effacé au déverrouillage suivant) et
+  l'écran de verrouillage l'annonce une fois.
 - **Raccourcis** (`src/lib/shortcuts.ts`, `useGlobalShortcuts` branché dans `Main`) : `Cmd`
   sur macOS, `Ctrl` ailleurs (`shortcutLabel` : « ⌘N » / « Ctrl+N ») ; `N` nouvel élément,
   `F` recherche, `L` verrouiller, `C` copier le mot de passe, `B` copier l'utilisateur,
@@ -148,10 +161,13 @@ tronqué/vide/version inconnue = erreur propre.
   confirmation de suppression définitive existante ; Échap est géré par les dialogues, les
   flèches par la liste. Aucun raccourci si le coffre n'est pas déverrouillé, si un dialogue est
   ouvert ou si le focus est dans un champ (input/textarea/select/contenteditable). `C`, `B` et
-  `Suppr` n'agissent que si le focus est dans la liste ou le détail
-  (`data-shortcut-scope="entries"`), `C`/`B` seulement sans texte sélectionné ; sinon pas de
-  `preventDefault` (copie native). Copie et corbeille réutilisent le code des boutons du
-  détail (`DetailPaneHandle`). Section Réglages › Raccourcis : `SHORTCUT_IDS`.
+  `Suppr` n'agissent que si le focus est dans la liste (la `listbox`, pas sa barre d'outils) ou
+  le détail (`data-shortcut-scope="entries"`), `C`/`B` seulement sans texte sélectionné ; sinon
+  pas de `preventDefault` (copie native). Pour que ce soit le cas quand une entrée est
+  sélectionnée, `Main` rend le focus à la liste (si elle existe) après un clic sur un filtre de
+  la barre latérale, à la fermeture d'une feuille ou des Réglages, et au déverrouillage. Copie
+  et corbeille réutilisent le code des boutons du détail (`DetailPaneHandle`). Section
+  Réglages › Raccourcis : `SHORTCUT_IDS`.
 - Toute commande Tauri qui touche `SessionState` doit être `async` ou passer par `spawn_blocking`
   (helper `call` de `commands.rs`) : jamais sur le thread principal (Argon2 tient le verrou).
 - Commits conventionnels (`feat:`, `fix:`, `chore:`…), avec le trailer `Co-Authored-By`.
