@@ -1,6 +1,7 @@
 pub mod commands;
 pub mod crypto;
 pub mod preferences;
+pub mod vault;
 pub mod window;
 
 use commands::WINDOW_STATE_FLAGS;
