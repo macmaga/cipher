@@ -241,6 +241,7 @@
         "transparent": "Transparent",
         "opaque": "Opaque"
       },
+      "restartNeeded": "Redémarrage nécessaire pour appliquer",
       "transparentUnavailable": "Le style transparent n’est pas disponible sous Linux.",
       "background": "Fond",
       "accent": "Couleur d’accent"

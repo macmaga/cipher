@@ -94,8 +94,10 @@ describe("SecuritySection", () => {
     await fill(user, CURRENT, NEXT);
     await user.click(submitButton());
     const busy = screen.getByRole("button", { name: "Changer le mot de passe" });
-    expect(busy).toBeDisabled();
+    // aria-disabled (not disabled): the focused button keeps keyboard focus during Argon2.
+    expect(busy).toHaveAttribute("aria-disabled", "true");
     expect(busy).toHaveAttribute("aria-busy", "true");
+    expect(busy).toHaveFocus();
     // Enter in a field submits the form too: still a single call.
     await user.type(field("Confirmer le nouveau mot de passe"), "{Enter}");
     expect(spy).toHaveBeenCalledTimes(1);
@@ -118,6 +120,16 @@ describe("SecuritySection", () => {
       await Promise.resolve();
     });
     expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it("success_message_clears_when_a_field_is_edited", async () => {
+    const user = userEvent.setup();
+    await setup();
+    await fill(user, CURRENT, NEXT);
+    await user.click(submitButton());
+    expect(await screen.findByRole("status")).toBeInTheDocument();
+    await user.type(field("Mot de passe actuel"), "x");
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("generic_message_for_unknown_errors", async () => {

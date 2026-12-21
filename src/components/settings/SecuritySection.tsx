@@ -29,12 +29,11 @@ export function SecuritySection() {
   const score = useMemo(() => passwordScore(next), [next]);
   const tooWeak = next !== "" && score < MIN_SCORE;
   const mismatch = confirmation !== "" && confirmation !== next;
-  const canSubmit =
-    !pending && current !== "" && next !== "" && score >= MIN_SCORE && confirmation === next;
+  const valid = current !== "" && next !== "" && score >= MIN_SCORE && confirmation === next;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!canSubmit || inFlight.current) return;
+    if (!valid || inFlight.current) return;
     inFlight.current = true;
     setPending(true);
     setError(null);
@@ -69,14 +68,20 @@ export function SecuritySection() {
           label={t.settings.security.current}
           autoComplete="current-password"
           value={current}
-          onChange={(e) => setCurrent(e.target.value)}
+          onChange={(e) => {
+            setDone(false);
+            setCurrent(e.target.value);
+          }}
         />
         <TextField
           {...field}
           label={t.settings.security.next}
           autoComplete="new-password"
           value={next}
-          onChange={(e) => setNext(e.target.value)}
+          onChange={(e) => {
+            setDone(false);
+            setNext(e.target.value);
+          }}
           aria-describedby={tooWeak ? hintId : undefined}
         />
         <StrengthMeter score={score} />
@@ -90,11 +95,20 @@ export function SecuritySection() {
           label={t.settings.security.confirm}
           autoComplete="new-password"
           value={confirmation}
-          onChange={(e) => setConfirmation(e.target.value)}
+          onChange={(e) => {
+            setDone(false);
+            setConfirmation(e.target.value);
+          }}
           error={mismatch ? t.settings.security.mismatch : undefined}
         />
         <div className={styles.actions}>
-          <Button variant="primary" type="submit" disabled={!canSubmit} aria-busy={pending}>
+          <Button
+            variant="primary"
+            type="submit"
+            disabled={!valid}
+            aria-disabled={pending || undefined}
+            aria-busy={pending}
+          >
             {t.settings.security.submit}
           </Button>
         </div>

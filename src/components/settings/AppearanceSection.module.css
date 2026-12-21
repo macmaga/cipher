@@ -176,3 +176,37 @@
       0 0 0 4px var(--sw-dark);
   }
 }
+
+.restartHint {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Check mark on the chosen accent: the selection is not conveyed by colour alone. */
+.check {
+  color: #ffffff;
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.7));
+}
+
+@media (forced-colors: active) {
+  .dot {
+    forced-color-adjust: none;
+    border: 1px solid CanvasText;
+  }
+  .check {
+    color: CanvasText;
+    filter: none;
+    background: Canvas;
+    border-radius: 50%;
+  }
+  .input:checked + .preview {
+    outline: 2px solid Highlight;
+  }
+}

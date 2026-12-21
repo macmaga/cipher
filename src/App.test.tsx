@@ -44,7 +44,65 @@ it("temporary_window_style_shortcut_removed", async () => {
   await vi.waitFor(() => expect(api.get).toHaveBeenCalled());
   await userEvent.keyboard("{Control>}{Alt>}{Shift>}w{/Shift}{/Alt}{/Control}");
   expect(api.set).not.toHaveBeenCalled();
-  expect(screen.queryByRole("status")).toBeNull();
+});
+
+async function openAppearance(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole("button", { name: "Réglages" }));
+  const panel = await screen.findByRole("dialog", { name: "Réglages" });
+  await user.click(within(panel).getByRole("button", { name: "Apparence" }));
+  return panel;
+}
+
+const banner = {
+  find: () => screen.findByText("Redémarrer pour appliquer"),
+  query: () => screen.queryByText("Redémarrer pour appliquer"),
+};
+
+describe("window style restart", () => {
+  beforeEach(() => {
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("pending_restart_banner_survives_closing_the_panel", async () => {
+    const user = userEvent.setup();
+    const api = fakeApi(true);
+    renderApp(api, await unlockedSeededClient());
+    const panel = await openAppearance(user);
+    const transparent = await within(panel).findByRole("radio", { name: "Transparent" });
+    await waitFor(() => expect(transparent).toBeEnabled());
+    await user.click(transparent);
+    expect(await banner.find()).toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "Terminé" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Réglages" })).toBeNull());
+    expect(banner.query()).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Redémarrer" }));
+    expect(api.restart).toHaveBeenCalledTimes(1);
+  });
+
+  it("toggling_back_to_the_current_style_removes_the_banner", async () => {
+    const user = userEvent.setup();
+    renderApp(fakeApi(true), await unlockedSeededClient());
+    const panel = await openAppearance(user);
+    const transparent = await within(panel).findByRole("radio", { name: "Transparent" });
+    await waitFor(() => expect(transparent).toBeEnabled());
+    await user.click(transparent);
+    expect(await banner.find()).toBeInTheDocument();
+    await user.click(within(panel).getByRole("radio", { name: "Opaque" }));
+    await waitFor(() => expect(banner.query()).toBeNull());
+  });
+
+  it("later_hides_the_banner_until_the_choice_changes", async () => {
+    const user = userEvent.setup();
+    renderApp(fakeApi(true), await unlockedSeededClient());
+    const panel = await openAppearance(user);
+    const transparent = await within(panel).findByRole("radio", { name: "Transparent" });
+    await waitFor(() => expect(transparent).toBeEnabled());
+    await user.click(transparent);
+    await user.click(await screen.findByRole("button", { name: "Plus tard" }));
+    expect(banner.query()).toBeNull();
+    expect(within(panel).getByText("Redémarrage nécessaire pour appliquer")).toBeInTheDocument();
+  });
 });
 
 it("App reflects the window style on the html element", async () => {

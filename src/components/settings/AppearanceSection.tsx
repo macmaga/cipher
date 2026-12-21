@@ -1,11 +1,11 @@
-import { useEffect, useId, useState, type CSSProperties, type ReactNode } from "react";
+import { Check } from "lucide-react";
+import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { t } from "../../i18n";
 import { isApiError } from "../../lib/api";
 import { currentPlatform } from "../../lib/platform";
 import { ACCENTS, BACKGROUNDS, THEMES } from "../../lib/theme";
-import { useWindowStyleApi } from "../../lib/WindowStyleApiContext";
+import { useWindowStyleState } from "../../lib/WindowStyleStateContext";
 import type { WindowStyle } from "../../lib/windowStyle";
-import { RestartBanner } from "../window/RestartBanner";
 import styles from "./AppearanceSection.module.css";
 import { InfoRow, SettingsGroup } from "./controls";
 import sectionStyles from "./Section.module.css";
@@ -44,14 +44,16 @@ function Option({ name, label, checked, disabled, onSelect, children, variant }:
 function Group({
   label,
   className,
+  describedBy,
   children,
 }: {
   label: string;
   className: string;
+  describedBy?: string;
   children: ReactNode;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className={className}>
+    <div role="radiogroup" aria-label={label} aria-describedby={describedBy} className={className}>
       {children}
     </div>
   );
@@ -59,39 +61,16 @@ function Group({
 
 export function AppearanceSection() {
   const { preferences, save, error } = useSavePreference();
-  const windowApi = useWindowStyleApi();
+  const { saved: style, restartPending, choose } = useWindowStyleState();
   const uid = useId();
+  const hintId = `${uid}-style-hint`;
   const linux = currentPlatform() === "linux";
-
-  // Style the next launch will use (the window itself keeps its current one until a restart).
-  const [style, setStyle] = useState<WindowStyle | null>(null);
-  const [showBanner, setShowBanner] = useState(false);
   const [styleError, setStyleError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    windowApi
-      .get()
-      .then((s) => {
-        if (!cancelled) setStyle(s);
-      })
-      .catch((err: unknown) => console.error(err));
-    return () => {
-      cancelled = true;
-    };
-  }, [windowApi]);
-
   function chooseStyle(next: WindowStyle) {
-    if (style === null || next === style) return;
-    const previous = style;
-    setStyle(next);
     setStyleError(null);
-    windowApi.set(next).then(
-      (restartNeeded) => setShowBanner(restartNeeded),
-      (e: unknown) => {
-        setStyle(previous);
-        setStyleError(isApiError(e) && e.message ? e.message : t.settings.saveError);
-      },
+    choose(next).catch((e: unknown) =>
+      setStyleError(isApiError(e) && e.message ? e.message : t.settings.saveError),
     );
   }
 
@@ -120,7 +99,11 @@ export function AppearanceSection() {
         <div className={styles.styleRow}>
           <div className={styles.styleHead}>
             <span className={styles.styleLabel}>{t.settings.appearance.windowStyle}</span>
-            <Group label={t.settings.appearance.windowStyle} className={styles.segmented}>
+            <Group
+              label={t.settings.appearance.windowStyle}
+              className={styles.segmented}
+              describedBy={linux ? hintId : undefined}
+            >
               {styleOptions.map((id) => {
                 const label = t.settings.appearance.windowStyleOptions[id];
                 const unavailable = linux && id === "transparent";
@@ -140,15 +123,18 @@ export function AppearanceSection() {
               })}
             </Group>
           </div>
-          <span className={styles.styleHint}>
+          <span id={hintId} className={styles.styleHint}>
             {linux
               ? t.settings.appearance.transparentUnavailable
               : t.settings.appearance.windowStyleHint}
           </span>
+          {restartPending ? (
+            <span className={styles.restartHint}>{t.settings.appearance.restartNeeded}</span>
+          ) : null}
         </div>
       </SettingsGroup>
 
-      <section aria-label={t.settings.appearance.background} className={styles.block}>
+      <div className={styles.block}>
         <h4 className={styles.blockTitle}>{t.settings.appearance.background}</h4>
         <Group label={t.settings.appearance.background} className={styles.tiles}>
           {BACKGROUNDS.map(({ id, label }) => {
@@ -181,9 +167,9 @@ export function AppearanceSection() {
             );
           })}
         </Group>
-      </section>
+      </div>
 
-      <section aria-label={t.settings.appearance.accent} className={styles.block}>
+      <div className={styles.block}>
         <h4 className={styles.blockTitle}>{t.settings.appearance.accent}</h4>
         <Group label={t.settings.appearance.accent} className={styles.dots}>
           {ACCENTS.map(({ id, label }) => (
@@ -204,22 +190,20 @@ export function AppearanceSection() {
                     "--sw-dark": ACCENT_SWATCHES[id][1],
                   } as CSSProperties
                 }
-              />
+              >
+                {preferences.accent === id ? (
+                  <Check className={styles.check} size={14} strokeWidth={3} aria-hidden="true" />
+                ) : null}
+              </span>
             </Option>
           ))}
         </Group>
-      </section>
+      </div>
 
       {shownError !== null ? (
         <p role="alert" className={sectionStyles.error}>
           {shownError}
         </p>
-      ) : null}
-      {showBanner ? (
-        <RestartBanner
-          onRestart={() => void windowApi.restart().catch((err: unknown) => console.error(err))}
-          onDismiss={() => setShowBanner(false)}
-        />
       ) : null}
     </div>
   );

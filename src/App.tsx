@@ -1,12 +1,12 @@
 import { motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
+import { RestartBanner } from "./components/window/RestartBanner";
 import { WindowFrame } from "./components/window/WindowFrame";
 import { t } from "./i18n";
 import { startActivityReporter } from "./lib/activity";
 import { useClient } from "./lib/ClientContext";
 import { errorMessage } from "./lib/errors";
-import { useWindowStyleApi } from "./lib/WindowStyleApiContext";
-import type { WindowStyle } from "./lib/windowStyle";
+import { useWindowStyleState, WindowStyleStateProvider } from "./lib/WindowStyleStateContext";
 import { Lock } from "./screens/Lock";
 import { Main } from "./screens/Main";
 import { Onboarding } from "./screens/Onboarding";
@@ -111,24 +111,12 @@ function VaultScreens() {
   );
 }
 
-function App() {
-  const api = useWindowStyleApi();
+function AppFrame() {
   const client = useClient();
+  const { effective, restartPending, bannerDismissed, dismissBanner, restart } =
+    useWindowStyleState();
   // The window was created with this style; it only changes after a restart.
-  const [windowStyle, setWindowStyle] = useState<WindowStyle>("opaque");
-
-  useEffect(() => {
-    let cancelled = false;
-    api
-      .get()
-      .then((s) => {
-        if (!cancelled) setWindowStyle(s);
-      })
-      .catch((err) => console.error(err));
-    return () => {
-      cancelled = true;
-    };
-  }, [api]);
+  const windowStyle = effective ?? "opaque";
 
   // Lets global.css paint an opaque backdrop behind the frame (no white flash, no square corners).
   useEffect(() => {
@@ -142,7 +130,21 @@ function App() {
       <VaultProvider>
         <VaultScreens />
       </VaultProvider>
+      {restartPending && !bannerDismissed && (
+        <RestartBanner
+          onRestart={() => void restart().catch((err: unknown) => console.error(err))}
+          onDismiss={dismissBanner}
+        />
+      )}
     </WindowFrame>
+  );
+}
+
+function App() {
+  return (
+    <WindowStyleStateProvider>
+      <AppFrame />
+    </WindowStyleStateProvider>
   );
 }
 
