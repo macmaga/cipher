@@ -250,6 +250,7 @@ impl Session {
         input: EntryInput,
         now: i64,
     ) -> Result<EntryDetail, SessionError> {
+        self.vault()?;
         let title = valid_title(&input.title)?;
         let kind = match input.fields {
             EntryFieldsInput::Login {
@@ -284,13 +285,13 @@ impl Session {
         input: EntryInput,
         now: i64,
     ) -> Result<EntryDetail, SessionError> {
-        let title = valid_title(&input.title)?;
         self.mutate(|data| {
             let entry = data
                 .entries
                 .iter_mut()
                 .find(|e| e.id == id)
                 .ok_or(SessionError::NotFound)?;
+            let title = valid_title(&input.title)?;
             let new_password = match (&mut entry.kind, input.fields) {
                 (
                     EntryKind::Login {
@@ -778,6 +779,60 @@ mod tests {
     }
 
     #[test]
+    fn update_replaces_all_fields() {
+        let dir = TempDir::new().unwrap();
+        let mut s = unlocked(&dir);
+        let d = s.create_entry(login_input("A", Some("pw")), 1).unwrap();
+        let input = EntryInput {
+            title: "B".to_string(),
+            favorite: true,
+            tags: vec!["x".to_string(), "y".to_string()],
+            folder: Some("Work".to_string()),
+            fields: EntryFieldsInput::Login {
+                url: "https://other.org".to_string(),
+                username: "alice".to_string(),
+                password: None,
+                notes: SecretText::new("new notes"),
+            },
+        };
+        let u = s.update_entry(id_of(&d), input, 7).unwrap();
+        assert!(u.summary.favorite);
+        assert_eq!(u.summary.tags, vec!["x", "y"]);
+        assert_eq!(u.summary.folder.as_deref(), Some("Work"));
+        assert_eq!(u.summary.url.as_deref(), Some("https://other.org"));
+        assert_eq!(u.summary.username.as_deref(), Some("alice"));
+        assert_eq!(u.notes.as_deref(), Some("new notes"));
+        let got = s.get_entry(id_of(&d)).unwrap();
+        assert_eq!(got, u);
+    }
+
+    #[test]
+    fn update_replaces_note_text() {
+        let dir = TempDir::new().unwrap();
+        let mut s = unlocked(&dir);
+        let d = s.create_entry(note_input("N"), 1).unwrap();
+        let mut input = note_input("N2");
+        input.fields = EntryFieldsInput::SecureNote {
+            text: SecretText::new("changed"),
+        };
+        let u = s.update_entry(id_of(&d), input, 4).unwrap();
+        assert_eq!(u.text.as_deref(), Some("changed"));
+        assert_eq!(
+            s.get_entry(id_of(&d)).unwrap().text.as_deref(),
+            Some("changed")
+        );
+    }
+
+    #[test]
+    fn update_unknown_id_with_empty_title_is_not_found() {
+        let dir = TempDir::new().unwrap();
+        let mut s = unlocked(&dir);
+        assert!(matches!(
+            s.update_entry(Uuid::new_v4(), note_input(""), 1),
+            Err(SessionError::NotFound)
+        ));
+    }
+    #[test]
     fn update_password_pushes_history() {
         let dir = TempDir::new().unwrap();
         let mut s = unlocked(&dir);
@@ -901,6 +956,14 @@ mod tests {
         let mut s = created(&dir, Instant::now());
         let id = Uuid::new_v4();
         assert!(matches!(s.list_entries(), Err(SessionError::Locked)));
+        assert!(matches!(
+            s.create_entry(note_input(""), 1),
+            Err(SessionError::Locked)
+        ));
+        assert!(matches!(
+            s.update_entry(id, note_input(""), 1),
+            Err(SessionError::Locked)
+        ));
         assert!(matches!(s.get_entry(id), Err(SessionError::Locked)));
         assert!(matches!(s.reveal_password(id), Err(SessionError::Locked)));
         assert!(matches!(
