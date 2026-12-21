@@ -97,9 +97,14 @@ describe("WindowFrame", () => {
 
   it("close_button_calls_close_main_window", async () => {
     const { clientSpies, frame, user } = setup();
+    // Let the open animation finish first: under load its last frame could otherwise land after
+    // the close animation and overwrite the faded-out state.
+    await waitFor(() => expect(frame.style.opacity).toBe("1"));
     await user.click(screen.getByRole("button", { name: "Fermer" }));
     await waitFor(() => expect(clientSpies.closeMainWindow).toHaveBeenCalledTimes(1));
     // Quitting: the content stays faded out while the process ends.
+    await waitFor(() => expect(frame.style.opacity).toBe("0"));
+    await act(() => new Promise((r) => setTimeout(r, 50)));
     expect(frame.style.opacity).toBe("0");
   });
 

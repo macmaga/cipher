@@ -1,7 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import { useEffect } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { PreferencesPatch } from "./api";
+import type { Preferences, PreferencesPatch } from "./api";
 import { ClientProvider } from "./ClientContext";
 import { createDemoClient } from "./demoClient";
 import { PreferencesProvider, usePreferences } from "./PreferencesContext";
@@ -81,5 +81,47 @@ describe("PreferencesProvider", () => {
     expect(screen.getByTestId("prefs")).toHaveTextContent("system/blue/default");
     expect(document.documentElement.dataset.background).toBe("default");
     expect(document.documentElement.dataset.accent).toBe("blue");
+  });
+
+  it("overlapping_update_failure_only_reverts_its_own_keys", async () => {
+    const client = createDemoClient({ delayMs: 0 });
+    const pending: {
+      resolve: (p: Preferences) => void;
+      reject: (e: unknown) => void;
+      patch: PreferencesPatch;
+    }[] = [];
+    client.updatePreferences = (patch) =>
+      new Promise((resolve, reject) => {
+        pending.push({ resolve, reject, patch });
+      });
+    setup(client);
+
+    let first: Promise<unknown> = Promise.resolve();
+    let second: Promise<unknown> = Promise.resolve();
+    act(() => {
+      first = update({ theme: "dark", accent: "red" });
+    });
+    act(() => {
+      second = update({ accent: "green", background: "sand" });
+    });
+    expect(screen.getByTestId("prefs")).toHaveTextContent("dark/green/sand");
+
+    // The first save fails: its theme goes back, but the accent now belongs to the second update.
+    const error = new Error("disk full");
+    await act(async () => {
+      pending[0].reject(error);
+      await expect(first).rejects.toBe(error);
+    });
+    expect(screen.getByTestId("prefs")).toHaveTextContent("system/green/sand");
+    expect(document.documentElement.dataset.theme).toBe("system");
+    expect(document.documentElement.dataset.accent).toBe("green");
+
+    // The second save succeeds and keeps its values.
+    await act(async () => {
+      pending[1].resolve({ ...DEFAULT_PREFERENCES, accent: "green", background: "sand" });
+      await second;
+    });
+    expect(screen.getByTestId("prefs")).toHaveTextContent("system/green/sand");
+    expect(document.documentElement.dataset.background).toBe("sand");
   });
 });

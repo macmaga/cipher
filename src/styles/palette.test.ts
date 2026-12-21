@@ -57,7 +57,13 @@ describe("palette", () => {
           }
           if (accent !== "blue") {
             check(`${where} accent text`, ratio(tk["--accent-contrast"], tk["--accent"]));
+            // --accent is also used as a text colour (links, selected labels, icon buttons).
+            for (const surface of ["--bg", "--card"]) {
+              check(`${where} --accent as text on ${surface}`, ratio(tk["--accent"], tk[surface]));
+            }
           }
+          // Tag chips follow the accent (blue included).
+          check(`${where} tag text`, ratio(tk["--tag-text"], tk["--tag-bg"]));
         }
       }
     }
@@ -83,6 +89,8 @@ describe("palette", () => {
     for (const theme of THEMES) {
       const accents = new Set(ACCENTS.map(({ id }) => tokensFor(theme, id, "default")["--accent"]));
       expect(accents.size).toBe(ACCENTS.length);
+      const tags = new Set(ACCENTS.map(({ id }) => tokensFor(theme, id, "default")["--tag-bg"]));
+      expect(tags.size).toBe(ACCENTS.length);
       const backgrounds = new Set(
         BACKGROUNDS.map(({ id }) => tokensFor(theme, "blue", id)["--window-bg"]),
       );
@@ -105,6 +113,7 @@ describe("palette", () => {
             "--window-bg-translucent",
             "--bg",
             "--sidebar-bg",
+            "--tag-bg",
           ]) {
             const { hue, saturation } = hueSaturation(parseColor(tk[name]));
             if (hue >= 250 && hue <= 320 && saturation > 0.1) {

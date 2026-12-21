@@ -34,7 +34,11 @@ export const BACKGROUNDS = choices<BackgroundChoice>(
   () => t.appearance.backgrounds,
 );
 
-/** Used when the preferences cannot be read (same defaults as Rust). */
+/**
+ * Used when the preferences cannot be read (same defaults as Rust). Fallback only, not
+ * authoritative: `windowStyle` here is a placeholder (Rust picks a per-platform default and the
+ * window was already created with it); the real style is read with `WindowStyleApi.get()`.
+ */
 export const DEFAULT_PREFERENCES: Preferences = {
   theme: "system",
   accent: "blue",

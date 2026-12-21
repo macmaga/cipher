@@ -21,6 +21,28 @@ body {
   font-size: var(--font-body);
 }
 
+/*
+ * Native controls (checkboxes, sliders, select popups, scrollbars) follow the chosen theme.
+ * Set on <body>, never on the root: a root color-scheme could paint the canvas and break the
+ * transparent window.
+ */
+body {
+  color-scheme: light dark;
+}
+
+:root[data-theme="light"] body {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] body {
+  color-scheme: dark;
+}
+
+option {
+  background: var(--card);
+  color: var(--text);
+}
+
 /* Opaque style: the WebView must not show its default white behind the frame. */
 html[data-window-style="opaque"],
 html[data-window-style="opaque"] body {

@@ -2,7 +2,7 @@
  * Design tokens. Components read only these names.
  * Appearance is driven by attributes on <html> (src/lib/theme.ts):
  * - data-theme: "light" forces light, "dark" forces dark, "system" (or none) follows the OS.
- * - data-accent: overrides --accent, --accent-contrast, --focus-ring, --selection.
+ * - data-accent: overrides --accent, --accent-contrast, --focus-ring, --selection, tag chips.
  * - data-background: overrides the window / sidebar tints (+ --text-secondary in light mode).
  * Every dark block exists twice (forced by attribute, or followed from the OS): keep them identical.
  * Contrast and "no purple" are checked by src/styles/palette.test.ts on these exact values.
@@ -154,10 +154,12 @@
 
 /* Accents: light value, then dark value; text drawn on the accent is --accent-contrast. */
 :root[data-accent="graphite"] {
-  --accent: #6e6e73;
+  --accent: #636368;
   --accent-contrast: #ffffff;
-  --focus-ring: rgba(110, 110, 115, 0.35);
-  --selection: rgba(110, 110, 115, 0.14);
+  --focus-ring: rgba(99, 99, 104, 0.35);
+  --selection: rgba(99, 99, 104, 0.14);
+  --tag-bg: #ececf0;
+  --tag-text: #48484d;
 }
 
 :root[data-theme="dark"][data-accent="graphite"] {
@@ -165,6 +167,8 @@
   --accent-contrast: #1d1d1f;
   --focus-ring: rgba(152, 152, 157, 0.35);
   --selection: rgba(152, 152, 157, 0.28);
+  --tag-bg: #3a3a3e;
+  --tag-text: #e5e5ea;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -173,14 +177,18 @@
     --accent-contrast: #1d1d1f;
     --focus-ring: rgba(152, 152, 157, 0.35);
     --selection: rgba(152, 152, 157, 0.28);
+    --tag-bg: #3a3a3e;
+    --tag-text: #e5e5ea;
   }
 }
 
 :root[data-accent="green"] {
-  --accent: #1f7a35;
+  --accent: #1b7030;
   --accent-contrast: #ffffff;
-  --focus-ring: rgba(31, 122, 53, 0.35);
-  --selection: rgba(31, 122, 53, 0.14);
+  --focus-ring: rgba(27, 112, 48, 0.35);
+  --selection: rgba(27, 112, 48, 0.14);
+  --tag-bg: #e3f3e7;
+  --tag-text: #1a6b2e;
 }
 
 :root[data-theme="dark"][data-accent="green"] {
@@ -188,6 +196,8 @@
   --accent-contrast: #1d1d1f;
   --focus-ring: rgba(48, 209, 88, 0.35);
   --selection: rgba(48, 209, 88, 0.28);
+  --tag-bg: #1d3d26;
+  --tag-text: #c9f2d4;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -196,14 +206,18 @@
     --accent-contrast: #1d1d1f;
     --focus-ring: rgba(48, 209, 88, 0.35);
     --selection: rgba(48, 209, 88, 0.28);
+    --tag-bg: #1d3d26;
+    --tag-text: #c9f2d4;
   }
 }
 
 :root[data-accent="orange"] {
-  --accent: #b35000;
+  --accent: #a04800;
   --accent-contrast: #ffffff;
-  --focus-ring: rgba(179, 80, 0, 0.35);
-  --selection: rgba(179, 80, 0, 0.14);
+  --focus-ring: rgba(160, 72, 0, 0.35);
+  --selection: rgba(160, 72, 0, 0.14);
+  --tag-bg: #fcefe3;
+  --tag-text: #8a3e00;
 }
 
 :root[data-theme="dark"][data-accent="orange"] {
@@ -211,6 +225,8 @@
   --accent-contrast: #1d1d1f;
   --focus-ring: rgba(255, 159, 10, 0.35);
   --selection: rgba(255, 159, 10, 0.28);
+  --tag-bg: #4a3010;
+  --tag-text: #ffe2bf;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -219,14 +235,18 @@
     --accent-contrast: #1d1d1f;
     --focus-ring: rgba(255, 159, 10, 0.35);
     --selection: rgba(255, 159, 10, 0.28);
+    --tag-bg: #4a3010;
+    --tag-text: #ffe2bf;
   }
 }
 
 :root[data-accent="red"] {
-  --accent: #d70015;
+  --accent: #c8001a;
   --accent-contrast: #ffffff;
-  --focus-ring: rgba(215, 0, 21, 0.35);
-  --selection: rgba(215, 0, 21, 0.14);
+  --focus-ring: rgba(200, 0, 26, 0.35);
+  --selection: rgba(200, 0, 26, 0.14);
+  --tag-bg: #fde8ea;
+  --tag-text: #b00012;
 }
 
 :root[data-theme="dark"][data-accent="red"] {
@@ -234,6 +254,8 @@
   --accent-contrast: #1d1d1f;
   --focus-ring: rgba(255, 105, 97, 0.35);
   --selection: rgba(255, 105, 97, 0.28);
+  --tag-bg: #4d1f1f;
+  --tag-text: #ffd9d6;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -242,6 +264,8 @@
     --accent-contrast: #1d1d1f;
     --focus-ring: rgba(255, 105, 97, 0.35);
     --selection: rgba(255, 105, 97, 0.28);
+    --tag-bg: #4d1f1f;
+    --tag-text: #ffd9d6;
   }
 }
 
@@ -250,6 +274,8 @@
   --accent-contrast: #ffffff;
   --focus-ring: rgba(196, 0, 75, 0.35);
   --selection: rgba(196, 0, 75, 0.14);
+  --tag-bg: #fde7ef;
+  --tag-text: #a3003f;
 }
 
 :root[data-theme="dark"][data-accent="pink"] {
@@ -257,6 +283,8 @@
   --accent-contrast: #1d1d1f;
   --focus-ring: rgba(255, 100, 130, 0.35);
   --selection: rgba(255, 100, 130, 0.28);
+  --tag-bg: #4d1e2b;
+  --tag-text: #ffd6e2;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -265,6 +293,8 @@
     --accent-contrast: #1d1d1f;
     --focus-ring: rgba(255, 100, 130, 0.35);
     --selection: rgba(255, 100, 130, 0.28);
+    --tag-bg: #4d1e2b;
+    --tag-text: #ffd6e2;
   }
 }
 
@@ -273,6 +303,8 @@
   --accent-contrast: #ffffff;
   --focus-ring: rgba(0, 112, 128, 0.35);
   --selection: rgba(0, 112, 128, 0.14);
+  --tag-bg: #e0f3f5;
+  --tag-text: #005f6c;
 }
 
 :root[data-theme="dark"][data-accent="teal"] {
@@ -280,6 +312,8 @@
   --accent-contrast: #1d1d1f;
   --focus-ring: rgba(64, 200, 224, 0.35);
   --selection: rgba(64, 200, 224, 0.28);
+  --tag-bg: #12404a;
+  --tag-text: #c8f1f8;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -288,6 +322,8 @@
     --accent-contrast: #1d1d1f;
     --focus-ring: rgba(64, 200, 224, 0.35);
     --selection: rgba(64, 200, 224, 0.28);
+    --tag-bg: #12404a;
+    --tag-text: #c8f1f8;
   }
 }
 
