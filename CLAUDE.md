@@ -83,6 +83,8 @@ tronqué/vide/version inconnue = erreur propre.
 - Code, commentaires, identifiants : **anglais**. UI et README : **français** (i18n prévue,
   `src/i18n/fr.json`, anglais plus tard).
 - Le front appelle Rust uniquement via `src/lib/api.ts` (une fonction typée par commande).
+- Toute commande Tauri qui touche `SessionState` doit être `async` ou passer par `spawn_blocking`
+  (helper `call` de `commands.rs`) : jamais sur le thread principal (Argon2 tient le verrou).
 - Commits conventionnels (`feat:`, `fix:`, `chore:`…), avec le trailer `Co-Authored-By`.
 - **TDD obligatoire sur la crypto** (test d'abord, le voir échouer, puis implémenter).
 - Pas de travail hors périmètre de la phase en cours.

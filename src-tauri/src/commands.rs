@@ -1,6 +1,12 @@
 //! Tauri commands exposed to the front-end: window style (phase 2) and vault session (phase 4).
 //!
 //! Every command must also be listed in `build.rs` and allowed in `capabilities/default.json`.
+//!
+//! Rule: a command that touches `SessionState` must never run on the main thread. Sync commands
+//! run there, and the session mutex can be held for seconds by Argon2 (create, unlock, change of
+//! master password): waiting on it would freeze the window. Session commands are therefore
+//! `async` and run their work through [`call`] (`spawn_blocking`). Only the `RunEvent::Exit` hook
+//! locks the mutex from the main thread, once, as the process ends.
 
 use crate::dto::{EntryDetail, EntryInput, EntrySummary, SessionError, VaultStatus};
 use crate::preferences::{self, Preferences, WindowStyle};
@@ -8,7 +14,7 @@ use crate::session::{self, Session};
 use crate::vault::{SecretText, now_millis};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 use uuid::Uuid;
 
@@ -41,11 +47,24 @@ pub fn set_window_style(
     Ok(style.effective() != current.0)
 }
 
+/// Async (off the main thread) because it waits on the session mutex.
 #[tauri::command]
-pub fn restart_app(app: AppHandle) {
-    // `restart()` never emits `RunEvent::Exit`, when the plugin normally saves the state.
-    let _ = app.save_window_state(WINDOW_STATE_FLAGS);
-    app.restart();
+pub async fn restart_app(app: AppHandle) {
+    // `restart()` never emits `RunEvent::Exit`, where the key is normally wiped: lock first.
+    if let Some(state) = app.try_state::<SessionState>() {
+        let _ = call(&state.0, Activity::Passive, |s| {
+            s.lock();
+            Ok(())
+        })
+        .await;
+    }
+    let handle = app.clone();
+    // Window operations and process restart belong to the main thread.
+    let _ = app.run_on_main_thread(move || {
+        // `restart()` never emits `RunEvent::Exit`, when the plugin normally saves the state.
+        let _ = handle.save_window_state(WINDOW_STATE_FLAGS);
+        handle.restart();
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -73,32 +92,38 @@ pub fn acquire(session: &Mutex<Session>) -> Result<MutexGuard<'_, Session>, Sess
     }
 }
 
-/// Locks the session mutex and records activity (resets the auto-lock timer).
-fn active(state: &SessionState) -> Result<MutexGuard<'_, Session>, SessionError> {
-    let mut guard = acquire(&state.0)?;
-    guard.touch(Instant::now());
-    Ok(guard)
+/// Whether a call counts as user activity (resets the auto-lock timer).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Activity {
+    /// A real user action (or `report_activity`).
+    Touch,
+    /// A read the front does on its own (e.g. status polling): must not postpone the auto-lock.
+    Passive,
 }
 
-/// Runs slow work (Argon2) off the async runtime. A failed task maps to a generic error.
-async fn blocking<T: Send + 'static>(
-    session: Arc<Mutex<Session>>,
+/// Runs `work` on the session in the blocking pool (`spawn_blocking`), never on the main thread
+/// nor on an async worker, since the mutex may be held for seconds by Argon2. A failed task maps
+/// to a generic error.
+async fn call<T: Send + 'static>(
+    session: &Arc<Mutex<Session>>,
+    activity: Activity,
     work: impl FnOnce(&mut Session) -> Result<T, SessionError> + Send + 'static,
 ) -> Result<T, SessionError> {
+    let session = Arc::clone(session);
     tauri::async_runtime::spawn_blocking(move || {
         let mut guard = acquire(&session)?;
+        if activity == Activity::Touch {
+            guard.touch(Instant::now());
+        }
         work(&mut guard)
     })
     .await
     .map_err(|_| SessionError::Locked)?
 }
 
-/// Locks the vault and tells the front.
-fn lock_and_notify(app: &AppHandle, session: &Mutex<Session>) {
-    if let Ok(mut guard) = acquire(session) {
-        guard.lock();
-    }
-    let _ = app.emit(VAULT_LOCKED_EVENT, ());
+/// Current status, without touching the auto-lock timer.
+async fn status_of(session: &Arc<Mutex<Session>>) -> Result<VaultStatus, SessionError> {
+    call(session, Activity::Passive, |s| Ok(s.status())).await
 }
 
 /// Background thread: every tick, locks an unlocked vault after inactivity or a system sleep.
@@ -129,9 +154,11 @@ pub fn spawn_auto_lock_watcher(app: AppHandle, session: Arc<Mutex<Session>>) {
     });
 }
 
+// Every session command below is `async` and goes through `call` (see the module doc).
+
 #[tauri::command]
-pub fn vault_status(state: State<'_, SessionState>) -> Result<VaultStatus, SessionError> {
-    Ok(active(&state)?.status())
+pub async fn vault_status(state: State<'_, SessionState>) -> Result<VaultStatus, SessionError> {
+    status_of(&state.0).await
 }
 
 #[tauri::command]
@@ -139,7 +166,7 @@ pub async fn create_vault(
     state: State<'_, SessionState>,
     password: SecretText,
 ) -> Result<(), SessionError> {
-    blocking(Arc::clone(&state.0), move |s| {
+    call(&state.0, Activity::Passive, move |s| {
         s.create(&password, Instant::now())
     })
     .await
@@ -150,15 +177,25 @@ pub async fn unlock_vault(
     state: State<'_, SessionState>,
     password: SecretText,
 ) -> Result<(), SessionError> {
-    blocking(Arc::clone(&state.0), move |s| {
+    call(&state.0, Activity::Passive, move |s| {
         s.unlock(&password, Instant::now())
     })
     .await
 }
 
+/// Locks the vault and tells the front.
 #[tauri::command]
-pub fn lock_vault(app: AppHandle, state: State<'_, SessionState>) {
-    lock_and_notify(&app, &state.0);
+pub async fn lock_vault(
+    app: AppHandle,
+    state: State<'_, SessionState>,
+) -> Result<(), SessionError> {
+    let _ = call(&state.0, Activity::Passive, |s| {
+        s.lock();
+        Ok(())
+    })
+    .await;
+    let _ = app.emit(VAULT_LOCKED_EVENT, ());
+    Ok(())
 }
 
 /// `next` rather than `new`, a Rust keyword. The front sends `{ current, next }`.
@@ -168,85 +205,108 @@ pub async fn change_master_password(
     current: SecretText,
     next: SecretText,
 ) -> Result<(), SessionError> {
-    blocking(Arc::clone(&state.0), move |s| {
+    call(&state.0, Activity::Passive, move |s| {
         s.change_master_password(&current, &next, Instant::now())
     })
     .await
 }
 
 #[tauri::command]
-pub fn restore_backup(state: State<'_, SessionState>) -> Result<(), SessionError> {
-    active(&state)?.restore_backup()
+pub async fn restore_backup(state: State<'_, SessionState>) -> Result<(), SessionError> {
+    call(&state.0, Activity::Touch, |s| s.restore_backup()).await
 }
 
 /// Called by the front on user input so the auto-lock timer restarts.
 #[tauri::command]
-pub fn report_activity(state: State<'_, SessionState>) -> Result<(), SessionError> {
-    active(&state).map(|_| ())
+pub async fn report_activity(state: State<'_, SessionState>) -> Result<(), SessionError> {
+    call(&state.0, Activity::Touch, |_| Ok(())).await
 }
 
 #[tauri::command]
-pub fn list_entries(state: State<'_, SessionState>) -> Result<Vec<EntrySummary>, SessionError> {
-    active(&state)?.list_entries()
+pub async fn list_entries(
+    state: State<'_, SessionState>,
+) -> Result<Vec<EntrySummary>, SessionError> {
+    call(&state.0, Activity::Touch, |s| s.list_entries()).await
 }
 
 #[tauri::command]
-pub fn get_entry(state: State<'_, SessionState>, id: Uuid) -> Result<EntryDetail, SessionError> {
-    active(&state)?.get_entry(id)
+pub async fn get_entry(
+    state: State<'_, SessionState>,
+    id: Uuid,
+) -> Result<EntryDetail, SessionError> {
+    call(&state.0, Activity::Touch, move |s| s.get_entry(id)).await
 }
 
-/// Returns a plain `String`: the IPC serialization copy cannot be zeroized (limit documented in
-/// `docs/SECURITY.md`). Only called on "show" or "copy".
+/// Returns a plain `String`: the IPC serialization copy cannot be zeroized (limit to be documented
+/// in `docs/SECURITY.md` in phase 10). Only called on "show" or "copy".
 #[tauri::command]
-pub fn reveal_password(state: State<'_, SessionState>, id: Uuid) -> Result<String, SessionError> {
-    let secret = active(&state)?.reveal_password(id)?;
-    Ok(secret.expose().to_owned())
+pub async fn reveal_password(
+    state: State<'_, SessionState>,
+    id: Uuid,
+) -> Result<String, SessionError> {
+    call(&state.0, Activity::Touch, move |s| {
+        let secret = s.reveal_password(id)?;
+        Ok(secret.expose().to_owned())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn create_entry(
+pub async fn create_entry(
     state: State<'_, SessionState>,
     input: EntryInput,
 ) -> Result<EntryDetail, SessionError> {
-    active(&state)?.create_entry(input, now_millis())
+    call(&state.0, Activity::Touch, move |s| {
+        s.create_entry(input, now_millis())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn update_entry(
+pub async fn update_entry(
     state: State<'_, SessionState>,
     id: Uuid,
     input: EntryInput,
 ) -> Result<EntryDetail, SessionError> {
-    active(&state)?.update_entry(id, input, now_millis())
+    call(&state.0, Activity::Touch, move |s| {
+        s.update_entry(id, input, now_millis())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn duplicate_entry(
+pub async fn duplicate_entry(
     state: State<'_, SessionState>,
     id: Uuid,
 ) -> Result<EntryDetail, SessionError> {
-    active(&state)?.duplicate_entry(id, now_millis())
+    call(&state.0, Activity::Touch, move |s| {
+        s.duplicate_entry(id, now_millis())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn trash_entry(state: State<'_, SessionState>, id: Uuid) -> Result<(), SessionError> {
-    active(&state)?.trash_entry(id, now_millis())
+pub async fn trash_entry(state: State<'_, SessionState>, id: Uuid) -> Result<(), SessionError> {
+    call(&state.0, Activity::Touch, move |s| {
+        s.trash_entry(id, now_millis())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn restore_entry(state: State<'_, SessionState>, id: Uuid) -> Result<(), SessionError> {
-    active(&state)?.restore_entry(id)
+pub async fn restore_entry(state: State<'_, SessionState>, id: Uuid) -> Result<(), SessionError> {
+    call(&state.0, Activity::Touch, move |s| s.restore_entry(id)).await
 }
 
 #[tauri::command]
-pub fn delete_entry(state: State<'_, SessionState>, id: Uuid) -> Result<(), SessionError> {
-    active(&state)?.delete_entry(id)
+pub async fn delete_entry(state: State<'_, SessionState>, id: Uuid) -> Result<(), SessionError> {
+    call(&state.0, Activity::Touch, move |s| s.delete_entry(id)).await
 }
 
 /// Returns the number of entries removed.
 #[tauri::command]
-pub fn empty_trash(state: State<'_, SessionState>) -> Result<usize, SessionError> {
-    active(&state)?.empty_trash()
+pub async fn empty_trash(state: State<'_, SessionState>) -> Result<usize, SessionError> {
+    call(&state.0, Activity::Touch, |s| s.empty_trash()).await
 }
 
 #[cfg(test)]
@@ -284,5 +344,49 @@ mod tests {
         assert!(matches!(acquire(&shared), Err(SessionError::Locked)));
         let guard = acquire(&shared).unwrap();
         assert!(!guard.is_unlocked());
+    }
+
+    /// An unlocked session whose last activity is 10 min old (auto-lock after 5 min is due).
+    fn idle_unlocked() -> (tempfile::TempDir, Arc<Mutex<Session>>) {
+        let dir = tempfile::tempdir().unwrap();
+        let past = Instant::now()
+            .checked_sub(Duration::from_secs(600))
+            .unwrap();
+        let mut s = Session::new(
+            dir.path().to_path_buf(),
+            Duration::from_secs(300),
+            crate::crypto::KdfParams::insecure_for_tests,
+            past,
+        );
+        s.create(&SecretText::new("correct horse battery"), past)
+            .unwrap();
+        assert!(s.should_auto_lock(Instant::now()));
+        (dir, Arc::new(Mutex::new(s)))
+    }
+
+    #[test]
+    fn session_work_runs_off_the_calling_thread() {
+        let (_dir, shared) = idle_unlocked();
+        let caller = std::thread::current().id();
+        let worker = tauri::async_runtime::block_on(call(&shared, Activity::Passive, |_| {
+            Ok(std::thread::current().id())
+        }))
+        .unwrap();
+        assert_ne!(worker, caller);
+    }
+
+    #[test]
+    fn touching_call_resets_auto_lock() {
+        let (_dir, shared) = idle_unlocked();
+        tauri::async_runtime::block_on(call(&shared, Activity::Touch, |_| Ok(()))).unwrap();
+        assert!(!acquire(&shared).unwrap().should_auto_lock(Instant::now()));
+    }
+
+    #[test]
+    fn vault_status_does_not_reset_auto_lock() {
+        let (_dir, shared) = idle_unlocked();
+        let status = tauri::async_runtime::block_on(status_of(&shared)).unwrap();
+        assert_eq!(status, VaultStatus::Unlocked);
+        assert!(acquire(&shared).unwrap().should_auto_lock(Instant::now()));
     }
 }
