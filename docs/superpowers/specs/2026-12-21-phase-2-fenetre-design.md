@@ -13,12 +13,26 @@ de coffre dans cette phase.
 - **macOS** : vrais feux natifs (`decorations: true`, `titleBarStyle: "Overlay"`,
   `hiddenTitle: true`, `trafficLightPosition` aligné sur la barre de 52 px). Pas de feux HTML.
 - **Windows / Linux** : feux dessinés en HTML/CSS pur (valeurs exactes du prompt §5.2).
-- **Deux prototypes Windows**, mêmes composants, deux configs :
-  - **B — opaque (config par défaut)** : `decorations: false`, `transparent: false`,
-    `shadow: true` → ombre, coins arrondis Win11 et snap natifs ; animations limitées au contenu.
-  - **A — transparente** : `transparent: true`, `shadow: true`, `windowEffects: ["mica"]`,
-    sans marge autour du contenu (évite une zone invisible qui capte les clics).
-  - L'utilisateur teste les deux et choisit ; l'autre est supprimée (petite tâche de suivi).
+- **Deux styles de fenêtre conservés dans l'app finale** (révision du 2026-12-21, demande de
+  l'utilisateur) : réglage « Style de fenêtre : Transparent / Opaque » enregistré dans les
+  préférences (`preferences.json`, dossier de config de l'app, aucun secret). La fenêtre n'est plus
+  déclarée dans `tauri.conf.json` : Rust la crée au démarrage selon ce réglage.
+  - **Opaque** : `decorations: false` (Windows/Linux), `transparent: false`, `shadow: true` → ombre,
+    coins arrondis Win11, snap et redimensionnement natifs ; animations limitées au contenu.
+  - **Transparent** : `transparent: true`, `shadow: true`, effet Mica (Windows 11) / vibrancy
+    (macOS, `macOSPrivateApi`), sans marge autour du contenu (évite une zone invisible qui capte
+    les clics). Repli : fond semi-opaque si l'effet est indisponible (Windows 10).
+  - **Linux** : opaque uniquement (transparence WebKitGTK peu fiable) ; le réglage y est ignoré.
+  - **Défaut** : Windows = **Opaque**, macOS = **Transparent**, Linux = Opaque. Raison (Windows) :
+    l'opaque garde tout ce que Windows fait nativement (ombre, coins, snap, redimensionnement par
+    les bords, comportement identique sous Windows 10 et 11) ; le transparent dépend de Mica
+    (absent sous Windows 10) et perd l'ombre/les coins natifs dans certaines configurations de
+    WebView2. Sur macOS, la fenêtre garde sa bordure native : le transparent y est sûr et plus
+    fidèle au style Mac.
+  - **Changer de style** demande un redémarrage : bandeau « Redémarrer pour appliquer » avec un
+    bouton qui relance l'app.
+  - **Test temporaire** : raccourci `Ctrl+Alt+Shift+W` (bascule le réglage et affiche le bandeau).
+    Le vrai contrôle ira dans le panneau Apparence en phase 7, qui supprimera ce raccourci.
 - **Flou** : option native Tauri 2 `windowEffects` — la crate `window-vibrancy` n'est pas utilisée.
 - **Effet génie** : version simplifiée du prompt (scaleX 1→0.3, scaleY 1→0.05, translateY, opacité,
   350 ms). Le vrai effet déformé n'est fait que si l'utilisateur le demande après essai.

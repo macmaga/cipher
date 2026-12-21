@@ -2,11 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Une fenêtre Cipher au comportement macOS (barre de titre, feux tricolores, animations), en deux variantes Windows à comparer (A transparente, B opaque), feux natifs sur macOS, et un build macOS téléchargeable pour test.
+**Goal:** Une fenêtre Cipher au comportement macOS (barre de titre, feux tricolores, animations), avec deux styles conservés en option (Transparent / Opaque) choisis par un réglage persistant et appliqués à la création de la fenêtre, feux natifs sur macOS, et un build macOS téléchargeable pour test.
 
-**Architecture:** L'API fenêtre de Tauri est enveloppée dans `src/lib/window.ts` derrière une interface `WindowControls` injectée par contexte React — les composants sont testables avec un faux, et l'app tourne dans un navigateur sans Tauri (no-op). `WindowFrame` gère les animations (Motion) et l'état actif/inactif ; `TitleBar` porte la zone déplaçable ; `TrafficLights` est en CSS pur. Les variantes Windows sont deux configs Tauri ; la variante est connue du front via le mode Vite.
+**Architecture:** L'API fenêtre de Tauri est enveloppée dans `src/lib/window.ts` derrière une interface `WindowControls` injectée par contexte React — les composants sont testables avec un faux, et l'app tourne dans un navigateur sans Tauri (no-op). `WindowFrame` gère les animations (Motion) et l'état actif/inactif ; `TitleBar` porte la zone déplaçable ; `TrafficLights` est en CSS pur. Côté Rust, `preferences.rs` lit/écrit `preferences.json` (non secret) et `window.rs` crée la fenêtre `main` au démarrage selon le style ; trois commandes Tauri exposent le style et le redémarrage. Le front lit le style par commande et affiche un bandeau « Redémarrer pour appliquer » après un changement.
 
-**Tech Stack:** Tauri 2 (`@tauri-apps/api` window), `tauri-plugin-window-state`, React 19, `motion` (import `motion/react`), CSS Modules, Vitest + Testing Library.
+**Tech Stack:** Tauri 2 (`@tauri-apps/api` window + core `invoke`, `WebviewWindowBuilder` côté Rust, feature `macos-private-api`), `tauri-plugin-window-state`, serde/serde_json, React 19, `motion` (import `motion/react`), CSS Modules, Vitest + Testing Library, `cargo test` (avec `tempfile` en dev-dependency).
 
 **Spec:** `docs/superpowers/specs/2026-12-21-phase-2-fenetre-design.md` (+ `PROMPT_gestionnaire_mdp.md` §5.1–5.3, §5.5, `docs/superpowers/specs/2026-12-21-cipher-design.md`).
 
@@ -37,7 +37,7 @@
 2. **Retour de réduction** : après `minimize()`, la fenêtre restaurée doit réapparaître pleinement visible (animation inverse), jamais rester à opacité 0 → test « restores content when the window regains focus after minimize » (Task 3).
 3. **Alt+clic vert en plein écran** : doit basculer (sortir du plein écran si déjà dedans), pas seulement y entrer → test « Alt+click toggles fullscreen off when already fullscreen » (Task 2).
 4. **Hors Tauri (navigateur, tests)** : l'app ne doit pas planter si l'API Tauri est absente → test « createWindowControls returns no-op controls outside Tauri » (Task 1).
-5. **Double-clic sur un bouton de la barre** : ne doit pas agrandir la fenêtre (le double-clic d'agrandissement ne vaut que pour la zone vide) → test « double-click on a traffic light does not toggle maximize » (Task 3).
+5. **`preferences.json` absent, vide, corrompu ou avec une valeur inconnue** : l'app doit démarrer avec le style par défaut, sans panique ni perte du reste → tests « load_returns_defaults_when_file_missing », « load_returns_defaults_when_file_corrupt », « load_ignores_unknown_window_style » (Task 4). (Le double-clic sur un feu reste couvert par son test en Task 3.)
 
 ---
 
@@ -139,39 +139,93 @@ it("does not render HTML traffic lights on macOS", ...)                        /
 ```
 
 - [ ] **Step 2:** `pnpm test` → FAIL.
-- [ ] **Step 3:** Implémenter. `WindowFrame` : conteneur arrondi 10 px, bordure intérieure, fond `--window-bg`, `transform-origin: bottom center` pour la réduction. Le cadre expose `data-motion="reduced" | "full"`. Variante A/B : `import.meta.env.MODE === "transparent"` ajoute une classe sans marge supplémentaire (fond via tokens).
+- [ ] **Step 3:** Implémenter. `WindowFrame` : conteneur arrondi 10 px, bordure intérieure, fond `--window-bg`, `transform-origin: bottom center` pour la réduction. Le cadre expose `data-motion="reduced" | "full"`. Style : prop `windowStyle: "transparent" | "opaque"` (défaut `"opaque"`) → `data-window-style` sur le cadre ; en transparent, fond semi-opaque `--window-bg-translucent` et `html, body` transparents, sans marge supplémentaire. Test : « applies the transparent style class » (`windowStyle="transparent"` ⇒ `data-window-style="transparent"`).
 - [ ] **Step 4:** `pnpm test` → PASS ; `pnpm check` → vert.
 - [ ] **Step 5:** Vérification visuelle (contrôleur) : `pnpm dev` dans le navigateur intégré, capture clair et sombre ; feux, survol du groupe, barre de 52 px.
 - [ ] **Step 6:** Commit `feat(window): add title bar, window frame and macOS-style animations`.
 
-### Task 4: Configs Tauri (Windows A/B, macOS) + mémorisation de la fenêtre
+### Task 4: Préférences + création de la fenêtre selon le style (Rust)
 
 **Files:**
-- Create: `src-tauri/tauri.windows.conf.json` (variante B), `src-tauri/tauri.transparent.conf.json` (variante A, passée en `--config`), `src-tauri/tauri.macos.conf.json`, `src-tauri/tauri.linux.conf.json`
-- Modify: `src-tauri/tauri.conf.json` (`visible: false`), `src-tauri/Cargo.toml` + `src-tauri/src/lib.rs` (`tauri-plugin-window-state`), `package.json` (scripts `tauri:dev` = B, `tauri:dev:transparent` = A)
+- Create: `src-tauri/src/preferences.rs`, `src-tauri/src/window.rs`, `src-tauri/src/commands.rs`, `src-tauri/tauri.macos.conf.json`
+- Modify: `src-tauri/tauri.conf.json` (retirer le tableau `app.windows` ; `app.macOSPrivateApi: true`), `src-tauri/Cargo.toml` (feature tauri `macos-private-api`, `tauri-plugin-window-state`, dev-dep `tempfile`), `src-tauri/src/lib.rs`, `src-tauri/capabilities/default.json` si nécessaire
 
 **Interfaces:**
-- Consumes: `WindowFrame` appelle `controls.show()` au montage (Task 3).
-- Produces: scripts `pnpm tauri:dev` (B) et `pnpm tauri:dev:transparent` (A, `tauri dev --config src-tauri/tauri.transparent.conf.json`, qui surcharge `build.beforeDevCommand` en `pnpm dev --mode transparent`).
+- Consumes: `WindowFrame` appelle `controls.show()` au montage (Task 3) — la fenêtre est créée invisible.
+- Produces:
+  - `#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)] #[serde(rename_all = "lowercase")] pub enum WindowStyle { Transparent, Opaque }` ; `WindowStyle::platform_default() -> WindowStyle` (Windows → Opaque, macOS → Transparent, Linux → Opaque) ; `WindowStyle::effective(self) -> WindowStyle` (Linux → toujours Opaque).
+  - `#[derive(Serialize, Deserialize, Default…)] pub struct Preferences { pub window_style: Option<WindowStyle> }` (champs inconnus tolérés) ; `Preferences::window_style_or_default(&self) -> WindowStyle`.
+  - `pub fn load(path: &Path) -> Preferences` — jamais d'erreur ni de panique : fichier absent / vide / JSON invalide / valeur inconnue ⇒ `Preferences::default()` (valeur inconnue ⇒ `window_style: None`).
+  - `pub fn save(path: &Path, prefs: &Preferences) -> std::io::Result<()>` — crée le dossier parent, écrit un fichier temporaire voisin puis `rename`.
+  - `pub fn preferences_path(app: &AppHandle) -> PathBuf` = `app.path().app_config_dir()?/preferences.json`.
+  - `window.rs` : `pub fn create_main_window(app: &AppHandle, style: WindowStyle) -> tauri::Result<WebviewWindow>` — label `"main"`, titre `Cipher`, 1000×650, min 760×480, `visible(false)` ; Windows/Linux : `decorations(false)` ; macOS : `title_bar_style(Overlay)`, `hidden_title(true)`, `traffic_light_position` centrant les feux natifs sur la barre de 52 px (point de départ `LogicalPosition::new(20.0, 20.0)`) ; Transparent : `transparent(true)` + effet Mica (Windows) / vibrancy `Sidebar` (macOS) ; Opaque : `transparent(false)` ; `shadow(true)`.
+  - `commands.rs` : `#[tauri::command] get_window_style(app) -> WindowStyle` (style effectif courant), `#[tauri::command] set_window_style(app, style: WindowStyle) -> Result<bool, String>` (enregistre ; renvoie `true` = redémarrage nécessaire si différent du style de la fenêtre en cours, message d'erreur générique en français sans chemin), `#[tauri::command] restart_app(app) -> ()` (`app.restart()`). Le style de la fenêtre en cours est gardé dans un `State<CurrentWindowStyle>`.
+  - `lib.rs` : `setup` lit les préférences, crée la fenêtre, enregistre `tauri-plugin-window-state` avec des `StateFlags` **sans** `VISIBLE`, `invoke_handler` avec exactement ces 3 commandes.
 
-- [ ] **Step 1:** Windows B : `decorations: false`, `transparent: false`, `shadow: true`. Linux : `decorations: false`, `transparent: false`. A : `transparent: true`, `shadow: true`, `windowEffects: { "effects": ["mica"] }`. macOS : `decorations: true`, `titleBarStyle: "Overlay"`, `hiddenTitle: true`, `trafficLightPosition: { "x": 20, "y": 20 }` (ajuster pour centrer sur 52 px), `bundle.macOS.signingIdentity: "-"`.
-- [ ] **Step 2:** `tauri-plugin-window-state` enregistré dans `lib.rs` avec des `StateFlags` **sans** `VISIBLE` (c'est le front qui affiche la fenêtre après l'animation d'ouverture). Fenêtre `visible: false` dans la config de base.
-- [ ] **Step 3:** `pnpm check` → vert.
-- [ ] **Step 4:** Lancer `pnpm tauri:dev` puis `pnpm tauri:dev:transparent` en arrière-plan ; vérifier dans les logs : compilation OK, pas de panique, processus lancé ; arrêter uniquement ses propres processus.
-- [ ] **Step 5:** Commit `feat(window): add per-platform window configs and window-state`.
+- [ ] **Step 1: Tests Rust qui échouent** (dans `preferences.rs`, `tempfile::tempdir()`)
 
-### Task 5: Build macOS de test
+```rust
+#[test] fn load_returns_defaults_when_file_missing()   // load(dir/"nope.json") == Preferences::default()
+#[test] fn load_returns_defaults_when_file_empty()     // fichier "" ⇒ default
+#[test] fn load_returns_defaults_when_file_corrupt()   // "{not json" ⇒ default
+#[test] fn load_ignores_unknown_window_style()         // {"window_style":"neon"} ⇒ window_style == None
+#[test] fn save_then_load_roundtrips()                 // Some(Transparent) ⇒ save ⇒ load == Some(Transparent)
+#[test] fn save_creates_missing_parent_directory()     // dir/a/b/preferences.json
+#[test] fn window_style_serializes_lowercase()         // serde_json::to_string(&Transparent) == "\"transparent\""
+#[test] fn linux_effective_style_is_always_opaque()    // #[cfg(target_os = "linux")] Transparent.effective() == Opaque
+```
+
+- [ ] **Step 2:** `pnpm rust:test` → FAIL (module absent).
+- [ ] **Step 3:** Implémenter `preferences.rs` (valeur inconnue : désérialiser `window_style` via un champ intermédiaire `Option<String>` ou `#[serde(default, deserialize_with = …)]` qui renvoie `None` au lieu d'échouer).
+- [ ] **Step 4:** `pnpm rust:test` → PASS.
+- [ ] **Step 5:** Implémenter `window.rs`, `commands.rs`, `lib.rs`, configs. Vérifier les noms exacts des méthodes de `WebviewWindowBuilder` (Tauri 2) dans la doc de la version verrouillée ; tout ce qui est spécifique à macOS derrière `#[cfg(target_os = "macos")]`.
+- [ ] **Step 6:** `pnpm check` → vert (clippy `-D warnings` inclus).
+- [ ] **Step 7:** Lancer `pnpm tauri dev` en arrière-plan ; logs : compilation OK, pas de panique, processus lancé ; supprimer le `preferences.json` de test créé s'il y en a un **uniquement s'il a été créé par ce lancement** (sinon le laisser) ; arrêter uniquement ses propres processus.
+- [ ] **Step 8:** Commit `feat(window): create the main window from the persisted window style`.
+
+### Task 5: Style côté front + bandeau « Redémarrer pour appliquer » + raccourci de test
+
+**Files:**
+- Create: `src/lib/windowStyle.ts`, `src/components/window/RestartBanner.tsx`, `RestartBanner.module.css`, `src/lib/windowStyle.test.ts`, `src/components/window/RestartBanner.test.tsx`
+- Modify: `src/App.tsx` (lit le style, le passe à `WindowFrame`, gère le raccourci et le bandeau), `src/i18n/fr.json`
+
+**Interfaces:**
+- Consumes: commandes `get_window_style`, `set_window_style`, `restart_app` (Task 4) ; `WindowFrame` prop `windowStyle` (Task 3).
+- Produces:
+  - `type WindowStyle = "transparent" | "opaque"` ; `interface WindowStyleApi { get(): Promise<WindowStyle>; set(style: WindowStyle): Promise<boolean>; restart(): Promise<void>; }` ; `createWindowStyleApi(): WindowStyleApi` (via `invoke` si `isTauri()`, sinon no-op : `get` → `"opaque"`, `set` → `false`) ; `toggleStyle(s: WindowStyle): WindowStyle`.
+  - `isWindowStyleShortcut(e: KeyboardEvent): boolean` — `Ctrl+Alt+Shift+W` (sur macOS `Cmd` remplace `Ctrl`), insensible à la casse de la touche.
+  - `<RestartBanner onRestart: () => void onDismiss: () => void />` — texte « Redémarrer pour appliquer », boutons « Redémarrer » et « Plus tard » ; rôle `status`.
+  - `fr.json` : clés `windowStyle.restartToApply`, `windowStyle.restart`, `windowStyle.later`.
+
+- [ ] **Step 1: Tests qui échouent**
+
+```ts
+it("toggleStyle switches between transparent and opaque", ...)
+it("isWindowStyleShortcut accepts Ctrl+Alt+Shift+W", ...)          // new KeyboardEvent("keydown", { key: "W", ctrlKey, altKey, shiftKey })
+it("isWindowStyleShortcut rejects W without all modifiers", ...)
+it("createWindowStyleApi returns opaque and no restart outside Tauri", ...)
+it("RestartBanner shows the restart message and calls onRestart", ...)
+it("App shows the restart banner after the shortcut when a restart is required", ...)  // faux WindowStyleApi : set → true
+it("App does not show the banner when no restart is required", ...)                    // set → false
+```
+
+- [ ] **Step 2:** `pnpm test` → FAIL.
+- [ ] **Step 3:** Implémenter. `App` reçoit le `WindowStyleApi` par contexte ou prop (injectable en test), écoute `keydown` sur `window`, appelle `set(toggleStyle(current))`, affiche le bandeau si `true`. Commentaire `// TEMPORARY (phase 2): replaced by the Appearance panel in phase 7` sur le raccourci.
+- [ ] **Step 4:** `pnpm test` → PASS ; `pnpm check` → vert.
+- [ ] **Step 5:** Commit `feat(window): add window style switch with restart banner`.
+
+### Task 6: Build macOS de test (workflow manuel, NON lancé)
 
 **Files:**
 - Create: `.github/workflows/macos-preview.yml`, `docs/test-macos.md`
 
 **Interfaces:**
-- Consumes: `tauri.macos.conf.json` (Task 4).
+- Consumes: `create_main_window` macOS (Task 4).
 
-- [ ] **Step 1:** Workflow `workflow_dispatch` uniquement, `permissions: contents: read`, `macos-latest`, cibles Rust `aarch64-apple-darwin` + `x86_64-apple-darwin`, `pnpm install --frozen-lockfile`, `pnpm tauri build --target universal-apple-darwin --bundles app`, archive `tar` de `Cipher.app` (préserve les permissions), `actions/upload-artifact@v4` (`cipher-macos-preview`, rétention 7 jours).
-- [ ] **Step 2:** `docs/test-macos.md` (français) : lancer le workflow depuis l'onglet Actions, télécharger l'artefact, décompresser, `xattr -cr Cipher.app` (app non signée), ouvrir ; ce qu'il faut vérifier (feux natifs alignés sur la barre, déplacement, double-clic, animations).
-- [ ] **Step 3:** `pnpm format:check` → vert. Commit `ci: add manual macOS preview build`.
+- [ ] **Step 1:** Workflow `workflow_dispatch` uniquement, `permissions: contents: read`, `macos-latest`, cibles Rust `aarch64-apple-darwin` + `x86_64-apple-darwin`, `pnpm install --frozen-lockfile`, `pnpm tauri build --target universal-apple-darwin --bundles app`, archive `tar` de `Cipher.app`, `actions/upload-artifact@v4` (`cipher-macos-preview`, rétention 7 jours). Ajouter `bundle.macOS.signingIdentity: "-"` dans `tauri.macos.conf.json`.
+- [ ] **Step 2:** `docs/test-macos.md` (français) : lancer le workflow depuis l'onglet Actions, télécharger l'artefact, décompresser, `xattr -cr Cipher.app`, ouvrir ; vérifier feux natifs alignés, déplacement, double-clic, animations, bascule de style (`Cmd+Alt+Shift+W` puis redémarrer).
+- [ ] **Step 3:** `pnpm format:check` → vert. Commit `ci: add manual macOS preview build`. **Ne pas lancer le workflow.**
 
 ## Fin de phase
 
-Le contrôleur pousse la branche, vérifie la CI, lance `macos-preview`. L'utilisateur teste A et B sous Windows (`pnpm tauri:dev`, `pnpm tauri:dev:transparent`) — déplacement, double-clic, redimensionnement par les bords, snap, ombre, animations — puis l'app macOS. Selon son choix, une petite tâche de suivi supprime la variante écartée. Attendre son « ok » avant la phase 3.
+Le contrôleur pousse la branche et vérifie la CI (Windows + Linux). L'utilisateur teste sous Windows : style Opaque (défaut) puis Transparent via `Ctrl+Alt+Shift+W` → « Redémarrer » — déplacement, double-clic, redimensionnement par les bords, snap, ombre, animations. Puis l'app macOS (workflow lancé par l'utilisateur). Attendre son « ok » avant de fusionner.
