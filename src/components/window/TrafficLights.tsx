@@ -58,10 +58,11 @@ export function TrafficLights({ inactive, onClose, onMinimize }: TrafficLightsPr
         type="button"
         className={`${styles.light} ${styles.maximize}`}
         aria-label={fr.window.maximize}
-        onClick={(e) => void onMaximize(e)}
+        onClick={(e) => void onMaximize(e).catch((err) => console.error(err))}
       >
-        <svg {...svgProps}>
-          <path d="M3.4 8.6V3.4h5.2M8.6 3.4v5.2H3.4z" />
+        <svg {...svgProps} stroke="none">
+          <path d="M2.6 2.6h4.2L2.6 6.8z" fill="rgba(0, 0, 0, 0.5)" />
+          <path d="M9.4 9.4H5.2l4.2-4.2z" fill="rgba(0, 0, 0, 0.5)" />
         </svg>
       </button>
     </div>

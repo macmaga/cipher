@@ -4,8 +4,11 @@ use crate::preferences::{self, Preferences, WindowStyle};
 use tauri::{AppHandle, State};
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 
-/// Window state persisted by the plugin: everything except visibility (the front-end shows the window).
-pub const WINDOW_STATE_FLAGS: StateFlags = StateFlags::all().difference(StateFlags::VISIBLE);
+/// Window state persisted by the plugin: everything except visibility (the front-end shows the window)
+/// and decorations (`create_main_window` owns them).
+pub const WINDOW_STATE_FLAGS: StateFlags = StateFlags::all()
+    .difference(StateFlags::VISIBLE)
+    .difference(StateFlags::DECORATIONS);
 
 /// The effective style the main window was created with.
 pub struct CurrentWindowStyle(pub WindowStyle);
@@ -35,4 +38,16 @@ pub fn restart_app(app: AppHandle) {
     // `restart()` never emits `RunEvent::Exit`, when the plugin normally saves the state.
     let _ = app.save_window_state(WINDOW_STATE_FLAGS);
     app.restart();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_state_flags_leave_visibility_and_decorations_to_the_app() {
+        assert!(!WINDOW_STATE_FLAGS.contains(StateFlags::VISIBLE));
+        assert!(!WINDOW_STATE_FLAGS.contains(StateFlags::DECORATIONS));
+        assert!(WINDOW_STATE_FLAGS.contains(StateFlags::SIZE));
+    }
 }

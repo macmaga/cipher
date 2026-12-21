@@ -90,3 +90,21 @@ describe("TrafficLights", () => {
     expect(screen.getByRole("group")).not.toHaveAttribute("data-inactive");
   });
 });
+
+describe("TrafficLights details", () => {
+  it("draws the green symbol as two opposing filled triangles", () => {
+    setup();
+    const paths = screen.getByRole("button", { name: "Agrandir" }).querySelectorAll("path");
+    expect(paths).toHaveLength(2);
+    paths.forEach((p) => expect(p.getAttribute("fill")).toBe("rgba(0, 0, 0, 0.5)"));
+  });
+
+  it("logs a window control failure instead of leaving a rejection unhandled", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { user, spies } = setup();
+    spies.toggleMaximize.mockRejectedValue(new Error("boom"));
+    await user.click(screen.getByRole("button", { name: "Agrandir" }));
+    await waitFor(() => expect(error).toHaveBeenCalled());
+    error.mockRestore();
+  });
+});
