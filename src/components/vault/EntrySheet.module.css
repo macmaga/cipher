@@ -99,3 +99,46 @@
   border-top: 0.5px solid var(--separator);
   margin-top: 4px;
 }
+
+/* Wand button inside the password input; the inline generator unfolds below. */
+.passwordField {
+  position: relative;
+}
+
+.passwordInput {
+  width: 100%;
+  padding-right: 32px;
+}
+
+.wand {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: calc(var(--radius-control) - 2px);
+  background: transparent;
+  color: var(--accent);
+  cursor: default;
+}
+
+.wand:hover,
+.wand[aria-expanded="true"] {
+  background: var(--selection);
+}
+
+.wand:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.generator {
+  margin-top: 6px;
+  padding: 12px;
+  border-radius: var(--radius-card);
+  border: 0.5px solid var(--separator);
+}

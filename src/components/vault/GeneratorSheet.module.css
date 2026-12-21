@@ -1,0 +1,57 @@
+/* The tab content scrolls inside the sheet; the footer always stays visible (760×480). */
+.content {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.tabs {
+  display: flex;
+  flex: none;
+  align-self: center;
+  padding: 2px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-control);
+  background: var(--card);
+  border: 0.5px solid var(--separator);
+}
+
+.tab {
+  padding: 3px 16px;
+  border: 0;
+  border-radius: calc(var(--radius-control) - 2px);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-body);
+  cursor: default;
+}
+
+.tab[aria-selected="true"] {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.tab:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  /* Room for the 3 px focus rings, reaching the panel edges so the scrollbar sits there. */
+  margin: -3px -18px 0;
+  padding: 3px 18px 3px;
+}
+
+.footer {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  padding-top: 14px;
+  margin-top: 4px;
+  border-top: 0.5px solid var(--separator);
+}

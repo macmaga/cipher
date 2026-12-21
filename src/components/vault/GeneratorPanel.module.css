@@ -1,0 +1,168 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: var(--font-body);
+}
+
+.segmented {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 2px;
+  border-radius: var(--radius-control);
+  background: var(--card);
+  border: 0.5px solid var(--separator);
+}
+
+.segment {
+  position: relative;
+}
+
+.segment input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+}
+
+.segment span {
+  display: block;
+  padding: 3px 12px;
+  border-radius: calc(var(--radius-control) - 2px);
+  color: var(--text);
+}
+
+.segment input:checked + span {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.segment input:focus-visible + span {
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius-card);
+  background: var(--card);
+  border: 0.5px solid var(--separator);
+}
+
+.password {
+  margin: 0;
+  min-height: 1.4em;
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.entropy,
+.notice {
+  margin: 0;
+  font-size: var(--font-section);
+  color: var(--text-secondary);
+}
+
+.level {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.error {
+  margin: 0;
+  font-size: var(--font-section);
+  color: var(--danger);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.label {
+  font-size: var(--font-section);
+  color: var(--text-secondary);
+}
+
+.number {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.numberRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.slider {
+  flex: 1 1 auto;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+
+.slider:focus-visible,
+.numberField:focus-visible,
+.select:focus-visible,
+.check input:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.numberField {
+  flex: none;
+  width: 64px;
+  height: 26px;
+  padding: 0 6px;
+  border: 0.5px solid var(--separator);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+}
+
+.selectRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.select {
+  height: 26px;
+  padding: 0 6px;
+  border: 0.5px solid var(--separator);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.check input {
+  margin: 0;
+  accent-color: var(--accent);
+}

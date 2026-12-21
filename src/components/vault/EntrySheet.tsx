@@ -1,3 +1,4 @@
+import { Wand2 } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import fr from "../../i18n/fr.json";
@@ -8,6 +9,7 @@ import { Button } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
 import { TextArea } from "../ui/TextArea";
 import { TextField } from "../ui/TextField";
+import { GeneratorPanel } from "./GeneratorPanel";
 import styles from "./EntrySheet.module.css";
 
 export type EntrySheetMode = { kind: "create" } | { kind: "edit"; entry: EntryDetail };
@@ -79,7 +81,9 @@ export function EntrySheet({ open, mode, onClose, onSaved }: EntrySheetProps) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [wasOpen, setWasOpen] = useState(open);
+  const [generatorOpen, setGeneratorOpen] = useState(false);
   const inFlight = useRef(false);
+  const wandRef = useRef<HTMLButtonElement>(null);
 
   // Every open/close transition starts from a clean form (typed password included).
   if (wasOpen !== open) {
@@ -87,9 +91,11 @@ export function EntrySheet({ open, mode, onClose, onSaved }: EntrySheetProps) {
     setForm(initialState(mode));
     setError(null);
     setBusy(false);
+    setGeneratorOpen(false);
   }
 
   const passwordHintId = useId();
+  const generatorId = useId();
   const tagsHintId = useId();
   const isEdit = mode.kind === "edit";
   // A save in flight cannot be abandoned: ignore close requests until it settles.
@@ -100,6 +106,13 @@ export function EntrySheet({ open, mode, onClose, onSaved }: EntrySheetProps) {
     if (type === form.type) return;
     const blank = initialState({ kind: "create" });
     setForm((f) => ({ ...blank, type, title: f.title, tags: f.tags, favorite: f.favorite }));
+    setGeneratorOpen(false);
+  }
+
+  function applyGenerated(password: string) {
+    set("password", password);
+    setGeneratorOpen(false);
+    wandRef.current?.focus();
   }
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
@@ -214,20 +227,40 @@ export function EntrySheet({ open, mode, onClose, onSaved }: EntrySheetProps) {
                 autoCapitalize="off"
               />
               <div className={styles.group}>
-                <TextField
-                  label={fr.entry.password}
-                  type="password"
-                  value={form.password}
-                  onChange={(e) => set("password", e.target.value)}
-                  autoComplete="new-password"
-                  spellCheck={false}
-                  autoCapitalize="off"
-                  aria-describedby={isEdit ? passwordHintId : undefined}
-                />
+                <div className={styles.passwordField}>
+                  <TextField
+                    label={fr.entry.password}
+                    type="password"
+                    value={form.password}
+                    onChange={(e) => set("password", e.target.value)}
+                    autoComplete="new-password"
+                    spellCheck={false}
+                    autoCapitalize="off"
+                    aria-describedby={isEdit ? passwordHintId : undefined}
+                    className={styles.passwordInput}
+                  />
+                  <button
+                    ref={wandRef}
+                    type="button"
+                    className={styles.wand}
+                    aria-label={fr.generator.entryWand}
+                    title={fr.generator.entryWand}
+                    aria-expanded={generatorOpen}
+                    aria-controls={generatorOpen ? generatorId : undefined}
+                    onClick={() => setGeneratorOpen((o) => !o)}
+                  >
+                    <Wand2 size={14} aria-hidden="true" />
+                  </button>
+                </div>
                 {isEdit ? (
                   <span id={passwordHintId} className={styles.hint}>
                     {fr.entry.passwordKeepHint}
                   </span>
+                ) : null}
+                {generatorOpen ? (
+                  <div id={generatorId} className={styles.generator}>
+                    <GeneratorPanel onUse={applyGenerated} />
+                  </div>
                 ) : null}
               </div>
               <TextArea

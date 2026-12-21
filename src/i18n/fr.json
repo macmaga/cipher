@@ -124,5 +124,47 @@
   },
   "toast": {
     "copied": "Copié · effacé du presse-papiers dans {seconds} s"
+  },
+  "generator": {
+    "open": "Générateur",
+    "title": "Générateur",
+    "tabs": "Générateur et testeur",
+    "tabGenerate": "Générer",
+    "tabTest": "Tester",
+    "mode": "Type",
+    "random": "Aléatoire",
+    "passphrase": "Phrase de passe",
+    "length": "Longueur",
+    "lengthField": "Longueur en caractères",
+    "lowercase": "Minuscules (a-z)",
+    "uppercase": "Majuscules (A-Z)",
+    "digits": "Chiffres (0-9)",
+    "symbols": "Symboles (!#$%…)",
+    "excludeAmbiguous": "Exclure les caractères ambigus (0 O 1 l I)",
+    "words": "Nombre de mots",
+    "wordsField": "Nombre de mots (valeur)",
+    "separator": "Séparateur",
+    "separators": {
+      "hyphen": "Tiret (-)",
+      "space": "Espace",
+      "period": "Point (.)",
+      "underscore": "Tiret bas (_)",
+      "comma": "Virgule (,)"
+    },
+    "capitalize": "Majuscule à chaque mot",
+    "includeNumber": "Ajouter un chiffre",
+    "result": "Mot de passe généré",
+    "entropy": "≈ {bits} bits",
+    "levels": {
+      "weak": "Faible",
+      "fair": "Correct",
+      "strong": "Fort",
+      "excellent": "Excellent"
+    },
+    "regenerate": "Régénérer",
+    "copy": "Copier",
+    "use": "Utiliser",
+    "noSet": "Cochez au moins un jeu de caractères pour générer un mot de passe.",
+    "entryWand": "Générer un mot de passe"
   }
 }

@@ -5,6 +5,7 @@ import { ClientProvider } from "../../lib/ClientContext";
 import { createDemoClient } from "../../lib/demoClient";
 import type { ApiClient } from "../../lib/client";
 import type { EntryDetail, EntryInput } from "../../lib/api";
+import { ToastProvider } from "../ui/Toast";
 import { EntrySheet } from "./EntrySheet";
 
 type Mode = Parameters<typeof EntrySheet>[0]["mode"];
@@ -20,7 +21,9 @@ function setup(client: ApiClient, mode: Mode = { kind: "create" }) {
   const onSaved = vi.fn();
   const ui = (open: boolean, m: Mode = mode) => (
     <ClientProvider client={client}>
-      <EntrySheet open={open} mode={m} onClose={onClose} onSaved={onSaved} />
+      <ToastProvider>
+        <EntrySheet open={open} mode={m} onClose={onClose} onSaved={onSaved} />
+      </ToastProvider>
     </ClientProvider>
   );
   const view = render(ui(true));
@@ -292,5 +295,42 @@ describe("EntrySheet in-flight and edge cases", () => {
       folder: "dossier",
       fields: { type: "secure_note", text: "ancien!" },
     });
+  });
+
+  it("use_fills_entry_password_and_collapses", async () => {
+    const client = await makeClient();
+    const spy = vi.spyOn(client, "createEntry");
+    const { onSaved } = setup(client);
+    const wand = screen.getByRole("button", { name: "Générer un mot de passe" });
+    expect(wand).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByTestId("generated-password")).toBeNull();
+    await userEvent.click(wand);
+    expect(wand).toHaveAttribute("aria-expanded", "true");
+    // Inline panel, not a second sheet.
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    const output = screen.getByTestId("generated-password");
+    await waitFor(() => expect(output.textContent ?? "").toHaveLength(20));
+    const password = output.textContent ?? "";
+    await userEvent.click(screen.getByRole("button", { name: "Utiliser" }));
+    expect(screen.getByLabelText("Mot de passe")).toHaveValue(password);
+    expect(screen.queryByTestId("generated-password")).toBeNull();
+    expect(wand).toHaveAttribute("aria-expanded", "false");
+    expect(wand).toHaveFocus();
+    await userEvent.type(screen.getByLabelText("Titre"), "Site");
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    const input = spy.mock.calls[0][0];
+    expect(input.fields.type === "login" ? input.fields.password : null).toBe(password);
+  });
+
+  it("inline_generator_enter_does_not_submit_entry", async () => {
+    const client = await makeClient();
+    const spy = vi.spyOn(client, "createEntry");
+    setup(client);
+    await userEvent.type(screen.getByLabelText("Titre"), "Site");
+    await userEvent.click(screen.getByRole("button", { name: "Générer un mot de passe" }));
+    const field = screen.getByRole("spinbutton", { name: "Longueur en caractères" });
+    await userEvent.type(field, "{Enter}");
+    expect(spy).not.toHaveBeenCalled();
   });
 });

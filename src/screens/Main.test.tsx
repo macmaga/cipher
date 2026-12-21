@@ -101,4 +101,23 @@ describe("Main", () => {
     );
     expect(await screen.findByRole("heading", { name: "Compte neuf" })).toBeInTheDocument();
   });
+
+  it("wand_button_opens_sheet", async () => {
+    const user = userEvent.setup();
+    renderMain(await seededClient());
+    await screen.findByRole("option", { name: /Banque \(exemple\)/ });
+    const wand = screen.getByRole("button", { name: "Générateur" });
+    expect(wand.nextElementSibling ?? wand.previousElementSibling).toHaveAccessibleName(
+      "Nouvel élément",
+    );
+    await user.click(wand);
+    const dialog = await screen.findByRole("dialog", { name: "Générateur" });
+    expect(within(dialog).getByRole("tab", { name: "Générer" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("tab", { name: "Tester" })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(dialog).getByTestId("generated-password").textContent).toHaveLength(20),
+    );
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
 });

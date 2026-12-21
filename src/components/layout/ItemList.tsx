@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { Plus, Search, SearchX, Trash2, Inbox } from "lucide-react";
+import { Plus, Search, SearchX, Trash2, Inbox, Wand2 } from "lucide-react";
 import fr from "../../i18n/fr.json";
 import { filterEntries, searchEntries, sortEntries, type SortKey } from "../../lib/entries";
 import { useVault } from "../../store/VaultStore";
@@ -11,7 +11,13 @@ import styles from "./ItemList.module.css";
 const STAGGER_S = 0.02;
 const STAGGER_MAX_ITEMS = 20;
 
-export function ItemList({ onCreate }: { onCreate: () => void }) {
+interface ItemListProps {
+  onCreate: () => void;
+  /** Opens the password generator sheet (wand button next to +). */
+  onOpenGenerator?: () => void;
+}
+
+export function ItemList({ onCreate, onOpenGenerator }: ItemListProps) {
   const { entries, filter, query, sort, selectedId, select, setQuery, setSort } = useVault();
   const reduced = useReducedMotion();
   const optionRefs = useRef(new Map<string, HTMLElement>());
@@ -78,6 +84,17 @@ export function ItemList({ onCreate }: { onCreate: () => void }) {
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
+        {onOpenGenerator ? (
+          <button
+            type="button"
+            className={styles.add}
+            aria-label={fr.generator.open}
+            title={fr.generator.open}
+            onClick={onOpenGenerator}
+          >
+            <Wand2 size={16} aria-hidden="true" />
+          </button>
+        ) : null}
         <button
           type="button"
           className={styles.add}

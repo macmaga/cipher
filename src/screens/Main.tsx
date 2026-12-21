@@ -9,6 +9,7 @@ import { Sidebar } from "../components/layout/Sidebar";
 import { AlertBanner } from "../components/ui/AlertBanner";
 import { ToastProvider } from "../components/ui/Toast";
 import { EntrySheet, type EntrySheetMode } from "../components/vault/EntrySheet";
+import { GeneratorSheet } from "../components/vault/GeneratorSheet";
 import { useVault } from "../store/VaultStore";
 import styles from "./Main.module.css";
 
@@ -16,6 +17,7 @@ import styles from "./Main.module.css";
 export function Main() {
   const { status, filter, query, refreshEntries, select, setFilter, setQuery } = useVault();
   const [open, setOpen] = useState(false);
+  const [generatorOpen, setGeneratorOpen] = useState(false);
   const [mode, setMode] = useState<EntrySheetMode>({ kind: "create" });
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -68,7 +70,10 @@ export function Main() {
         ) : null}
         <div className={styles.main}>
           <Sidebar />
-          <ItemList onCreate={() => openSheet({ kind: "create" })} />
+          <ItemList
+            onCreate={() => openSheet({ kind: "create" })}
+            onOpenGenerator={() => setGeneratorOpen(true)}
+          />
           <DetailPane onEdit={(entry) => openSheet({ kind: "edit", entry })} />
         </div>
         {/* Unmounted (not just closed) once locked: the typed form leaves the DOM at once. */}
@@ -79,6 +84,10 @@ export function Main() {
             onClose={() => setOpen(false)}
             onSaved={(detail) => void onSaved(detail)}
           />
+        ) : null}
+        {/* Same for the generator: a generated password never outlives the session. */}
+        {status === "unlocked" ? (
+          <GeneratorSheet open={generatorOpen} onClose={() => setGeneratorOpen(false)} />
         ) : null}
       </ToastProvider>
     </div>
