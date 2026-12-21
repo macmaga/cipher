@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { KeyRound } from "lucide-react";
 import fr from "../i18n/fr.json";
 import { useClient } from "../lib/ClientContext";
+import { isApiError } from "../lib/api";
 import { errorMessage, retryAfter } from "../lib/errors";
 import { Button } from "../components/ui/Button";
 import { TextField } from "../components/ui/TextField";
@@ -45,13 +46,13 @@ export function Lock({ onUnlocked }: { onUnlocked: () => void }) {
       onUnlocked();
     } catch (err) {
       setPassword("");
-      const wait = retryAfter(err);
-      if (wait !== null && wait > 0) {
-        setSecondsLeft(Math.ceil(wait / 1000));
+      if (isApiError(err) && err.code === "too_many_attempts") {
+        const wait = retryAfter(err) ?? 0;
+        setSecondsLeft(Math.max(1, Math.ceil(wait / 1000)));
       } else {
-        setShake(true);
+        if (isApiError(err) && err.code === "wrong_password") setShake(true);
+        setError(errorMessage(err));
       }
-      setError(errorMessage(err));
     } finally {
       inFlight.current = false;
       setPending(false);
@@ -88,9 +89,14 @@ export function Lock({ onUnlocked }: { onUnlocked: () => void }) {
         </div>
 
         {throttled ? (
-          <p className={onboarding.error} aria-live="polite">
-            {fr.lock.retryIn.replace("{seconds}", String(secondsLeft))}
-          </p>
+          <>
+            <span role="status" className={styles.srOnly}>
+              {fr.lock.tooMany}
+            </span>
+            <p className={onboarding.error} aria-hidden="true">
+              {fr.lock.retryIn.replace("{seconds}", String(secondsLeft))}
+            </p>
+          </>
         ) : error ? (
           <p role="alert" className={onboarding.error}>
             {error}

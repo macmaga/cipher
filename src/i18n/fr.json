@@ -28,7 +28,8 @@
     "subtitle": "Saisissez votre mot de passe maître pour ouvrir le coffre.",
     "password": "Mot de passe maître",
     "unlock": "Déverrouiller",
-    "retryIn": "Réessayez dans {seconds} s"
+    "retryIn": "Réessayez dans {seconds} s",
+    "tooMany": "Trop de tentatives. Patientez avant de réessayer."
   },
   "restore": {
     "title": "Sauvegarde trouvée",

@@ -81,5 +81,48 @@ describe("Lock", () => {
     await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(screen.queryByText(/Réessayez dans/)).not.toBeInTheDocument();
     expect(field()).toBeEnabled();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("too_many_attempts_on_first_call_counts_down_without_shake", async () => {
+    vi.useFakeTimers();
+    const base = createDemoClient({ password: PASSWORD, delayMs: 0 });
+    const client: ApiClient = {
+      ...base,
+      unlockVault: () =>
+        Promise.reject({
+          code: "too_many_attempts",
+          message: "Trop de tentatives",
+          retryAfterMs: 2500,
+        }),
+    };
+    setup(client);
+    await attempt("whatever");
+    expect(screen.getByText("Réessayez dans 3 s")).toBeInTheDocument();
+    expect(screen.getByTestId("lock-card")).not.toHaveAttribute("data-shake");
+  });
+
+  it("too_many_attempts_without_delay_still_counts_down", async () => {
+    vi.useFakeTimers();
+    const base = createDemoClient({ password: PASSWORD, delayMs: 0 });
+    const client: ApiClient = {
+      ...base,
+      unlockVault: () => Promise.reject({ code: "too_many_attempts", message: "Trop" }),
+    };
+    setup(client);
+    await attempt("whatever");
+    expect(screen.getByText("Réessayez dans 1 s")).toBeInTheDocument();
+    expect(screen.getByTestId("lock-card")).not.toHaveAttribute("data-shake");
+  });
+
+  it("unexpected_error_shows_generic_message_without_shake", async () => {
+    vi.useFakeTimers();
+    const base = createDemoClient({ password: PASSWORD, delayMs: 0 });
+    const client: ApiClient = { ...base, unlockVault: () => Promise.reject(new Error("boom")) };
+    setup(client);
+    await attempt("whatever");
+    expect(screen.getByRole("alert")).toHaveTextContent("Une erreur inattendue est survenue");
+    expect(screen.getByTestId("lock-card")).not.toHaveAttribute("data-shake");
+    expect(submit()).toBeEnabled();
   });
 });
