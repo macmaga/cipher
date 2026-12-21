@@ -2,6 +2,7 @@ pub mod commands;
 pub mod crypto;
 pub mod format;
 pub mod preferences;
+pub mod storage;
 pub mod vault;
 pub mod window;
 
