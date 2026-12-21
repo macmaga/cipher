@@ -74,7 +74,8 @@
     "notes": "Notes sécurisées",
     "tags": "Étiquettes",
     "trash": "Corbeille",
-    "lock": "Verrouiller"
+    "lock": "Verrouiller",
+    "settings": "Réglages"
   },
   "list": {
     "label": "Éléments",
@@ -201,6 +202,43 @@
       "sand": "Sable",
       "forest": "Forêt",
       "dawn": "Aube"
+    }
+  },
+  "settings": {
+    "title": "Réglages",
+    "done": "Terminé",
+    "sectionsLabel": "Sections des réglages",
+    "saveError": "Impossible d’enregistrer ce réglage.",
+    "sections": {
+      "general": "Général",
+      "security": "Sécurité",
+      "appearance": "Apparence",
+      "vault": "Coffre",
+      "shortcuts": "Raccourcis",
+      "about": "À propos"
+    },
+    "general": {
+      "closeWindow": "Fermer la fenêtre",
+      "closeQuit": "Quitter Cipher",
+      "closeHide": "Masquer dans la zone de notification",
+      "lockOnMinimize": "Verrouiller à la réduction",
+      "lockOnMinimizeHint": "Réduire la fenêtre verrouille le coffre.",
+      "autoLock": "Verrouillage automatique",
+      "autoLockOption": "Après {minutes} min d’inactivité",
+      "clipboardClear": "Effacer le presse-papiers",
+      "clipboardClearOption": "Après {seconds} s"
+    },
+    "vault": {
+      "location": "Emplacement du coffre",
+      "openFolder": "Ouvrir le dossier",
+      "loadError": "Impossible de lire l’emplacement du coffre."
+    },
+    "about": {
+      "version": "Version",
+      "license": "Licence",
+      "licenseValue": "MIT",
+      "source": "Code source sur GitHub",
+      "loadError": "Impossible de lire la version."
     }
   }
 }

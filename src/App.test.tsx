@@ -4,6 +4,8 @@ import App from "./App";
 import { ClientProvider } from "./lib/ClientContext";
 import type { ApiClient } from "./lib/client";
 import { createDemoClient, seedDemoEntries } from "./lib/demoClient";
+import { PreferencesProvider } from "./lib/PreferencesContext";
+import { DEFAULT_PREFERENCES } from "./lib/theme";
 import { WindowStyleApiProvider } from "./lib/WindowStyleApiContext";
 import type { WindowStyleApi } from "./lib/windowStyle";
 
@@ -22,9 +24,11 @@ function fakeApi(setResult: boolean | Error = true) {
 function renderApp(api: WindowStyleApi, client: ApiClient = createDemoClient({ delayMs: 0 })) {
   render(
     <ClientProvider client={client}>
-      <WindowStyleApiProvider api={api}>
-        <App />
-      </WindowStyleApiProvider>
+      <PreferencesProvider initial={DEFAULT_PREFERENCES}>
+        <WindowStyleApiProvider api={api}>
+          <App />
+        </WindowStyleApiProvider>
+      </PreferencesProvider>
     </ClientProvider>,
   );
 }

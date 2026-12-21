@@ -7,6 +7,7 @@ import { DetailPane } from "../components/layout/DetailPane";
 import { ItemList } from "../components/layout/ItemList";
 import { Sidebar } from "../components/layout/Sidebar";
 import { AlertBanner } from "../components/ui/AlertBanner";
+import { SettingsPanel } from "../components/settings/SettingsPanel";
 import { ToastProvider } from "../components/ui/Toast";
 import { EntrySheet, type EntrySheetMode } from "../components/vault/EntrySheet";
 import { GeneratorSheet } from "../components/vault/GeneratorSheet";
@@ -18,6 +19,7 @@ export function Main() {
   const { status, filter, query, refreshEntries, select, setFilter, setQuery } = useVault();
   const [open, setOpen] = useState(false);
   const [generatorOpen, setGeneratorOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [prevStatus, setPrevStatus] = useState(status);
   // Leaving "unlocked" closes the sheets: Main stays mounted during the lock animation,
   // and a sheet left open would reappear after the next unlock.
@@ -25,6 +27,7 @@ export function Main() {
     setPrevStatus(status);
     if (status !== "unlocked") {
       setGeneratorOpen(false);
+      setSettingsOpen(false);
       setOpen(false);
     }
   }
@@ -79,7 +82,7 @@ export function Main() {
           />
         ) : null}
         <div className={styles.main}>
-          <Sidebar />
+          <Sidebar onOpenSettings={() => setSettingsOpen(true)} />
           <ItemList
             onCreate={() => openSheet({ kind: "create" })}
             onOpenGenerator={() => setGeneratorOpen(true)}
@@ -98,6 +101,10 @@ export function Main() {
         {/* Same for the generator: a generated password never outlives the session. */}
         {status === "unlocked" ? (
           <GeneratorSheet open={generatorOpen} onClose={() => setGeneratorOpen(false)} />
+        ) : null}
+        {/* Same for the settings: closed (and unmounted) at once when the vault locks. */}
+        {status === "unlocked" ? (
+          <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} />
         ) : null}
       </ToastProvider>
     </div>

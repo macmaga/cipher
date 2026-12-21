@@ -44,7 +44,7 @@ const titles = () => rows().map((o) => o.getAttribute("data-title"));
 
 describe("Sidebar", () => {
   it("sidebar_shows_counts_and_tags", async () => {
-    renderWith(await seededClient(), <Sidebar />);
+    renderWith(await seededClient(), <Sidebar onOpenSettings={() => {}} />);
     const all = await screen.findByRole("button", { name: /Tous les éléments/ });
     expect(all).toHaveTextContent("8");
     expect(screen.getByRole("button", { name: /Favoris/ })).toHaveTextContent("2");
@@ -61,7 +61,7 @@ describe("Sidebar", () => {
     renderWith(
       await seededClient(),
       <>
-        <Sidebar />
+        <Sidebar onOpenSettings={() => {}} />
         <ItemList onCreate={() => {}} />
       </>,
     );
@@ -109,7 +109,7 @@ describe("ItemList", () => {
     renderWith(
       await seededClient(),
       <>
-        <Sidebar />
+        <Sidebar onOpenSettings={() => {}} />
         {list()}
       </>,
     );
@@ -196,7 +196,7 @@ describe("ItemList selection follows visibility", () => {
     renderWith(
       await seededClient(),
       <>
-        <Sidebar />
+        <Sidebar onOpenSettings={() => {}} />
         <ItemList onCreate={() => {}} />
       </>,
     );
@@ -244,7 +244,7 @@ describe("Sidebar lock", () => {
     const onUnhandled = (reason: unknown) => unhandled.push(reason);
     process.on("unhandledRejection", onUnhandled);
     try {
-      renderWith(client, <Sidebar />);
+      renderWith(client, <Sidebar onOpenSettings={() => {}} />);
       await screen.findByRole("button", { name: /finance/ });
       await user.click(screen.getByRole("button", { name: "Verrouiller" }));
       await vi.waitFor(() => expect(logged).toHaveBeenCalled());

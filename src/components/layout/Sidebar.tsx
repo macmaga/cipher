@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from "react";
-import { Lock, Star, KeyRound, StickyNote, Tag, Trash2, Layers } from "lucide-react";
+import { Lock, Star, KeyRound, StickyNote, Tag, Trash2, Layers, Settings } from "lucide-react";
 import { t } from "../../i18n";
 import { allTags, countByFilter, type Filter } from "../../lib/entries";
 import { useVault } from "../../store/VaultStore";
@@ -9,7 +9,7 @@ function sameFilter(a: Filter, b: Filter): boolean {
   return a.kind === b.kind && (a.kind !== "tag" || (b.kind === "tag" && a.tag === b.tag));
 }
 
-export function Sidebar() {
+export function Sidebar({ onOpenSettings }: { onOpenSettings: () => void }) {
   const { entries, filter, setFilter, lock } = useVault();
   const counts = useMemo(() => countByFilter(entries), [entries]);
   const tags = useMemo(() => allTags(entries), [entries]);
@@ -66,6 +66,12 @@ export function Sidebar() {
         </ul>
       </div>
       <div className={styles.footer}>
+        <button type="button" className={styles.item} onClick={onOpenSettings}>
+          <span className={styles.icon} aria-hidden="true">
+            <Settings size={16} />
+          </span>
+          <span className={styles.label}>{t.sidebar.settings}</span>
+        </button>
         <button
           type="button"
           className={styles.item}

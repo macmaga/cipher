@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import { ClientProvider } from "../lib/ClientContext";
 import type { ApiClient } from "../lib/client";
 import { createDemoClient, seedDemoEntries } from "../lib/demoClient";
+import { PreferencesProvider } from "../lib/PreferencesContext";
+import { DEFAULT_PREFERENCES } from "../lib/theme";
 import { VaultProvider, useVault, type VaultContextValue } from "../store/VaultStore";
 import { Main } from "./Main";
 
@@ -34,11 +36,13 @@ async function seededClient(): Promise<ApiClient> {
 function renderMain(client: ApiClient) {
   render(
     <ClientProvider client={client}>
-      <VaultProvider>
-        <Loader>
-          <Main />
-        </Loader>
-      </VaultProvider>
+      <PreferencesProvider initial={DEFAULT_PREFERENCES}>
+        <VaultProvider>
+          <Loader>
+            <Main />
+          </Loader>
+        </VaultProvider>
+      </PreferencesProvider>
     </ClientProvider>,
   );
 }
@@ -168,5 +172,35 @@ describe("Main lock", () => {
     expect(screen.queryByTestId("generated-password")).toBeNull();
     expect(document.body.innerHTML).not.toContain("tester-secret-xyz");
     expect(screen.queryByLabelText("Mot de passe à tester")).toBeNull();
+  });
+
+  it("settings_button_opens_panel", async () => {
+    const user = userEvent.setup();
+    renderMain(await seededClient());
+    const nav = screen.getByRole("navigation", { name: "Navigation du coffre" });
+    const names = within(nav)
+      .getAllByRole("button")
+      .map((b) => b.textContent);
+    expect(names.indexOf("Réglages")).toBe(names.indexOf("Verrouiller") - 1);
+    await user.click(within(nav).getByRole("button", { name: "Réglages" }));
+    expect(await screen.findByRole("dialog", { name: "Réglages" })).toBeInTheDocument();
+  });
+
+  it("settings_closed_on_lock", async () => {
+    const user = userEvent.setup();
+    const client = await seededClient();
+    renderMain(client);
+    await user.click(await screen.findByRole("button", { name: "Réglages" }));
+    await screen.findByRole("dialog", { name: "Réglages" });
+    await act(async () => {
+      await probe.current?.lock();
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await act(async () => {
+      await client.unlockVault("password-1");
+      await probe.current?.refreshStatus();
+    });
+    await waitFor(() => expect(probe.current?.status).toBe("unlocked"));
+    expect(screen.queryByRole("dialog", { name: "Réglages" })).toBeNull();
   });
 });
