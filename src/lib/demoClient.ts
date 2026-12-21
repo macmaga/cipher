@@ -237,6 +237,22 @@ export function createDemoClient(options: DemoOptions = {}): ApiClient {
         status = "unlocked";
       }),
     lockVault: () => call(lock),
+    // Same rules and order as Rust: unlocked, length, throttle, current password.
+    changeMasterPassword: (current, next) =>
+      call(() => {
+        requireUnlocked();
+        if ([...next].length < MIN_PASSWORD_LENGTH) fail("password_too_short");
+        const t = now();
+        if (t < blockedUntil) fail("too_many_attempts", blockedUntil - t);
+        if (current !== masterPassword) {
+          failures += 1;
+          blockedUntil = t + Math.min(2 ** (failures - 1) * 1000, MAX_THROTTLE_MS);
+          fail("wrong_password");
+        }
+        failures = 0;
+        blockedUntil = 0;
+        masterPassword = next;
+      }),
     // Approximation: the demo has no backups, so this only re-locks an existing vault.
     restoreBackup: () =>
       call(() => {

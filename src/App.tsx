@@ -1,13 +1,12 @@
 import { motion, useReducedMotion } from "motion/react";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { RestartBanner } from "./components/window/RestartBanner";
+import { useCallback, useEffect, useState } from "react";
 import { WindowFrame } from "./components/window/WindowFrame";
 import { t } from "./i18n";
 import { startActivityReporter } from "./lib/activity";
 import { useClient } from "./lib/ClientContext";
 import { errorMessage } from "./lib/errors";
 import { useWindowStyleApi } from "./lib/WindowStyleApiContext";
-import { isWindowStyleShortcut, toggleStyle, type WindowStyle } from "./lib/windowStyle";
+import type { WindowStyle } from "./lib/windowStyle";
 import { Lock } from "./screens/Lock";
 import { Main } from "./screens/Main";
 import { Onboarding } from "./screens/Onboarding";
@@ -117,18 +116,13 @@ function App() {
   const client = useClient();
   // The window was created with this style; it only changes after a restart.
   const [windowStyle, setWindowStyle] = useState<WindowStyle>("opaque");
-  const [showBanner, setShowBanner] = useState(false);
-  // Style the next launch will use; null until get() has resolved.
-  const pendingStyle = useRef<WindowStyle | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     api
       .get()
       .then((s) => {
-        if (cancelled) return;
-        pendingStyle.current = s;
-        setWindowStyle(s);
+        if (!cancelled) setWindowStyle(s);
       })
       .catch((err) => console.error(err));
     return () => {
@@ -141,26 +135,6 @@ function App() {
     document.documentElement.dataset.windowStyle = windowStyle;
   }, [windowStyle]);
 
-  // TEMPORARY (phase 2): replaced by the Appearance panel in phase 7
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (!isWindowStyleShortcut(e)) return;
-      e.preventDefault();
-      if (pendingStyle.current === null) return;
-      const next = toggleStyle(pendingStyle.current);
-      pendingStyle.current = next;
-      api
-        .set(next)
-        .then((restartNeeded) => setShowBanner(restartNeeded))
-        .catch((err) => {
-          pendingStyle.current = toggleStyle(next);
-          console.error(err);
-        });
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [api]);
-
   useEffect(() => startActivityReporter(() => client.reportActivity()), [client]);
 
   return (
@@ -168,12 +142,6 @@ function App() {
       <VaultProvider>
         <VaultScreens />
       </VaultProvider>
-      {showBanner && (
-        <RestartBanner
-          onRestart={() => void api.restart().catch((err) => console.error(err))}
-          onDismiss={() => setShowBanner(false)}
-        />
-      )}
     </WindowFrame>
   );
 }

@@ -1,0 +1,116 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { ClientProvider } from "../../lib/ClientContext";
+import { createDemoClient } from "../../lib/demoClient";
+import { SecuritySection } from "./SecuritySection";
+
+const CURRENT = "Trombone-Velo-Grenier-47!";
+const NEXT = "Cheval-Lampe-Orage-91?";
+
+async function setup() {
+  const client = createDemoClient({ delayMs: 0 });
+  await client.createVault(CURRENT);
+  const view = render(
+    <ClientProvider client={client}>
+      <SecuritySection />
+    </ClientProvider>,
+  );
+  return { client, ...view };
+}
+
+const field = (name: string) => screen.getByLabelText<HTMLInputElement>(name);
+
+async function fill(user: ReturnType<typeof userEvent.setup>, current: string, next: string) {
+  await user.type(field("Mot de passe actuel"), current);
+  await user.type(field("Nouveau mot de passe"), next);
+  await user.type(field("Confirmer le nouveau mot de passe"), next);
+}
+
+const submitButton = () => screen.getByRole("button", { name: "Changer le mot de passe" });
+
+describe("SecuritySection", () => {
+  it("change_password_requires_strength_and_match", async () => {
+    const user = userEvent.setup();
+    const { client } = await setup();
+    const spy = vi.spyOn(client, "changeMasterPassword");
+    expect(submitButton()).toBeDisabled();
+
+    await fill(user, CURRENT, "abc12345");
+    expect(submitButton()).toBeDisabled();
+    expect(screen.getByRole("meter")).toBeInTheDocument();
+
+    await user.clear(field("Nouveau mot de passe"));
+    await user.clear(field("Confirmer le nouveau mot de passe"));
+    await user.type(field("Nouveau mot de passe"), NEXT);
+    await user.type(field("Confirmer le nouveau mot de passe"), NEXT + "x");
+    expect(submitButton()).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("ne correspondent pas");
+
+    await user.clear(field("Confirmer le nouveau mot de passe"));
+    await user.type(field("Confirmer le nouveau mot de passe"), NEXT);
+    expect(submitButton()).toBeEnabled();
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("change_password_success_clears_fields", async () => {
+    const user = userEvent.setup();
+    const { client } = await setup();
+    await fill(user, CURRENT, NEXT);
+    await user.click(submitButton());
+    expect(await screen.findByRole("status")).toHaveTextContent("Mot de passe maître modifié");
+    expect(field("Mot de passe actuel").value).toBe("");
+    expect(field("Nouveau mot de passe").value).toBe("");
+    expect(field("Confirmer le nouveau mot de passe").value).toBe("");
+    // The new password is the one that unlocks now.
+    await client.lockVault();
+    await expect(client.unlockVault(NEXT)).resolves.toBeUndefined();
+    await client.lockVault();
+    await expect(client.unlockVault(CURRENT)).rejects.toMatchObject({ code: "wrong_password" });
+  });
+
+  it("change_password_wrong_current_shows_error_and_clears", async () => {
+    const user = userEvent.setup();
+    await setup();
+    await fill(user, "Mauvais-mot-de-passe-1", NEXT);
+    await user.click(submitButton());
+    expect(await screen.findByRole("alert")).toHaveTextContent("Mot de passe incorrect");
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(field("Mot de passe actuel").value).toBe("");
+    expect(field("Nouveau mot de passe").value).toBe("");
+    expect(field("Confirmer le nouveau mot de passe").value).toBe("");
+  });
+
+  it("change_password_submits_once_while_pending", async () => {
+    const user = userEvent.setup();
+    const { client } = await setup();
+    let release: () => void = () => {};
+    const spy = vi.spyOn(client, "changeMasterPassword").mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    );
+    await fill(user, CURRENT, NEXT);
+    await user.click(submitButton());
+    const busy = screen.getByRole("button", { name: "Changer le mot de passe" });
+    expect(busy).toBeDisabled();
+    expect(busy).toHaveAttribute("aria-busy", "true");
+    // Enter in a field submits the form too: still a single call.
+    await user.type(field("Confirmer le nouveau mot de passe"), "{Enter}");
+    expect(spy).toHaveBeenCalledTimes(1);
+    release();
+    await waitFor(() => expect(screen.getByRole("status")).toBeInTheDocument());
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it("generic_message_for_unknown_errors", async () => {
+    const user = userEvent.setup();
+    const { client } = await setup();
+    vi.spyOn(client, "changeMasterPassword").mockRejectedValue(new Error("boom"));
+    await fill(user, CURRENT, NEXT);
+    await user.click(submitButton());
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(field("Nouveau mot de passe").value).toBe("");
+  });
+});

@@ -33,68 +33,18 @@ function renderApp(api: WindowStyleApi, client: ApiClient = createDemoClient({ d
   );
 }
 
-const SHORTCUT = "{Control>}{Alt>}{Shift>}w{/Shift}{/Alt}{/Control}";
-
 it("renders the app name while the vault status loads", () => {
   renderApp(fakeApi());
   expect(screen.getByRole("main")).toHaveTextContent("Cipher");
 });
 
-it("App shows the restart banner after the shortcut when a restart is required", async () => {
+it("temporary_window_style_shortcut_removed", async () => {
   const api = fakeApi(true);
   renderApp(api);
   await vi.waitFor(() => expect(api.get).toHaveBeenCalled());
-  await userEvent.keyboard(SHORTCUT);
-  expect(await screen.findByRole("status")).toHaveTextContent("Redémarrer pour appliquer");
-  expect(api.set).toHaveBeenCalledWith("transparent");
-  await userEvent.click(screen.getByRole("button", { name: "Redémarrer" }));
-  expect(api.restart).toHaveBeenCalledTimes(1);
-});
-
-it("App hides the banner on « Plus tard »", async () => {
-  renderApp(fakeApi(true));
-  await userEvent.keyboard(SHORTCUT);
-  await userEvent.click(await screen.findByRole("button", { name: "Plus tard" }));
-  expect(screen.queryByRole("status")).toBeNull();
-});
-
-it("App does not show the banner when no restart is required", async () => {
-  const api = fakeApi(false);
-  renderApp(api);
-  await userEvent.keyboard(SHORTCUT);
-  await vi.waitFor(() => expect(api.set).toHaveBeenCalled());
-  expect(screen.queryByRole("status")).toBeNull();
-});
-
-it("App shows nothing and logs when set fails", async () => {
-  const spy = vi.spyOn(console, "error").mockImplementation(() => {});
-  const api = fakeApi(new Error("échec"));
-  renderApp(api);
-  await userEvent.keyboard(SHORTCUT);
-  await vi.waitFor(() => expect(spy).toHaveBeenCalled());
-  expect(screen.queryByRole("status")).toBeNull();
-  spy.mockRestore();
-});
-
-it("hides the restart banner when the style is toggled back", async () => {
-  const api = fakeApi(true);
-  api.set.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
-  renderApp(api);
-  await vi.waitFor(() => expect(api.get).toHaveBeenCalled());
-  await userEvent.keyboard(SHORTCUT);
-  expect(await screen.findByRole("status")).toBeInTheDocument();
-  await userEvent.keyboard(SHORTCUT);
-  await vi.waitFor(() => expect(api.set).toHaveBeenCalledTimes(2));
-  expect(api.set).toHaveBeenLastCalledWith("opaque");
-  await vi.waitFor(() => expect(screen.queryByRole("status")).toBeNull());
-});
-
-it("ignores the shortcut until the current style is known", async () => {
-  const api = fakeApi(true);
-  api.get.mockReturnValue(new Promise(() => {}));
-  renderApp(api);
-  await userEvent.keyboard(SHORTCUT);
+  await userEvent.keyboard("{Control>}{Alt>}{Shift>}w{/Shift}{/Alt}{/Control}");
   expect(api.set).not.toHaveBeenCalled();
+  expect(screen.queryByRole("status")).toBeNull();
 });
 
 it("App reflects the window style on the html element", async () => {
@@ -176,6 +126,33 @@ describe("screens", () => {
     expect(screen.queryByText("demo-banque-1")).toBeNull();
     await waitFor(() => expect(nav(true)).toBeNull());
     expect(document.body).not.toHaveTextContent("(exemple)");
+  });
+
+  it("lock_closes_settings_and_clears_password_fields", async () => {
+    const user = userEvent.setup();
+    const client = await unlockedSeededClient();
+    renderApp(fakeApi(), client);
+
+    await user.click(await screen.findByRole("button", { name: "Réglages" }));
+    const panel = await screen.findByRole("dialog", { name: "Réglages" });
+    await user.click(within(panel).getByRole("button", { name: "Sécurité" }));
+    await user.type(within(panel).getByLabelText("Mot de passe actuel"), MASTER);
+    await user.type(within(panel).getByLabelText("Nouveau mot de passe"), "Cheval-Lampe-Orage-91?");
+
+    // Simulates the Rust auto-lock event while the form is half filled.
+    await act(() => client.lockVault());
+    await screen.findByRole("heading", { name: "Cipher est verrouillé" });
+    expect(screen.queryByRole("dialog", { name: "Réglages", hidden: true })).toBeNull();
+    expect(screen.queryByLabelText("Nouveau mot de passe")).toBeNull();
+
+    // Unlocking again: the panel is closed and the fields are empty when reopened.
+    await user.type(screen.getByLabelText("Mot de passe maître"), MASTER);
+    await user.click(screen.getByRole("button", { name: "Déverrouiller" }));
+    await user.click(await screen.findByRole("button", { name: "Réglages" }));
+    const again = await screen.findByRole("dialog", { name: "Réglages" });
+    await user.click(within(again).getByRole("button", { name: "Sécurité" }));
+    expect(within(again).getByLabelText<HTMLInputElement>("Mot de passe actuel").value).toBe("");
+    expect(within(again).getByLabelText<HTMLInputElement>("Nouveau mot de passe").value).toBe("");
   });
 
   it("lock_keeps_the_blurred_ui_inert_until_the_transition_ends", async () => {

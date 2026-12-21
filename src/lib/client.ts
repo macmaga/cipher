@@ -6,6 +6,7 @@ export interface ApiClient {
   createVault: typeof api.createVault;
   unlockVault: typeof api.unlockVault;
   lockVault: typeof api.lockVault;
+  changeMasterPassword: typeof api.changeMasterPassword;
   restoreBackup: typeof api.restoreBackup;
   reportActivity: typeof api.reportActivity;
   listEntries: typeof api.listEntries;
@@ -37,6 +38,7 @@ export const realClient: ApiClient = {
   createVault: api.createVault,
   unlockVault: api.unlockVault,
   lockVault: api.lockVault,
+  changeMasterPassword: api.changeMasterPassword,
   restoreBackup: api.restoreBackup,
   reportActivity: api.reportActivity,
   listEntries: api.listEntries,

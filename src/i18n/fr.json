@@ -233,6 +233,29 @@
       "openFolder": "Ouvrir le dossier",
       "loadError": "Impossible de lire l’emplacement du coffre."
     },
+    "appearance": {
+      "theme": "Thème",
+      "windowStyle": "Style de la fenêtre",
+      "windowStyleHint": "Transparent laisse voir le bureau à travers la fenêtre. Un redémarrage est nécessaire.",
+      "windowStyleOptions": {
+        "transparent": "Transparent",
+        "opaque": "Opaque"
+      },
+      "transparentUnavailable": "Le style transparent n’est pas disponible sous Linux.",
+      "background": "Fond",
+      "accent": "Couleur d’accent"
+    },
+    "security": {
+      "changePassword": "Mot de passe maître",
+      "current": "Mot de passe actuel",
+      "next": "Nouveau mot de passe",
+      "confirm": "Confirmer le nouveau mot de passe",
+      "mismatch": "Les mots de passe ne correspondent pas.",
+      "strengthHint": "Le niveau « Bon » est le minimum requis : allongez ou variez le mot de passe.",
+      "submit": "Changer le mot de passe",
+      "success": "Mot de passe maître modifié. Utilisez-le au prochain déverrouillage.",
+      "genericError": "Impossible de changer le mot de passe maître."
+    },
     "about": {
       "version": "Version",
       "license": "Licence",

@@ -1,6 +1,5 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { getWindowStyle, restartApp, setWindowStyle } from "./api";
-import { currentPlatform } from "./platform";
 
 export type WindowStyle = "transparent" | "opaque";
 
@@ -24,15 +23,4 @@ export function createWindowStyleApi(): WindowStyleApi {
     set: setWindowStyle,
     restart: restartApp,
   };
-}
-
-export function toggleStyle(s: WindowStyle): WindowStyle {
-  return s === "transparent" ? "opaque" : "transparent";
-}
-
-// TEMPORARY (phase 2): replaced by the Appearance panel in phase 7
-// Windows/Linux: Ctrl+Alt+Shift+W. macOS: Cmd+Ctrl+Shift+W (Option rewrites `e.key`, so it is avoided).
-export function isWindowStyleShortcut(e: KeyboardEvent): boolean {
-  if (e.key.toLowerCase() !== "w" || !e.shiftKey) return false;
-  return currentPlatform() === "macos" ? e.metaKey && e.ctrlKey : e.ctrlKey && e.altKey;
 }
