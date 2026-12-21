@@ -1,0 +1,154 @@
+.pane {
+  display: flex;
+  flex-direction: column;
+  width: 300px;
+  flex: none;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg);
+  border-right: 0.5px solid var(--separator);
+  font-size: var(--font-body);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 6px;
+}
+
+.search {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.searchIcon {
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+.searchInput {
+  width: 100%;
+  height: 28px;
+  padding: 0 10px 0 28px;
+  border: 0.5px solid var(--separator);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+}
+
+.searchInput::placeholder {
+  color: var(--text-secondary);
+}
+
+.searchInput:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--accent);
+  cursor: default;
+}
+
+.add:hover {
+  background: var(--selection);
+}
+
+.add:focus-visible {
+  outline: 2px solid var(--focus-ring);
+}
+
+.sortRow {
+  padding: 0 10px 6px;
+}
+
+.sort {
+  height: 22px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--font-section);
+  cursor: default;
+}
+
+.sort:focus-visible {
+  outline: 2px solid var(--focus-ring);
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0 8px 8px;
+  list-style: none;
+  overflow-y: auto;
+  outline: none;
+}
+
+.list:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--focus-ring);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: default;
+}
+
+.row:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+
+.row[data-selected="true"] {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.truncate {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.text > .truncate:first-child {
+  font-weight: 600;
+}
+
+.sub {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.row[data-selected="true"] .sub {
+  color: inherit;
+  opacity: 0.85;
+}

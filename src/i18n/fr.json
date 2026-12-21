@@ -39,5 +39,30 @@
   "ui": {
     "cancel": "Annuler",
     "close": "Fermer"
+  },
+  "sidebar": {
+    "label": "Navigation du coffre",
+    "library": "Bibliothèque",
+    "all": "Tous les éléments",
+    "favorites": "Favoris",
+    "logins": "Identifiants",
+    "notes": "Notes sécurisées",
+    "tags": "Étiquettes",
+    "trash": "Corbeille",
+    "lock": "Verrouiller"
+  },
+  "list": {
+    "label": "Éléments",
+    "search": "Rechercher",
+    "sortBy": "Trier par",
+    "sortName": "Nom",
+    "sortUpdated": "Date de modification",
+    "create": "Nouvel élément",
+    "empty": "Aucun élément",
+    "emptyHint": "Ajoutez un premier élément avec le bouton +.",
+    "noResults": "Aucun résultat",
+    "noResultsHint": "Essayez une autre recherche.",
+    "trashEmpty": "La corbeille est vide",
+    "untitled": "Sans titre"
   }
 }

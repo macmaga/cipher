@@ -37,6 +37,14 @@
   --font-body: 13px;
   --font-section: 11px;
   --font-title: 22px;
+  --avatar-0: #5b7fa6;
+  --avatar-1: #5f9a8b;
+  --avatar-2: #7ea05a;
+  --avatar-3: #c49a45;
+  --avatar-4: #c4784f;
+  --avatar-5: #b5636a;
+  --avatar-6: #8a7aa8;
+  --avatar-7: #7a8590;
   --font-stack:
     -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", Inter, system-ui, sans-serif;
 }
@@ -65,6 +73,14 @@
     --sidebar-bg: #252526;
     --selection: rgba(10, 132, 255, 0.28);
     --overlay: rgba(0, 0, 0, 0.5);
+    --avatar-0: #5f86b5;
+    --avatar-1: #5aa593;
+    --avatar-2: #85ad5c;
+    --avatar-3: #cfa244;
+    --avatar-4: #d07f52;
+    --avatar-5: #c26b73;
+    --avatar-6: #9684b8;
+    --avatar-7: #85909c;
     --shadow-modal: 0 12px 40px rgba(0, 0, 0, 0.6), 0 0 0 0.5px rgba(255, 255, 255, 0.12);
   }
 }
