@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ClientProvider } from "../../lib/ClientContext";
@@ -101,6 +101,22 @@ describe("SecuritySection", () => {
     expect(spy).toHaveBeenCalledTimes(1);
     release();
     await waitFor(() => expect(screen.getByRole("status")).toBeInTheDocument());
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it("change_password_double_submit_in_same_tick_calls_once", async () => {
+    const user = userEvent.setup();
+    const { client, container } = await setup();
+    const spy = vi.spyOn(client, "changeMasterPassword").mockResolvedValue(undefined);
+    await fill(user, CURRENT, NEXT);
+    const form = container.querySelector("form");
+    if (form === null) throw new Error("form missing");
+    // Two submits before React re-renders: only the in-flight ref can stop the second.
+    await act(async () => {
+      form.requestSubmit();
+      form.requestSubmit();
+      await Promise.resolve();
+    });
     expect(spy).toHaveBeenCalledTimes(1);
   });
 
