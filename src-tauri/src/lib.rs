@@ -8,16 +8,28 @@ pub mod storage;
 pub mod vault;
 pub mod window;
 
-use commands::WINDOW_STATE_FLAGS;
-use std::time::Duration;
-use tauri::Manager;
+use commands::{SessionState, WINDOW_STATE_FLAGS};
+use session::Session;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tauri::{Manager, RunEvent};
 
 /// If the front-end never shows the window (crash, load failure), Rust shows it after this delay.
 const SHOW_FALLBACK_DELAY: Duration = Duration::from_secs(3);
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Must be registered first: a second launch only focuses the existing window.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.show();
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+        }
+    }));
+    let app = builder
         // The window is shown by the front-end once mounted, so never persist visibility.
         .plugin(
             tauri_plugin_window_state::Builder::default()
@@ -27,12 +39,40 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::get_window_style,
             commands::set_window_style,
-            commands::restart_app
+            commands::restart_app,
+            commands::vault_status,
+            commands::create_vault,
+            commands::unlock_vault,
+            commands::lock_vault,
+            commands::change_master_password,
+            commands::restore_backup,
+            commands::report_activity,
+            commands::list_entries,
+            commands::get_entry,
+            commands::reveal_password,
+            commands::create_entry,
+            commands::update_entry,
+            commands::duplicate_entry,
+            commands::trash_entry,
+            commands::restore_entry,
+            commands::delete_entry,
+            commands::empty_trash
         ])
         .setup(|app| {
             let prefs = preferences::load(&preferences::preferences_path(app.handle()));
             let style = prefs.window_style_or_default().effective();
             app.manage(commands::CurrentWindowStyle(style));
+
+            let data_dir = app.path().app_data_dir()?;
+            let session = Arc::new(Mutex::new(Session::new(
+                data_dir,
+                prefs.auto_lock_after(),
+                crypto::calibrate,
+                Instant::now(),
+            )));
+            app.manage(SessionState(Arc::clone(&session)));
+            commands::spawn_auto_lock_watcher(app.handle().clone(), session);
+
             let window = window::create_main_window(app.handle(), style)?;
             // Safety net: `show()` is idempotent, so this is harmless when the front already showed it.
             std::thread::spawn(move || {
@@ -41,6 +81,16 @@ pub fn run() {
             });
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application");
+
+    app.run(|app, event| {
+        // Wipe the key from memory before the process ends.
+        if let RunEvent::Exit = event
+            && let Some(state) = app.try_state::<SessionState>()
+            && let Ok(mut session) = commands::acquire(&state.0)
+        {
+            session.lock();
+        }
+    });
 }

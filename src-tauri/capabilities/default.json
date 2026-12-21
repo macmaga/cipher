@@ -11,6 +11,26 @@
     "core:window:allow-internal-toggle-maximize",
     "core:window:allow-start-dragging",
     "core:window:allow-set-fullscreen",
-    "core:window:allow-show"
+    "core:window:allow-show",
+    "allow-get-window-style",
+    "allow-set-window-style",
+    "allow-restart-app",
+    "allow-vault-status",
+    "allow-create-vault",
+    "allow-unlock-vault",
+    "allow-lock-vault",
+    "allow-change-master-password",
+    "allow-restore-backup",
+    "allow-report-activity",
+    "allow-list-entries",
+    "allow-get-entry",
+    "allow-reveal-password",
+    "allow-create-entry",
+    "allow-update-entry",
+    "allow-duplicate-entry",
+    "allow-trash-entry",
+    "allow-restore-entry",
+    "allow-delete-entry",
+    "allow-empty-trash"
   ]
 }

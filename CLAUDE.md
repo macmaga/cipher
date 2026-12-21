@@ -25,6 +25,21 @@ propre coffre. Propriétaire : Macmaga (francophone).
   Doit passer avant chaque commit et en fin de phase.
 - `cargo clippy` exige que `dist/` existe : lancer `pnpm build` d'abord si besoin.
 
+## Architecture Rust (`src-tauri/src`)
+
+- `crypto`, `format`, `vault`, `storage` : cœur crypto et fichier (phase 3).
+- `session` : coffre en mémoire (créer, déverrouiller, verrouiller, entrées, changement de mot
+  de passe maître, anti-force brute). `dto` : types envoyés au front (sans secret) et
+  `SessionError` (`{code, message, retryAfterMs?}`).
+- `commands` : toutes les commandes Tauri + `SessionState(Arc<Mutex<Session>>)` + surveillant
+  d'auto-verrouillage (fil, tic 5 s : inactivité `auto_lock_minutes` ou mise en veille ⇒
+  verrouille et émet `vault-locked`). Verrouillage aussi à `RunEvent::Exit`.
+- **Ajouter une commande** : la déclarer dans `commands.rs`, `generate_handler!` (`lib.rs`), la
+  liste `COMMANDS` de `build.rs` **et** `allow-<nom-en-kebab>` dans `capabilities/default.json`,
+  sinon le front est refusé à l'exécution.
+- `tauri-plugin-single-instance` enregistré en premier : un second lancement remet la fenêtre
+  `main` au premier plan.
+
 ## Règles de sécurité NON NÉGOCIABLES
 
 - **Aucune crypto maison** : uniquement des bibliothèques reconnues, paramètres recommandés.
@@ -43,7 +58,7 @@ propre coffre. Propriétaire : Macmaga (francophone).
   en-tête (magic `CPHR`, version, KDF, sel) en AAD.
 - Mauvais mot de passe ou fichier altéré : **même erreur générique**, jamais de panique.
 - Écriture atomique (tmp, `fsync`, rename) ; sauvegardes `vault.cipher.bak1..3`.
-- **Tauri restrictif** : capabilities minimales, CSP stricte (`default-src 'self'`), pas d'accès
+- **Tauri restrictif** : capabilities minimales, CSP stricte (`default-src 'self'`, `connect-src ipc: http://ipc.localhost`), pas d'accès
   générique au système de fichiers depuis le JS. Devtools/« Inspecter » désactivés en release.
 - **Ouverture d'URL** : `tauri-plugin-opener` (pas de `shell:open`), uniquement URL http/https
   validées côté Rust.
