@@ -48,15 +48,16 @@ pub fn get_window_style(current: State<'_, CurrentWindowStyle>) -> WindowStyle {
 
 /// Persists the preference. Returns `true` when a restart is needed to apply it.
 #[tauri::command]
-pub fn set_window_style(
+pub async fn set_window_style(
     app: AppHandle,
     current: State<'_, CurrentWindowStyle>,
     style: WindowStyle,
 ) -> Result<bool, String> {
     let path = preferences::preferences_path(&app);
-    let mut prefs: Preferences = preferences::load(&path);
-    prefs.window_style = Some(style);
-    preferences::save(&path, &prefs)
+    // File I/O off the main thread, under the preferences lock.
+    tauri::async_runtime::spawn_blocking(move || preferences::set_window_style_file(&path, style))
+        .await
+        .map_err(|_| "Impossible d'enregistrer la préférence".to_string())?
         .map_err(|_| "Impossible d'enregistrer la préférence".to_string())?;
     Ok(style.effective() != current.0)
 }
@@ -81,18 +82,19 @@ pub async fn update_preferences(
     patch: PreferencesPatch,
 ) -> Result<PreferencesDto, SessionError> {
     let path = preferences::preferences_path(&app);
-    let (dto, auto_lock) = tauri::async_runtime::spawn_blocking(move || {
-        let dto = preferences::update_file(&path, &patch)?;
-        Ok::<_, SessionError>((dto, preferences::load(&path).auto_lock_after()))
-    })
-    .await
-    .map_err(|_| SessionError::SaveFailed)??;
-    call(&state.0, Activity::Touch, move |s| {
+    let saved =
+        tauri::async_runtime::spawn_blocking(move || preferences::update_file(&path, &patch))
+            .await
+            .map_err(|_| SessionError::SaveFailed)??;
+    // The value is already persisted: a failure to reach the live session must not make the
+    // front revert it, so it is ignored (the delay applies at the next launch anyway).
+    let auto_lock = saved.auto_lock_after();
+    let _ = call(&state.0, Activity::Touch, move |s| {
         s.set_auto_lock_after(auto_lock);
         Ok(())
     })
-    .await?;
-    Ok(dto)
+    .await;
+    Ok(saved.to_dto())
 }
 
 #[tauri::command]
@@ -135,12 +137,15 @@ pub async fn open_vault_folder(app: AppHandle) -> Result<(), SessionError> {
 #[tauri::command]
 pub async fn open_source_page(app: AppHandle) -> Result<(), SessionError> {
     tauri::async_runtime::spawn_blocking(move || {
-        app.opener()
-            .open_url(SOURCE_PAGE_URL, None::<&str>)
-            .map_err(|_| SessionError::InvalidInput)
+        open_source_page_with(|url| app.opener().open_url(url, None::<&str>))
     })
     .await
-    .map_err(|_| SessionError::InvalidInput)?
+    .map_err(|_| SessionError::ReadFailed)?
+}
+
+/// Hands the fixed project URL to `open`; a failure is generic (`ReadFailed`, not an input error).
+fn open_source_page_with<E>(open: impl FnOnce(&str) -> Result<(), E>) -> Result<(), SessionError> {
+    open(SOURCE_PAGE_URL).map_err(|_| SessionError::ReadFailed)
 }
 
 /// Async (off the main thread) because it waits on the session mutex.
@@ -635,6 +640,15 @@ mod tests {
 
     #[test]
     fn open_source_page_url_is_fixed() {
+        let mut opened = Vec::new();
+        open_source_page_with(|url| {
+            opened.push(url.to_string());
+            Ok::<(), ()>(())
+        })
+        .unwrap();
+        assert_eq!(opened, ["https://github.com/macmaga/cipher"]);
+        let err = open_source_page_with(|_| Err::<(), _>("boom")).unwrap_err();
+        assert_eq!(err.code(), "read_failed");
         assert_eq!(SOURCE_PAGE_URL, "https://github.com/macmaga/cipher");
         let url = url::Url::parse(SOURCE_PAGE_URL).unwrap();
         assert_eq!(url.scheme(), "https");

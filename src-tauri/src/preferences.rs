@@ -6,6 +6,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
 
@@ -118,6 +119,15 @@ pub const MAX_CLIPBOARD_CLEAR_SECONDS: u32 = 600;
 pub const AUTO_LOCK_CHOICES: [u32; 7] = [1, 2, 5, 10, 15, 30, 60];
 pub const CLIPBOARD_CLEAR_CHOICES: [u32; 4] = [10, 30, 60, 120];
 
+/// The choice closest to `value` (the lower one on a tie).
+fn nearest(choices: &[u32], value: u32) -> u32 {
+    choices
+        .iter()
+        .copied()
+        .min_by_key(|c| c.abs_diff(value))
+        .unwrap_or(value)
+}
+
 impl Preferences {
     pub fn to_dto(&self) -> PreferencesDto {
         PreferencesDto {
@@ -127,10 +137,18 @@ impl Preferences {
             window_style: self.window_style_or_default(),
             close_behavior: self.close_behavior.unwrap_or_default(),
             lock_on_minimize: self.lock_on_minimize.unwrap_or(false),
-            auto_lock_minutes: u32::try_from(self.auto_lock_after().as_secs() / 60)
-                .unwrap_or(DEFAULT_AUTO_LOCK_MINUTES),
-            clipboard_clear_seconds: u32::try_from(self.clipboard_clear_after().as_secs())
-                .unwrap_or(DEFAULT_CLIPBOARD_CLEAR_SECONDS),
+            // The UI only offers the choice lists: show the nearest one (the real delay is
+            // unchanged until the user picks a value).
+            auto_lock_minutes: nearest(
+                &AUTO_LOCK_CHOICES,
+                u32::try_from(self.auto_lock_after().as_secs() / 60)
+                    .unwrap_or(DEFAULT_AUTO_LOCK_MINUTES),
+            ),
+            clipboard_clear_seconds: nearest(
+                &CLIPBOARD_CLEAR_CHOICES,
+                u32::try_from(self.clipboard_clear_after().as_secs())
+                    .unwrap_or(DEFAULT_CLIPBOARD_CLEAR_SECONDS),
+            ),
         }
     }
 
@@ -231,12 +249,30 @@ impl Preferences {
     }
 }
 
-/// Loads, applies the patch and writes atomically. Returns the effective preferences.
-pub fn update_file(path: &Path, patch: &PreferencesPatch) -> Result<PreferencesDto, SessionError> {
+/// Serializes every load-modify-save of the preferences file in this process.
+static PREFS_LOCK: Mutex<()> = Mutex::new(());
+
+fn lock_prefs() -> MutexGuard<'static, ()> {
+    // The guarded data is `()`: a poisoned lock is still safe to use.
+    PREFS_LOCK.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Loads, applies the patch and writes atomically (under the process-wide lock). Returns the
+/// saved preferences.
+pub fn update_file(path: &Path, patch: &PreferencesPatch) -> Result<Preferences, SessionError> {
+    let _guard = lock_prefs();
     let mut prefs = load(path);
     prefs.apply(patch)?;
     save(path, &prefs).map_err(|_| SessionError::SaveFailed)?;
-    Ok(prefs.to_dto())
+    Ok(prefs)
+}
+
+/// Persists the window style, under the same lock as `update_file`.
+pub fn set_window_style_file(path: &Path, style: WindowStyle) -> std::io::Result<()> {
+    let _guard = lock_prefs();
+    let mut prefs = load(path);
+    prefs.window_style = Some(style);
+    save(path, &prefs)
 }
 
 /// Unknown or malformed values become `None` instead of failing the whole file.
@@ -470,7 +506,8 @@ mod tests {
                 r#"{"theme":"dark","accent":"teal","background":"dawn","closeBehavior":"hide","lockOnMinimize":true,"autoLockMinutes":15,"clipboardClearSeconds":120}"#,
             ),
         )
-        .unwrap();
+        .unwrap()
+        .to_dto();
         assert_eq!(dto.theme, Theme::Dark);
         assert_eq!(dto.auto_lock_minutes, 15);
         // Read back from disk (atomic write, no temp file left).
@@ -484,7 +521,9 @@ mod tests {
         assert!(!path.with_extension("json.tmp").exists());
 
         // A partial patch only changes what it names.
-        let dto = update_file(&path, &patch(r#"{"theme":"light"}"#)).unwrap();
+        let dto = update_file(&path, &patch(r#"{"theme":"light"}"#))
+            .unwrap()
+            .to_dto();
         assert_eq!(dto.theme, Theme::Light);
         assert_eq!(dto.accent, Accent::Teal);
 
@@ -503,6 +542,46 @@ mod tests {
             assert_eq!(err.code(), "invalid_input", "{bad}");
         }
         assert_eq!(fs::read_to_string(&path).unwrap(), before);
+    }
+
+    #[test]
+    fn concurrent_writers_do_not_lose_settings() {
+        for _ in 0..20 {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("preferences.json");
+            let (p1, p2) = (path.clone(), path.clone());
+            let a = std::thread::spawn(move || {
+                update_file(&p1, &patch(r#"{"theme":"dark"}"#)).unwrap();
+            });
+            let b = std::thread::spawn(move || {
+                set_window_style_file(&p2, WindowStyle::Transparent).unwrap();
+            });
+            a.join().unwrap();
+            b.join().unwrap();
+            let prefs = load(&path);
+            assert_eq!(prefs.theme, Some(Theme::Dark));
+            assert_eq!(prefs.window_style, Some(WindowStyle::Transparent));
+        }
+    }
+
+    #[test]
+    fn dto_snaps_stored_values_to_the_offered_choices() {
+        let with = |m: Option<u32>, s: Option<u32>| {
+            Preferences {
+                auto_lock_minutes: m,
+                clipboard_clear_seconds: s,
+                ..Preferences::default()
+            }
+            .to_dto()
+        };
+        let d = with(Some(7), Some(45));
+        assert_eq!(d.auto_lock_minutes, 5);
+        assert_eq!(d.clipboard_clear_seconds, 30);
+        let d = with(Some(100_000), Some(1));
+        assert_eq!(d.auto_lock_minutes, 60);
+        assert_eq!(d.clipboard_clear_seconds, 10);
+        let d = with(Some(15), Some(120));
+        assert_eq!((d.auto_lock_minutes, d.clipboard_clear_seconds), (15, 120));
     }
 
     #[test]
