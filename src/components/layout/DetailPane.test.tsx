@@ -59,6 +59,13 @@ async function selectTitle(title: string) {
 
 const BANQUE = "Banque (exemple)";
 
+/** Clicks « Mettre à la corbeille » and confirms in the dialog. */
+async function trashAndConfirm(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole("button", { name: "Mettre à la corbeille" }));
+  const dialog = await screen.findByRole("dialog", { name: /à la corbeille \?/ });
+  await user.click(within(dialog).getByRole("button", { name: "Mettre à la corbeille" }));
+}
+
 describe("DetailPane", () => {
   it("shows an empty state when nothing is selected", async () => {
     renderPane(await seededClient());
@@ -135,11 +142,30 @@ describe("DetailPane", () => {
     expect(screen.queryByText("Mot de passe")).not.toBeInTheDocument();
   });
 
+  it("trash_requires_confirmation", async () => {
+    const user = userEvent.setup();
+    const client = await seededClient();
+    const spy = vi.spyOn(client, "trashEntry");
+    renderPane(client);
+    const entry = await selectTitle(BANQUE);
+    await user.click(await screen.findByRole("button", { name: "Mettre à la corbeille" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: `Mettre « ${BANQUE} » à la corbeille ?`,
+    });
+    expect(within(dialog).getByText(/restaurer depuis la Corbeille/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Annuler" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(spy).not.toHaveBeenCalled();
+    expect(vault().entries.find((e) => e.id === entry.id)?.deletedAt).toBeNull();
+    await trashAndConfirm(user);
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+  });
+
   it("trash_then_restore", async () => {
     const user = userEvent.setup();
     renderPane(await seededClient());
     const entry = await selectTitle(BANQUE);
-    await user.click(await screen.findByRole("button", { name: "Mettre à la corbeille" }));
+    await trashAndConfirm(user);
     await waitFor(() =>
       expect(vault().entries.find((e) => e.id === entry.id)?.deletedAt).not.toBeNull(),
     );
@@ -156,7 +182,7 @@ describe("DetailPane", () => {
     const client = await seededClient();
     renderPane(client);
     const entry = await selectTitle(BANQUE);
-    await user.click(await screen.findByRole("button", { name: "Mettre à la corbeille" }));
+    await trashAndConfirm(user);
     await waitFor(() =>
       expect(vault().entries.find((e) => e.id === entry.id)?.deletedAt).toBeTruthy(),
     );
@@ -281,7 +307,7 @@ describe("DetailPane hardening", () => {
     const user = userEvent.setup();
     renderPane(await seededClient());
     const entry = await selectTitle(BANQUE);
-    await user.click(await screen.findByRole("button", { name: "Mettre à la corbeille" }));
+    await trashAndConfirm(user);
     await waitFor(() =>
       expect(vault().entries.find((e) => e.id === entry.id)?.deletedAt).toBeTruthy(),
     );

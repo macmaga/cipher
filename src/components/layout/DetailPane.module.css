@@ -99,10 +99,15 @@
   letter-spacing: 0.04em;
 }
 
+/* Always visible under the scrolling content, so Dupliquer / Corbeille never hide off-screen. */
 .actions {
   display: flex;
   flex-wrap: wrap;
+  flex-shrink: 0;
   gap: 8px;
+  padding: 12px 24px;
+  border-top: 1px solid var(--separator);
+  background: var(--bg);
 }
 
 .actions button {

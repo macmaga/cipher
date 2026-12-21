@@ -113,6 +113,8 @@
     "edit": "Modifier",
     "duplicate": "Dupliquer",
     "trash": "Mettre à la corbeille",
+    "trashTitle": "Mettre « {title} » à la corbeille ?",
+    "trashMessage": "Vous pourrez le restaurer depuis la Corbeille.",
     "restore": "Restaurer",
     "deleteForever": "Supprimer définitivement",
     "deleteTitle": "Supprimer définitivement ?",

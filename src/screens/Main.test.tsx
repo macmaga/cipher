@@ -383,6 +383,12 @@ describe("Main shortcuts", () => {
     const spy = vi.spyOn(client, "trashEntry");
     await selectBanque(user);
     await user.keyboard("{Delete}");
+    // Delete asks the same confirmation as the button; nothing moves before it.
+    const confirm = await screen.findByRole("dialog", {
+      name: "Mettre « Banque (exemple) » à la corbeille ?",
+    });
+    expect(spy).not.toHaveBeenCalled();
+    await user.click(within(confirm).getByRole("button", { name: "Mettre à la corbeille" }));
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
     await waitFor(() =>
       expect(screen.queryByRole("option", { name: /Banque \(exemple\)/ })).toBeNull(),

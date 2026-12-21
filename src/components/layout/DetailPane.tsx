@@ -44,7 +44,7 @@ function RowButton({
   );
 }
 
-type Confirm = "delete" | "emptyTrash" | "openSite" | null;
+type Confirm = "trash" | "delete" | "emptyTrash" | "openSite" | null;
 
 export interface DetailPaneHandle {
   /** Copies a field of the selected login (shortcut); false when there is nothing to copy. */
@@ -138,6 +138,7 @@ export function DetailPane({ onEdit, ref }: DetailPaneProps) {
 
   const trash = () =>
     run(async () => {
+      setConfirm(null);
       if (!detail) return;
       await client.trashEntry(detail.id);
       select(null);
@@ -182,8 +183,7 @@ export function DetailPane({ onEdit, ref }: DetailPaneProps) {
     },
     trash() {
       if (detail === null) return false;
-      if (detail.deletedAt !== null) setConfirm("delete");
-      else void trash();
+      setConfirm(detail.deletedAt !== null ? "delete" : "trash");
       return true;
     },
   }));
@@ -211,6 +211,14 @@ export function DetailPane({ onEdit, ref }: DetailPaneProps) {
           setConfirm(null);
           void openSite();
         }}
+        onCancel={() => setConfirm(null)}
+      />
+      <ConfirmDialog
+        open={confirm === "trash" && detail !== null}
+        title={format(t.detail.trashTitle, { title: detail?.title ?? "" })}
+        message={t.detail.trashMessage}
+        confirmLabel={t.detail.trash}
+        onConfirm={() => void trash()}
         onCancel={() => setConfirm(null)}
       />
       <ConfirmDialog
@@ -396,31 +404,30 @@ export function DetailPane({ onEdit, ref }: DetailPaneProps) {
             </Card>
           </section>
         ) : null}
-
-        <div className={styles.actions}>
-          {trashed ? (
-            <>
-              <Button variant="secondary" disabled={busy} onClick={() => void restore()}>
-                <Undo2 size={14} aria-hidden="true" /> {t.detail.restore}
-              </Button>
-              <Button variant="danger" disabled={busy} onClick={() => setConfirm("delete")}>
-                {t.detail.deleteForever}
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button variant="primary" disabled={busy} onClick={() => onEdit(detail)}>
-                {t.detail.edit}
-              </Button>
-              <Button variant="secondary" disabled={busy} onClick={() => void duplicate()}>
-                <Copy size={14} aria-hidden="true" /> {t.detail.duplicate}
-              </Button>
-              <Button variant="secondary" disabled={busy} onClick={() => void trash()}>
-                <Trash2 size={14} aria-hidden="true" /> {t.detail.trash}
-              </Button>
-            </>
-          )}
-        </div>
+      </div>
+      <div className={styles.actions}>
+        {trashed ? (
+          <>
+            <Button variant="secondary" disabled={busy} onClick={() => void restore()}>
+              <Undo2 size={14} aria-hidden="true" /> {t.detail.restore}
+            </Button>
+            <Button variant="danger" disabled={busy} onClick={() => setConfirm("delete")}>
+              {t.detail.deleteForever}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button variant="primary" disabled={busy} onClick={() => onEdit(detail)}>
+              {t.detail.edit}
+            </Button>
+            <Button variant="secondary" disabled={busy} onClick={() => void duplicate()}>
+              <Copy size={14} aria-hidden="true" /> {t.detail.duplicate}
+            </Button>
+            <Button variant="secondary" disabled={busy} onClick={() => setConfirm("trash")}>
+              <Trash2 size={14} aria-hidden="true" /> {t.detail.trash}
+            </Button>
+          </>
+        )}
       </div>
       {dialogs}
     </section>

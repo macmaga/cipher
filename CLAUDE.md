@@ -157,7 +157,7 @@ tronqué/vide/version inconnue = erreur propre.
 - **Raccourcis** (`src/lib/shortcuts.ts`, `useGlobalShortcuts` branché dans `Main`) : `Cmd`
   sur macOS, `Ctrl` ailleurs (`shortcutLabel` : « ⌘N » / « Ctrl+N ») ; `N` nouvel élément,
   `F` recherche, `L` verrouiller, `C` copier le mot de passe, `B` copier l'utilisateur,
-  `G` générateur, `,` réglages, `Suppr` (et `⌘⌫` sur macOS) corbeille — en corbeille, la
+  `G` générateur, `,` réglages, `Suppr` (et `⌘⌫` sur macOS) corbeille, après la même confirmation que le bouton — en corbeille, la
   confirmation de suppression définitive existante ; Échap est géré par les dialogues, les
   flèches par la liste. Aucun raccourci si le coffre n'est pas déverrouillé, si un dialogue est
   ouvert ou si le focus est dans un champ (input/textarea/select/contenteditable). `C`, `B` et
