@@ -325,4 +325,23 @@ mod tests {
             assert!(!p.is_within_bounds(), "{p:?}");
         }
     }
+
+    /// Manual calibration of the default Argon2 cost; run in release mode:
+    /// `cargo test --release -- --ignored --nocapture calibrate`
+    #[test]
+    #[ignore]
+    fn calibrate_default_argon2() {
+        const RUNS: u32 = 3;
+        let params = KdfParams::default();
+        let mut total = std::time::Duration::ZERO;
+        for _ in 0..RUNS {
+            let start = std::time::Instant::now();
+            derive_kek(PASSWORD, &SALT, params).unwrap();
+            total += start.elapsed();
+        }
+        println!(
+            "Argon2id default {params:?}: average {} ms over {RUNS} runs",
+            (total / RUNS).as_millis()
+        );
+    }
 }
