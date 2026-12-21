@@ -73,6 +73,9 @@ pub struct Generated {
 }
 
 pub fn generate(options: &GeneratorOptions) -> Result<Generated, SessionError> {
+    // `UnwrapErr` panics if the OS RNG fails. That is practically unreachable (the OS entropy
+    // source is always available once booted) and no secret exists yet at that point, so the
+    // panic is accepted rather than threading a new error variant through the API.
     let mut rng = UnwrapErr(SysRng);
     generate_with(options, &mut rng)
 }
@@ -127,8 +130,9 @@ fn random<R: Rng + ?Sized>(
     let pool: Vec<char> = sets.iter().flatten().copied().collect();
     let length = length as usize;
 
-    // Reject the whole draw until every selected set appears at least once. With at most
-    // 4 sets and a length of 8 or more the acceptance rate is high, so this ends quickly.
+    // Reject the whole draw until every selected set appears at least once. Worst case
+    // (length 8, 4 sets, ambiguous excluded) accepts roughly 25-35% of draws, so the loop
+    // still ends after a handful of iterations.
     let password = loop {
         let mut candidate = Zeroizing::new(String::with_capacity(length));
         for _ in 0..length {
@@ -221,6 +225,24 @@ mod tests {
     }
 
     const ALL: [bool; 4] = [true; 4];
+
+    /// True when `s` is exactly `n` list words joined by '-' (words may contain '-').
+    fn segments(s: &str, n: usize) -> bool {
+        if n == 0 {
+            return s.is_empty();
+        }
+        let list = Wordlist::EffEnglish.words();
+        let mut ends: Vec<usize> = s.match_indices('-').map(|(i, _)| i).collect();
+        ends.push(s.len());
+        ends.into_iter().any(|end| {
+            list.contains(&&s[..end])
+                && if n == 1 {
+                    end == s.len()
+                } else {
+                    end < s.len() && segments(&s[end + 1..], n - 1)
+                }
+        })
+    }
 
     fn gen_ok(o: &GeneratorOptions) -> Generated {
         generate(o).expect("valid options")
@@ -333,8 +355,8 @@ mod tests {
     fn passphrase_word_count_and_list() {
         let list = Wordlist::EffEnglish.words();
         for count in [4, 5, 10] {
-            let p = gen_ok(&phrase_opts(count, Separator::Hyphen, false, false)).password;
-            let parts: Vec<&str> = p.split('-').collect();
+            let p = gen_ok(&phrase_opts(count, Separator::Space, false, false)).password;
+            let parts: Vec<&str> = p.split(' ').collect();
             assert_eq!(parts.len(), count as usize);
             assert!(parts.iter().all(|w| list.contains(w)), "{}", p.as_str());
         }
@@ -343,7 +365,6 @@ mod tests {
     #[test]
     fn passphrase_separator_capitalize_number() {
         for (sep, ch) in [
-            (Separator::Hyphen, '-'),
             (Separator::Space, ' '),
             (Separator::Period, '.'),
             (Separator::Underscore, '_'),
@@ -351,6 +372,12 @@ mod tests {
         ] {
             let p = gen_ok(&phrase_opts(6, sep, false, false)).password;
             assert_eq!(p.matches(ch).count(), 5, "{}", p.as_str());
+        }
+        // Some EFF words contain a hyphen (e.g. "yo-yo"), so check the hyphen separator by
+        // segmenting the output back into exactly 6 list words instead of counting hyphens.
+        for _ in 0..200 {
+            let p = gen_ok(&phrase_opts(6, Separator::Hyphen, false, false)).password;
+            assert!(segments(&p, 6), "{}", p.as_str());
         }
         let list = Wordlist::EffEnglish.words();
         for _ in 0..50 {
@@ -381,8 +408,8 @@ mod tests {
     fn passphrase_bounds() {
         for count in [4u32, 10] {
             for num in [false, true] {
-                let p = gen_ok(&phrase_opts(count, Separator::Hyphen, true, num)).password;
-                assert_eq!(p.split('-').count(), count as usize);
+                let p = gen_ok(&phrase_opts(count, Separator::Space, true, num)).password;
+                assert_eq!(p.split(' ').count(), count as usize);
             }
         }
     }

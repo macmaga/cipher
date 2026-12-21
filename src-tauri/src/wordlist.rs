@@ -15,6 +15,8 @@ pub enum Wordlist {
 }
 
 /// Parses `<dice digits><TAB><word>` lines (tolerates `\r` and blank lines).
+// Hyphenated EFF words (drop-down, felt-tip, t-shirt, yo-yo) are kept on purpose: the list must
+// stay at exactly 7776 words for the entropy figure.
 fn parse(raw: &'static str) -> Vec<&'static str> {
     raw.lines()
         .filter_map(|line| line.split_whitespace().last())
