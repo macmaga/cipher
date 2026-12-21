@@ -5,6 +5,7 @@ import fr from "../../i18n/fr.json";
 import type { EntryDetail, EntryInput } from "../../lib/api";
 import { useClient } from "../../lib/ClientContext";
 import { errorMessage } from "../../lib/errors";
+import { hasCredentials } from "../../lib/url";
 import { Button } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
 import { TextArea } from "../ui/TextArea";
@@ -218,6 +219,11 @@ export function EntrySheet({ open, mode, onClose, onSaved }: EntrySheetProps) {
                 autoCapitalize="off"
                 inputMode="url"
               />
+              {hasCredentials(form.url) ? (
+                <p role="note" className={styles.urlWarning}>
+                  {fr.entry.urlCredentialsWarning}
+                </p>
+              ) : null}
               <TextField
                 label={fr.entry.username}
                 value={form.username}

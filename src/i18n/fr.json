@@ -62,6 +62,7 @@
     "text": "Texte",
     "tags": "Étiquettes",
     "tagsHint": "Séparées par des virgules",
+    "urlCredentialsWarning": "Cette adresse contient un identifiant ou un mot de passe. Méfiez-vous des liens trompeurs.",
     "favorite": "Favori",
     "save": "Enregistrer"
   },
@@ -120,7 +121,11 @@
     "loading": "Chargement…",
     "copyUsername": "Copier le nom d’utilisateur",
     "copyPassword": "Copier le mot de passe",
-    "openSite": "Ouvrir le site"
+    "openSite": "Ouvrir le site",
+    "openSiteTitle": "Ouvrir cette adresse ?",
+    "openSiteMessage": "Vérifiez le nom de domaine avant de continuer.",
+    "openSiteAnyway": "Ouvrir quand même",
+    "urlCredentialsWarning": "Cette adresse contient un identifiant ou un mot de passe. Méfiez-vous des liens trompeurs."
   },
   "toast": {
     "copied": "Copié · effacé du presse-papiers dans {seconds} s"

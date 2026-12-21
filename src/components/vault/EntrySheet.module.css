@@ -142,3 +142,11 @@
   border-radius: var(--radius-card);
   border: 0.5px solid var(--separator);
 }
+
+.urlWarning {
+  margin: 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--warning);
+  color: var(--text-primary);
+  font-size: var(--font-section);
+}

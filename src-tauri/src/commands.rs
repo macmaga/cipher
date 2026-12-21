@@ -355,14 +355,29 @@ pub async fn empty_trash(state: State<'_, SessionState>) -> Result<usize, Sessio
     call(&state.0, Activity::Touch, |s| s.empty_trash()).await
 }
 
-/// Generates a password or passphrase. Does not touch the session: usable while locked.
-#[tauri::command]
-pub fn generate_password(options: GeneratorOptions) -> Result<GeneratedDto, SessionError> {
-    let generated = generator::generate(&options)?;
-    Ok(GeneratedDto {
-        password: generated.password.to_string(),
-        entropy_bits: generated.entropy_bits,
+/// Generates a password and counts it as user activity (postpones the auto-lock). Works while
+/// locked too: the touch is harmless then.
+async fn generate_with_activity(
+    session: &Arc<Mutex<Session>>,
+    options: GeneratorOptions,
+) -> Result<GeneratedDto, SessionError> {
+    call(session, Activity::Touch, move |_| {
+        let generated = generator::generate(&options)?;
+        Ok(GeneratedDto {
+            password: generated.password.to_string(),
+            entropy_bits: generated.entropy_bits,
+        })
     })
+    .await
+}
+
+/// Generates a password or passphrase. Usable while locked; using it postpones the auto-lock.
+#[tauri::command]
+pub async fn generate_password(
+    state: State<'_, SessionState>,
+    options: GeneratorOptions,
+) -> Result<GeneratedDto, SessionError> {
+    generate_with_activity(&state.0, options).await
 }
 
 // ---------------------------------------------------------------------------
@@ -452,15 +467,28 @@ pub async fn copy_entry_field(
     copy_entry_field_with(&state.0, &clip.0, id, field, delay).await
 }
 
-/// Copies a generated password (already shown by the front). Does not touch the session.
+/// Counts the copy as activity first (session mutex released), then writes to the clipboard
+/// (clipboard mutex only): the lock order session, then clipboard, is never inverted.
+async fn copy_generated_with<B: ClipboardBackend + 'static>(
+    session: &Arc<Mutex<Session>>,
+    clip: &Arc<Mutex<ClipboardGuard<B>>>,
+    text: SecretText,
+    delay: Duration,
+) -> Result<CopyResult, SessionError> {
+    call(session, Activity::Touch, |_| Ok(())).await?;
+    copy_text_with(clip, text, delay).await
+}
+
+/// Copies a generated password (already shown by the front). Postpones the auto-lock.
 #[tauri::command]
 pub async fn copy_generated(
     app: AppHandle,
+    state: State<'_, SessionState>,
     clip: State<'_, ClipboardState>,
     text: SecretText,
 ) -> Result<CopyResult, SessionError> {
     let delay = clipboard_delay(&app).await;
-    copy_text_with(&clip.0, text, delay).await
+    copy_generated_with(&state.0, &clip.0, text, delay).await
 }
 
 /// Parses a website address: trimmed, `http`/`https` only, with a non-empty host. Anything else
@@ -470,6 +498,12 @@ pub fn validate_web_url(raw: &str) -> Option<url::Url> {
     let web = matches!(parsed.scheme(), "http" | "https");
     let has_host = parsed.host_str().is_some_and(|h| !h.is_empty());
     (web && has_host).then_some(parsed)
+}
+
+/// Whether the address embeds a user name or a password (`https://user:pw@host`), a classic
+/// look-alike trick. The front warns and asks confirmation; Rust still opens such addresses.
+pub fn url_has_credentials(url: &url::Url) -> bool {
+    !url.username().is_empty() || url.password().is_some()
 }
 
 /// Reads an entry's website from the vault and validates it. No url or a refused one:
@@ -748,6 +782,52 @@ mod tests {
         assert_eq!(result.clear_after_seconds, 45);
         let content = clipboard::acquire(&clip).backend_mut().content.clone();
         assert_eq!(content.as_deref(), Some("generated-pw"));
+    }
+
+    fn random_options() -> GeneratorOptions {
+        GeneratorOptions::Random {
+            length: 16,
+            lowercase: true,
+            uppercase: true,
+            digits: true,
+            symbols: false,
+            exclude_ambiguous: false,
+        }
+    }
+
+    #[test]
+    fn generate_password_touches_activity() {
+        let (_dir, shared) = idle_unlocked();
+        let generated =
+            tauri::async_runtime::block_on(generate_with_activity(&shared, random_options()))
+                .unwrap();
+        assert!(!generated.password.is_empty());
+        assert!(!acquire(&shared).unwrap().should_auto_lock(Instant::now()));
+    }
+
+    #[test]
+    fn copy_generated_touches_activity() {
+        let (_dir, shared) = idle_unlocked();
+        let clip = fake_clipboard();
+        tauri::async_runtime::block_on(copy_generated_with(
+            &shared,
+            &clip,
+            SecretText::new("generated-pw"),
+            DELAY,
+        ))
+        .unwrap();
+        assert!(!acquire(&shared).unwrap().should_auto_lock(Instant::now()));
+        let content = clipboard::acquire(&clip).backend_mut().content.clone();
+        assert_eq!(content.as_deref(), Some("generated-pw"));
+    }
+
+    #[test]
+    fn url_has_credentials_detects_user_and_password() {
+        let parse = |s: &str| url::Url::parse(s).unwrap();
+        assert!(url_has_credentials(&parse("https://user:pw@example.com")));
+        assert!(url_has_credentials(&parse("https://user@example.com")));
+        assert!(url_has_credentials(&parse("https://:pw@example.com")));
+        assert!(!url_has_credentials(&parse("https://example.com/a@b")));
     }
 
     #[test]

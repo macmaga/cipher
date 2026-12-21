@@ -446,6 +446,56 @@ describe("DetailPane guards", () => {
       await waitFor(() => expect(open).toHaveBeenCalledWith(entry.id));
     });
 
+    describe("url with credentials", () => {
+      const WARNING = "Cette adresse contient un identifiant ou un mot de passe";
+      async function withCredentialsUrl(client: ApiClient) {
+        return client.createEntry({
+          title: "Louche",
+          favorite: false,
+          tags: [],
+          folder: null,
+          fields: {
+            type: "login",
+            url: "https://banque.example@evil.example",
+            username: "u",
+            password: "p",
+            notes: "",
+          },
+        });
+      }
+
+      it("detail_warns_on_url_with_credentials", async () => {
+        const client = await seededClient();
+        await withCredentialsUrl(client);
+        renderPane(client);
+        await selectTitle("Louche");
+        expect((await screen.findByRole("note")).textContent).toContain(WARNING);
+        await selectTitle(BANQUE);
+        await screen.findByRole("heading", { name: BANQUE });
+        expect(screen.queryByRole("note")).toBeNull();
+      });
+
+      it("open_url_with_credentials_asks_confirmation", async () => {
+        const user = userEvent.setup();
+        const client = await seededClient();
+        const created = await withCredentialsUrl(client);
+        const open = vi.spyOn(client, "openEntryUrl");
+        renderPane(client);
+        await selectTitle("Louche");
+        await user.click(await screen.findByRole("button", { name: "Ouvrir le site" }));
+        const dialog = await screen.findByRole("dialog");
+        expect(dialog.textContent).toContain(WARNING);
+        expect(open).not.toHaveBeenCalled();
+        await user.click(within(dialog).getByRole("button", { name: "Annuler" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(open).not.toHaveBeenCalled();
+        await user.click(screen.getByRole("button", { name: "Ouvrir le site" }));
+        const again = await screen.findByRole("dialog");
+        await user.click(within(again).getByRole("button", { name: "Ouvrir quand même" }));
+        await waitFor(() => expect(open).toHaveBeenCalledWith(created.id));
+      });
+    });
+
     it("copy_error_shows_message", async () => {
       const user = userEvent.setup();
       const client = await seededClient();

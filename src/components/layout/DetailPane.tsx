@@ -11,22 +11,12 @@ import { Card, CardRow } from "../ui/Card";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { EmptyState } from "../ui/EmptyState";
 import { useToast } from "../ui/Toast";
+import { hasCredentials, isHttpUrl } from "../../lib/url";
 import { Avatar } from "./Avatar";
 import styles from "./DetailPane.module.css";
 
 const dateFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short" });
 const formatDate = (ms: number) => dateFormat.format(new Date(ms));
-
-/** Same rule as Rust: http/https with a host, surrounding spaces ignored. */
-function isHttpUrl(raw: string | null): boolean {
-  if (raw === null) return false;
-  try {
-    const u = new URL(raw.trim());
-    return (u.protocol === "http:" || u.protocol === "https:") && u.hostname !== "";
-  } catch {
-    return false;
-  }
-}
 
 function RowButton({
   label,
@@ -54,7 +44,7 @@ function RowButton({
   );
 }
 
-type Confirm = "delete" | "emptyTrash" | null;
+type Confirm = "delete" | "emptyTrash" | "openSite" | null;
 
 export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void }) {
   const client = useClient();
@@ -182,6 +172,17 @@ export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void })
   const dialogs = (
     <>
       <ConfirmDialog
+        open={confirm === "openSite"}
+        title={fr.detail.openSiteTitle}
+        message={`${fr.detail.urlCredentialsWarning} ${fr.detail.openSiteMessage}`}
+        confirmLabel={fr.detail.openSiteAnyway}
+        onConfirm={() => {
+          setConfirm(null);
+          void openSite();
+        }}
+        onCancel={() => setConfirm(null)}
+      />
+      <ConfirmDialog
         open={confirm === "delete"}
         title={fr.detail.deleteTitle}
         message={fr.detail.deleteMessage}
@@ -262,7 +263,9 @@ export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void })
                     <RowButton
                       label={fr.detail.openSite}
                       disabled={busy}
-                      onClick={() => void openSite()}
+                      onClick={() =>
+                        hasCredentials(detail.url) ? setConfirm("openSite") : void openSite()
+                      }
                     >
                       <ExternalLink size={14} aria-hidden="true" />
                     </RowButton>
@@ -271,6 +274,11 @@ export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void })
               >
                 {detail.url ?? "—"}
               </CardRow>
+              {hasCredentials(detail.url) ? (
+                <p role="note" className={styles.urlWarning}>
+                  {fr.detail.urlCredentialsWarning}
+                </p>
+              ) : null}
               <CardRow
                 label={fr.detail.username}
                 breakAnywhere

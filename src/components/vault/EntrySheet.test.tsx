@@ -334,3 +334,20 @@ describe("EntrySheet in-flight and edge cases", () => {
     expect(spy).not.toHaveBeenCalled();
   });
 });
+
+describe("EntrySheet url warning", () => {
+  it("entry_sheet_warns_on_url_with_credentials", async () => {
+    const client = await makeClient();
+    const spy = vi.spyOn(client, "createEntry");
+    const { onSaved } = setup(client);
+    expect(screen.queryByRole("note")).toBeNull();
+    await userEvent.type(screen.getByLabelText("Titre"), "Louche");
+    await userEvent.type(screen.getByLabelText("Site web"), "https://a.example@evil.example");
+    expect((await screen.findByRole("note")).textContent).toContain(
+      "Cette adresse contient un identifiant ou un mot de passe",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+  });
+});

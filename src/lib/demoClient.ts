@@ -1,6 +1,7 @@
 // In-memory client mimicking the Rust session rules, for tests and browser-only development.
 // Holds fake passwords in plain memory: never use it with real data.
 import type { ApiClient } from "./client";
+import { isHttpUrl } from "./url";
 import type {
   ApiError,
   ApiErrorCode,
@@ -96,16 +97,6 @@ function generateDemo(options: GeneratorOptions): { password: string; entropyBit
     entropyBits += Math.log2(10) + Math.log2(words);
   }
   return { password: parts.join(SEPARATORS[options.separator]), entropyBits };
-}
-
-function isHttpUrl(raw: string | null): boolean {
-  if (raw === null) return false;
-  try {
-    const u = new URL(raw.trim());
-    return (u.protocol === "http:" || u.protocol === "https:") && u.hostname !== "";
-  } catch {
-    return false;
-  }
 }
 
 function fail(code: ApiErrorCode, retryAfterMs?: number): never {
