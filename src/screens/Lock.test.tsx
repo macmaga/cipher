@@ -28,6 +28,12 @@ async function attempt(value: string) {
   await act(() => vi.advanceTimersByTimeAsync(0));
 }
 
+// Mirrors the serialized Tauri error shape (a plain object, not an Error).
+function rejectWith(value: object): Promise<never> {
+  // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
+  return Promise.reject(value);
+}
+
 afterEach(() => {
   vi.useRealTimers();
 });
@@ -90,7 +96,7 @@ describe("Lock", () => {
     const client: ApiClient = {
       ...base,
       unlockVault: () =>
-        Promise.reject({
+        rejectWith({
           code: "too_many_attempts",
           message: "Trop de tentatives",
           retryAfterMs: 2500,
@@ -107,7 +113,7 @@ describe("Lock", () => {
     const base = createDemoClient({ password: PASSWORD, delayMs: 0 });
     const client: ApiClient = {
       ...base,
-      unlockVault: () => Promise.reject({ code: "too_many_attempts", message: "Trop" }),
+      unlockVault: () => rejectWith({ code: "too_many_attempts", message: "Trop" }),
     };
     setup(client);
     await attempt("whatever");
