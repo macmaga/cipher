@@ -22,6 +22,8 @@ export function filterEntries(list: EntrySummary[], filter: Filter): EntrySummar
   }
 }
 
+const COLLATOR = new Intl.Collator("fr", { sensitivity: "base" });
+
 function normalize(s: string): string {
   return s.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
 }
@@ -38,8 +40,7 @@ export function searchEntries(list: EntrySummary[], query: string): EntrySummary
 export function sortEntries(list: EntrySummary[], sort: SortKey): EntrySummary[] {
   const copy = [...list];
   if (sort === "updated") return copy.sort((a, b) => b.updatedAt - a.updatedAt);
-  const collator = new Intl.Collator("fr", { sensitivity: "base" });
-  return copy.sort((a, b) => collator.compare(a.title, b.title));
+  return copy.sort((a, b) => COLLATOR.compare(a.title, b.title));
 }
 
 export function countByFilter(

@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useReducer,
   type ReactNode,
 } from "react";
@@ -79,17 +80,30 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   const client = useClient();
   const [state, dispatch] = useReducer(vaultReducer, initialVaultState);
 
-  const handleLocked = useCallback(() => dispatch({ type: "locked" }), []);
+  // Bumped on every lock: results of calls started before it are discarded.
+  const generation = useRef(0);
+
+  const handleLocked = useCallback(() => {
+    generation.current += 1;
+    dispatch({ type: "locked" });
+  }, []);
   const refreshStatus = useCallback(async () => {
-    dispatch({ type: "status", status: await client.vaultStatus() });
+    const gen = generation.current;
+    const status = await client.vaultStatus();
+    if (gen === generation.current) dispatch({ type: "status", status });
   }, [client]);
   const refreshEntries = useCallback(async () => {
-    dispatch({ type: "entries", entries: await client.listEntries() });
+    const gen = generation.current;
+    const entries = await client.listEntries();
+    if (gen === generation.current) dispatch({ type: "entries", entries });
   }, [client]);
   const lock = useCallback(async () => {
-    await client.lockVault();
-    dispatch({ type: "locked" });
-  }, [client]);
+    try {
+      await client.lockVault();
+    } finally {
+      handleLocked();
+    }
+  }, [client, handleLocked]);
   const select = useCallback((id: string | null) => dispatch({ type: "select", id }), []);
   const setFilter = useCallback((filter: Filter) => dispatch({ type: "filter", filter }), []);
   const setQuery = useCallback((query: string) => dispatch({ type: "query", query }), []);
@@ -98,10 +112,15 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     let unlisten: (() => void) | null = null;
-    void client.onVaultLocked(handleLocked).then((fn) => {
-      if (cancelled) fn();
-      else unlisten = fn;
-    });
+    client
+      .onVaultLocked(handleLocked)
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlisten = fn;
+      })
+      .catch(() => {
+        // No event channel available: the explicit lock() path still clears state.
+      });
     return () => {
       cancelled = true;
       unlisten?.();

@@ -161,6 +161,7 @@ export function createDemoClient(options: DemoOptions = {}): ApiClient {
         status = "unlocked";
       }),
     lockVault: () => call(lock),
+    // Approximation: the demo has no backups, so this only re-locks an existing vault.
     restoreBackup: () =>
       call(() => {
         if (masterPassword === null) fail("no_vault");
