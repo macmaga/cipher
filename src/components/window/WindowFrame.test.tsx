@@ -14,6 +14,7 @@ afterAll(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 function mockReducedMotion(reduce: boolean) {
@@ -99,20 +100,24 @@ describe("WindowFrame", () => {
   });
 
   it("restores content when minimize fails", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     const { spies, frame, user } = setup();
     spies.minimize.mockRejectedValueOnce(new Error("boom"));
     await user.click(screen.getByRole("button", { name: "Réduire" }));
     await waitFor(() => expect(spies.minimize).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(consoleError).toHaveBeenCalled());
     await waitFor(() => expect(frame.style.opacity).toBe("1"));
     await user.click(screen.getByRole("button", { name: "Réduire" }));
     await waitFor(() => expect(spies.minimize).toHaveBeenCalledTimes(2));
   });
 
   it("recovers when close fails", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     const { spies, frame, user } = setup();
     spies.close.mockRejectedValueOnce(new Error("boom"));
     await user.click(screen.getByRole("button", { name: "Fermer" }));
     await waitFor(() => expect(spies.close).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(consoleError).toHaveBeenCalled());
     await waitFor(() => expect(frame.style.opacity).toBe("1"));
     await user.click(screen.getByRole("button", { name: "Fermer" }));
     await waitFor(() => expect(spies.close).toHaveBeenCalledTimes(2));

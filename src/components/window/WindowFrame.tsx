@@ -102,8 +102,8 @@ export function WindowFrame({
       return; // window is closing: keep ignoring further clicks
     } catch (e) {
       console.error("close failed", e);
-      await play("restore");
       exiting.current = false;
+      await play("restore");
     }
   }
 
@@ -117,6 +117,7 @@ export function WindowFrame({
     } catch (e) {
       console.error("minimize failed", e);
       minimized.current = false;
+      exiting.current = false;
       await play("restore");
     } finally {
       exiting.current = false;
