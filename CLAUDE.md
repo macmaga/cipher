@@ -19,8 +19,9 @@ propre coffre. Propriétaire : Macmaga (francophone).
 - `pnpm tauri dev` — app en développement
 - `pnpm dev` — **mode démo** : ouvre l'app dans un navigateur avec un faux coffre et des données
   fictives (`createDemoClient`, mot de passe affiché dans la console). Chargé par `import()`
-  seulement si `!isTauri() && import.meta.env.DEV` : **jamais dans le build de production**
-  (vérifier : `pnpm build` puis `grep -rl "Exemple" dist/` ⇒ rien).
+  seulement si `!isTauri() && import.meta.env.DEV` : **jamais dans le build de production**.
+  `?demo=new` démarre sur l'écran de bienvenue, `?demo=locked` sur l'écran de verrouillage
+  (vérifier : `pnpm build` puis `grep -rl "(exemple)" dist/` ⇒ rien).
 - `pnpm tauri build` — build de production
 - `pnpm test` — tests front (Vitest) ; `pnpm rust:test` — tests Rust
 - `pnpm lint` / `pnpm format` / `pnpm format:check` / `pnpm typecheck` — qualité front
