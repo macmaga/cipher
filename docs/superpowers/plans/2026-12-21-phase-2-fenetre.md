@@ -193,7 +193,7 @@ it("does not render HTML traffic lights on macOS", ...)                        /
 - Consumes: commandes `get_window_style`, `set_window_style`, `restart_app` (Task 4) ; `WindowFrame` prop `windowStyle` (Task 3).
 - Produces:
   - `type WindowStyle = "transparent" | "opaque"` ; `interface WindowStyleApi { get(): Promise<WindowStyle>; set(style: WindowStyle): Promise<boolean>; restart(): Promise<void>; }` ; `createWindowStyleApi(): WindowStyleApi` (via `invoke` si `isTauri()`, sinon no-op : `get` → `"opaque"`, `set` → `false`) ; `toggleStyle(s: WindowStyle): WindowStyle`.
-  - `isWindowStyleShortcut(e: KeyboardEvent): boolean` — `Ctrl+Alt+Shift+W` (sur macOS `Cmd` remplace `Ctrl`), insensible à la casse de la touche.
+  - `isWindowStyleShortcut(e: KeyboardEvent): boolean` — `Ctrl+Alt+Shift+W` (sur macOS `Cmd+Ctrl+Shift+W`, sans Alt : Option modifie `e.key`), insensible à la casse de la touche.
   - `<RestartBanner onRestart: () => void onDismiss: () => void />` — texte « Redémarrer pour appliquer », boutons « Redémarrer » et « Plus tard » ; rôle `status`.
   - `fr.json` : clés `windowStyle.restartToApply`, `windowStyle.restart`, `windowStyle.later`.
 
@@ -223,7 +223,7 @@ it("App does not show the banner when no restart is required", ...)             
 - Consumes: `create_main_window` macOS (Task 4).
 
 - [ ] **Step 1:** Workflow `workflow_dispatch` uniquement, `permissions: contents: read`, `macos-latest`, cibles Rust `aarch64-apple-darwin` + `x86_64-apple-darwin`, `pnpm install --frozen-lockfile`, `pnpm tauri build --target universal-apple-darwin --bundles app`, archive `tar` de `Cipher.app`, `actions/upload-artifact@v4` (`cipher-macos-preview`, rétention 7 jours). Ajouter `bundle.macOS.signingIdentity: "-"` dans `tauri.macos.conf.json`.
-- [ ] **Step 2:** `docs/test-macos.md` (français) : lancer le workflow depuis l'onglet Actions, télécharger l'artefact, décompresser, `xattr -cr Cipher.app`, ouvrir ; vérifier feux natifs alignés, déplacement, double-clic, animations, bascule de style (`Cmd+Alt+Shift+W` puis redémarrer).
+- [ ] **Step 2:** `docs/test-macos.md` (français) : lancer le workflow depuis l'onglet Actions, télécharger l'artefact, décompresser, `xattr -cr Cipher.app`, ouvrir ; vérifier feux natifs alignés, déplacement, double-clic, animations, bascule de style (`Cmd+Ctrl+Shift+W` puis redémarrer).
 - [ ] **Step 3:** `pnpm format:check` → vert. Commit `ci: add manual macOS preview build`. **Ne pas lancer le workflow.**
 
 ## Fin de phase

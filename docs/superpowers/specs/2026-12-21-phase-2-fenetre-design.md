@@ -31,7 +31,7 @@ de coffre dans cette phase.
     fidèle au style Mac.
   - **Changer de style** demande un redémarrage : bandeau « Redémarrer pour appliquer » avec un
     bouton qui relance l'app.
-  - **Test temporaire** : raccourci `Ctrl+Alt+Shift+W` (bascule le réglage et affiche le bandeau).
+  - **Test temporaire** : raccourci `Ctrl+Alt+Shift+W` (sur macOS `Cmd+Ctrl+Shift+W`, car Option modifie la touche) : bascule le réglage et affiche le bandeau.
     Le vrai contrôle ira dans le panneau Apparence en phase 7, qui supprimera ce raccourci.
 - **Flou** : option native Tauri 2 `windowEffects` — la crate `window-vibrancy` n'est pas utilisée.
 - **Effet génie** : version simplifiée du prompt (scaleX 1→0.3, scaleY 1→0.05, translateY, opacité,

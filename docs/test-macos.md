@@ -49,7 +49,7 @@ Cochez chaque point et notez ce qui ne va pas.
 - [ ] On déplace la fenêtre en faisant glisser la barre du haut.
 - [ ] Un double-clic sur la barre du haut agrandit ou restaure la fenêtre.
 - [ ] Les animations à l'ouverture et à la fermeture de la fenêtre sont fluides.
-- [ ] Le raccourci **Cmd+Alt+Shift+W** fait apparaître un bandeau « Redémarrer pour appliquer » : cliquez sur « Redémarrer ». Après le redémarrage, le style passe de Transparent à Opaque (ou l'inverse). Essayez dans les deux sens et comparez l'aspect.
+- [ ] Le raccourci **Cmd+Ctrl+Shift+W** fait apparaître un bandeau « Redémarrer pour appliquer » : cliquez sur « Redémarrer ». Après le redémarrage, le style passe de Transparent à Opaque (ou l'inverse). Essayez dans les deux sens et comparez l'aspect.
 - [ ] Après avoir redimensionné et déplacé la fenêtre, puis quitté et relancé Cipher, la taille et la position sont retrouvées.
 
 Par défaut, sur Mac, le style est Transparent.

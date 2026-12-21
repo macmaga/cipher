@@ -30,7 +30,8 @@ export function toggleStyle(s: WindowStyle): WindowStyle {
 }
 
 // TEMPORARY (phase 2): replaced by the Appearance panel in phase 7
+// Windows/Linux: Ctrl+Alt+Shift+W. macOS: Cmd+Ctrl+Shift+W (Option rewrites `e.key`, so it is avoided).
 export function isWindowStyleShortcut(e: KeyboardEvent): boolean {
-  const primary = currentPlatform() === "macos" ? e.metaKey : e.ctrlKey;
-  return primary && e.altKey && e.shiftKey && e.key.toLowerCase() === "w";
+  if (e.key.toLowerCase() !== "w" || !e.shiftKey) return false;
+  return currentPlatform() === "macos" ? e.metaKey && e.ctrlKey : e.ctrlKey && e.altKey;
 }
