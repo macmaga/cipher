@@ -5,6 +5,7 @@
 //! no secret and no path, only a stable code and a generic French message.
 
 use crate::format::VaultError;
+use crate::preferences::{Accent, Background, CloseBehavior, Theme, WindowStyle};
 use crate::vault::{Entry, EntryKind, SecretText};
 use serde::ser::SerializeStruct;
 use serde::{Deserialize, Serialize, Serializer};
@@ -15,6 +16,27 @@ use uuid::Uuid;
 pub enum EntryKindTag {
     Login,
     SecureNote,
+}
+
+/// Effective preferences sent to the front (defaults filled in, no path, no secret).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreferencesDto {
+    pub theme: Theme,
+    pub accent: Accent,
+    pub background: Background,
+    pub window_style: WindowStyle,
+    pub close_behavior: CloseBehavior,
+    pub lock_on_minimize: bool,
+    pub auto_lock_minutes: u32,
+    pub clipboard_clear_seconds: u32,
+}
+
+/// Application name and version, for the "About" tab.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AppInfoDto {
+    pub name: String,
+    pub version: String,
 }
 
 /// Generated secret sent to the front for display or copy (the user asked for it).

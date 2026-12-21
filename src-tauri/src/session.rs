@@ -193,6 +193,11 @@ impl Session {
         self.last_activity = now;
     }
 
+    /// Applies a new inactivity delay at once (the timer itself is not reset).
+    pub fn set_auto_lock_after(&mut self, after: Duration) {
+        self.auto_lock_after = after;
+    }
+
     pub fn should_auto_lock(&self, now: Instant) -> bool {
         self.vault.is_some()
             && now.saturating_duration_since(self.last_activity) >= self.auto_lock_after
@@ -683,6 +688,17 @@ mod tests {
         s.create(&pw("correct horse"), t0).unwrap();
         assert!(!s.should_auto_lock(t0 + TIMEOUT - Duration::from_secs(1)));
         assert!(s.should_auto_lock(t0 + TIMEOUT));
+    }
+
+    #[test]
+    fn update_auto_lock_applies_to_session() {
+        let dir = TempDir::new().unwrap();
+        let t0 = Instant::now();
+        let mut s = new_session(&dir, t0);
+        s.create(&pw("correct horse"), t0).unwrap();
+        assert!(!s.should_auto_lock(t0 + Duration::from_secs(61)));
+        s.set_auto_lock_after(Duration::from_secs(60));
+        assert!(s.should_auto_lock(t0 + Duration::from_secs(61)));
     }
 
     #[test]

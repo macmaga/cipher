@@ -10,8 +10,10 @@ import type {
   EntrySummary,
   GeneratorOptions,
   HistoryStamp,
+  Preferences,
   VaultStatus,
 } from "./api";
+import { AUTO_LOCK_CHOICES, CLIPBOARD_CLEAR_CHOICES } from "./api";
 
 export interface DemoOptions {
   /** When given, a vault with this master password already exists (locked). */
@@ -126,6 +128,16 @@ export function createDemoClient(options: DemoOptions = {}): ApiClient {
   let nextId = 1;
   const entries = new Map<string, Stored>();
   const listeners = new Set<() => void>();
+  let preferences: Preferences = {
+    theme: "system",
+    accent: "blue",
+    background: "default",
+    windowStyle: "opaque",
+    closeBehavior: "quit",
+    lockOnMinimize: false,
+    autoLockMinutes: 5,
+    clipboardClearSeconds: 30,
+  };
 
   const wait = () =>
     delayMs > 0 ? new Promise<void>((r) => setTimeout(r, delayMs)) : Promise.resolve();
@@ -339,6 +351,38 @@ export function createDemoClient(options: DemoOptions = {}): ApiClient {
         requireUnlocked();
         if (!isHttpUrl(find(id).summary.url)) fail("invalid_input");
       }),
+    // Simulated, like the Rust validation: nothing is persisted outside memory.
+    getPreferences: () => call(() => ({ ...preferences })),
+    updatePreferences: (patch) =>
+      call(() => {
+        const next = { ...preferences };
+        for (const [key, value] of Object.entries(patch)) {
+          if (value !== undefined) Object.assign(next, { [key]: value });
+        }
+        const enums: Record<string, readonly string[]> = {
+          theme: ["system", "light", "dark"],
+          accent: ["blue", "graphite", "green", "orange", "red", "pink", "teal"],
+          background: ["default", "mist", "slate", "sand", "forest", "dawn"],
+          closeBehavior: ["quit", "hide"],
+        };
+        for (const [key, allowed] of Object.entries(enums)) {
+          if (!allowed.includes(next[key as keyof Preferences] as string)) fail("invalid_input");
+        }
+        if (typeof next.lockOnMinimize !== "boolean") fail("invalid_input");
+        if (!(AUTO_LOCK_CHOICES as readonly number[]).includes(next.autoLockMinutes)) {
+          fail("invalid_input");
+        }
+        if (!(CLIPBOARD_CLEAR_CHOICES as readonly number[]).includes(next.clipboardClearSeconds)) {
+          fail("invalid_input");
+        }
+        preferences = next;
+        return { ...preferences };
+      }),
+    appInfo: () => call(() => ({ name: "Cipher", version: "0.0.0-demo" })),
+    vaultLocation: () =>
+      call(() => "C:\\Utilisateurs\\exemple\\AppData\\Roaming\\com.macmaga.cipher"),
+    openVaultFolder: () => call(() => undefined),
+    openSourcePage: () => call(() => undefined),
     onVaultLocked: (cb) => {
       listeners.add(cb);
       return Promise.resolve(() => {

@@ -1,5 +1,7 @@
-//! Persisted user preferences (window style, auto-lock delay, clipboard clearing delay).
+//! Persisted user preferences (appearance, window style, close behaviour, auto-lock and
+//! clipboard delays). Loading never fails: unknown or malformed values fall back to defaults.
 
+use crate::dto::{PreferencesDto, SessionError};
 use serde::{Deserialize, Deserializer, Serialize};
 use std::fs;
 use std::io::Write;
@@ -36,8 +38,61 @@ impl WindowStyle {
     }
 }
 
+#[derive(Serialize, Deserialize, Default, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+#[derive(Serialize, Deserialize, Default, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Accent {
+    #[default]
+    Blue,
+    Graphite,
+    Green,
+    Orange,
+    Red,
+    Pink,
+    Teal,
+}
+
+#[derive(Serialize, Deserialize, Default, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Background {
+    #[default]
+    Default,
+    Mist,
+    Slate,
+    Sand,
+    Forest,
+    Dawn,
+}
+
+/// What the red window button does: quit the app or hide it in the notification area.
+#[derive(Serialize, Deserialize, Default, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum CloseBehavior {
+    #[default]
+    Quit,
+    Hide,
+}
+
 #[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq, Eq)]
 pub struct Preferences {
+    #[serde(default, deserialize_with = "lenient")]
+    pub theme: Option<Theme>,
+    #[serde(default, deserialize_with = "lenient")]
+    pub accent: Option<Accent>,
+    #[serde(default, deserialize_with = "lenient")]
+    pub background: Option<Background>,
+    #[serde(default, deserialize_with = "lenient")]
+    pub close_behavior: Option<CloseBehavior>,
+    #[serde(default, deserialize_with = "lenient")]
+    pub lock_on_minimize: Option<bool>,
     #[serde(default, deserialize_with = "lenient")]
     pub window_style: Option<WindowStyle>,
     /// Inactivity delay before the vault locks itself. `None` or 0 means the default.
@@ -58,7 +113,27 @@ pub const DEFAULT_CLIPBOARD_CLEAR_SECONDS: u32 = 30;
 pub const MIN_CLIPBOARD_CLEAR_SECONDS: u32 = 5;
 pub const MAX_CLIPBOARD_CLEAR_SECONDS: u32 = 600;
 
+/// Auto-lock delays (minutes) and clipboard clearing delays (seconds) the UI offers and
+/// `update_preferences` accepts. A stored in-bounds value outside these still loads.
+pub const AUTO_LOCK_CHOICES: [u32; 7] = [1, 2, 5, 10, 15, 30, 60];
+pub const CLIPBOARD_CLEAR_CHOICES: [u32; 4] = [10, 30, 60, 120];
+
 impl Preferences {
+    pub fn to_dto(&self) -> PreferencesDto {
+        PreferencesDto {
+            theme: self.theme.unwrap_or_default(),
+            accent: self.accent.unwrap_or_default(),
+            background: self.background.unwrap_or_default(),
+            window_style: self.window_style_or_default(),
+            close_behavior: self.close_behavior.unwrap_or_default(),
+            lock_on_minimize: self.lock_on_minimize.unwrap_or(false),
+            auto_lock_minutes: u32::try_from(self.auto_lock_after().as_secs() / 60)
+                .unwrap_or(DEFAULT_AUTO_LOCK_MINUTES),
+            clipboard_clear_seconds: u32::try_from(self.clipboard_clear_after().as_secs())
+                .unwrap_or(DEFAULT_CLIPBOARD_CLEAR_SECONDS),
+        }
+    }
+
     pub fn window_style_or_default(&self) -> WindowStyle {
         self.window_style
             .unwrap_or_else(WindowStyle::platform_default)
@@ -79,6 +154,89 @@ impl Preferences {
         };
         Duration::from_secs(u64::from(seconds))
     }
+}
+
+/// One field of a patch: absent (or null), present but invalid, or a valid value.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub enum Field<T> {
+    #[default]
+    Absent,
+    Invalid,
+    Value(T),
+}
+
+impl<'de, T: serde::de::DeserializeOwned> Deserialize<'de> for Field<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        if value.is_null() {
+            return Ok(Field::Absent);
+        }
+        Ok(serde_json::from_value(value).map_or(Field::Invalid, Field::Value))
+    }
+}
+
+impl<T: Copy> Field<T> {
+    fn validated(&self, valid: impl FnOnce(&T) -> bool) -> Result<Option<T>, SessionError> {
+        match self {
+            Field::Absent => Ok(None),
+            Field::Value(v) if valid(v) => Ok(Some(*v)),
+            _ => Err(SessionError::InvalidInput),
+        }
+    }
+}
+
+/// Partial update sent by the front. Window style is not part of it: it keeps its own
+/// "restart to apply" command (`set_window_style`).
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreferencesPatch {
+    #[serde(default)]
+    pub theme: Field<Theme>,
+    #[serde(default)]
+    pub accent: Field<Accent>,
+    #[serde(default)]
+    pub background: Field<Background>,
+    #[serde(default)]
+    pub close_behavior: Field<CloseBehavior>,
+    #[serde(default)]
+    pub lock_on_minimize: Field<bool>,
+    #[serde(default)]
+    pub auto_lock_minutes: Field<u32>,
+    #[serde(default)]
+    pub clipboard_clear_seconds: Field<u32>,
+}
+
+impl Preferences {
+    /// Validates the whole patch first, then applies it: an invalid patch changes nothing.
+    pub fn apply(&mut self, patch: &PreferencesPatch) -> Result<(), SessionError> {
+        let theme = patch.theme.validated(|_| true)?;
+        let accent = patch.accent.validated(|_| true)?;
+        let background = patch.background.validated(|_| true)?;
+        let close_behavior = patch.close_behavior.validated(|_| true)?;
+        let lock_on_minimize = patch.lock_on_minimize.validated(|_| true)?;
+        let minutes = patch
+            .auto_lock_minutes
+            .validated(|m| AUTO_LOCK_CHOICES.contains(m))?;
+        let seconds = patch
+            .clipboard_clear_seconds
+            .validated(|s| CLIPBOARD_CLEAR_CHOICES.contains(s))?;
+        self.theme = theme.or(self.theme);
+        self.accent = accent.or(self.accent);
+        self.background = background.or(self.background);
+        self.close_behavior = close_behavior.or(self.close_behavior);
+        self.lock_on_minimize = lock_on_minimize.or(self.lock_on_minimize);
+        self.auto_lock_minutes = minutes.or(self.auto_lock_minutes);
+        self.clipboard_clear_seconds = seconds.or(self.clipboard_clear_seconds);
+        Ok(())
+    }
+}
+
+/// Loads, applies the patch and writes atomically. Returns the effective preferences.
+pub fn update_file(path: &Path, patch: &PreferencesPatch) -> Result<PreferencesDto, SessionError> {
+    let mut prefs = load(path);
+    prefs.apply(patch)?;
+    save(path, &prefs).map_err(|_| SessionError::SaveFailed)?;
+    Ok(prefs.to_dto())
 }
 
 /// Unknown or malformed values become `None` instead of failing the whole file.
@@ -253,6 +411,98 @@ mod tests {
         let prefs = load(&path);
         assert_eq!(prefs.window_style, Some(WindowStyle::Opaque));
         assert_eq!(prefs.auto_lock_minutes, None);
+    }
+
+    #[test]
+    fn preferences_defaults() {
+        let dto = Preferences::default().to_dto();
+        assert_eq!(dto.theme, Theme::System);
+        assert_eq!(dto.accent, Accent::Blue);
+        assert_eq!(dto.background, Background::Default);
+        assert_eq!(dto.window_style, WindowStyle::platform_default());
+        assert_eq!(dto.close_behavior, CloseBehavior::Quit);
+        assert!(!dto.lock_on_minimize);
+        assert_eq!(dto.auto_lock_minutes, 5);
+        assert_eq!(dto.clipboard_clear_seconds, 30);
+        let json = serde_json::to_value(dto).unwrap();
+        assert_eq!(json["closeBehavior"], "quit");
+        assert_eq!(json["lockOnMinimize"], false);
+        assert_eq!(json["autoLockMinutes"], 5);
+    }
+
+    #[test]
+    fn corrupt_or_old_preferences_fall_back_to_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("preferences.json");
+        for text in [
+            "{not json",
+            "",
+            "[]",
+            r#"{"theme":"neon","accent":"violet","background":3,"close_behavior":"explode","lock_on_minimize":"yes"}"#,
+            r#"{"window_style":"opaque","auto_lock_minutes":15,"clipboard_clear_seconds":60}"#,
+        ] {
+            fs::write(&path, text).unwrap();
+            let dto = load(&path).to_dto();
+            assert_eq!(dto.theme, Theme::System, "{text}");
+            assert_eq!(dto.accent, Accent::Blue, "{text}");
+            assert_eq!(dto.background, Background::Default, "{text}");
+            assert_eq!(dto.close_behavior, CloseBehavior::Quit, "{text}");
+            assert!(!dto.lock_on_minimize, "{text}");
+        }
+        // The last file is a phase 6 file: it keeps its values.
+        let dto = load(&path).to_dto();
+        assert_eq!(dto.window_style, WindowStyle::Opaque);
+        assert_eq!(dto.auto_lock_minutes, 15);
+        assert_eq!(dto.clipboard_clear_seconds, 60);
+    }
+
+    fn patch(json: &str) -> PreferencesPatch {
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn update_preferences_validates_and_persists() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("preferences.json");
+        let dto = update_file(
+            &path,
+            &patch(
+                r#"{"theme":"dark","accent":"teal","background":"dawn","closeBehavior":"hide","lockOnMinimize":true,"autoLockMinutes":15,"clipboardClearSeconds":120}"#,
+            ),
+        )
+        .unwrap();
+        assert_eq!(dto.theme, Theme::Dark);
+        assert_eq!(dto.auto_lock_minutes, 15);
+        // Read back from disk (atomic write, no temp file left).
+        let back = load(&path).to_dto();
+        assert_eq!(back, dto);
+        assert_eq!(back.accent, Accent::Teal);
+        assert_eq!(back.background, Background::Dawn);
+        assert_eq!(back.close_behavior, CloseBehavior::Hide);
+        assert!(back.lock_on_minimize);
+        assert_eq!(back.clipboard_clear_seconds, 120);
+        assert!(!path.with_extension("json.tmp").exists());
+
+        // A partial patch only changes what it names.
+        let dto = update_file(&path, &patch(r#"{"theme":"light"}"#)).unwrap();
+        assert_eq!(dto.theme, Theme::Light);
+        assert_eq!(dto.accent, Accent::Teal);
+
+        // Invalid values are refused and leave the file untouched.
+        let before = fs::read_to_string(&path).unwrap();
+        for bad in [
+            r#"{"autoLockMinutes":3}"#,
+            r#"{"autoLockMinutes":0}"#,
+            r#"{"clipboardClearSeconds":45}"#,
+            r#"{"theme":"neon"}"#,
+            r#"{"accent":7}"#,
+            r#"{"lockOnMinimize":"yes"}"#,
+            r#"{"theme":"dark","autoLockMinutes":3}"#,
+        ] {
+            let err = update_file(&path, &patch(bad)).unwrap_err();
+            assert_eq!(err.code(), "invalid_input", "{bad}");
+        }
+        assert_eq!(fs::read_to_string(&path).unwrap(), before);
     }
 
     #[test]

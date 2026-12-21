@@ -138,6 +138,44 @@ export const openEntryUrl = (id: string) => invoke<void>("open_entry_url", { id 
 export const getWindowStyle = () => invoke<WindowStyle>("get_window_style");
 export const setWindowStyle = (style: WindowStyle) =>
   invoke<boolean>("set_window_style", { style });
+export type ThemeChoice = "system" | "light" | "dark";
+export type AccentChoice = "blue" | "graphite" | "green" | "orange" | "red" | "pink" | "teal";
+export type BackgroundChoice = "default" | "mist" | "slate" | "sand" | "forest" | "dawn";
+export type CloseBehavior = "quit" | "hide";
+
+/** Choices offered for the auto-lock delay (minutes) and the clipboard clearing delay (seconds). */
+export const AUTO_LOCK_CHOICES = [1, 2, 5, 10, 15, 30, 60] as const;
+export const CLIPBOARD_CLEAR_CHOICES = [10, 30, 60, 120] as const;
+
+/** Effective preferences (defaults filled in by Rust). */
+export interface Preferences {
+  theme: ThemeChoice;
+  accent: AccentChoice;
+  background: BackgroundChoice;
+  windowStyle: WindowStyle;
+  closeBehavior: CloseBehavior;
+  lockOnMinimize: boolean;
+  autoLockMinutes: number;
+  clipboardClearSeconds: number;
+}
+
+/** Partial update. The window style is changed with `setWindowStyle` (restart to apply). */
+export type PreferencesPatch = Partial<Omit<Preferences, "windowStyle">>;
+
+export interface AppInfo {
+  name: string;
+  version: string;
+}
+
+export const getPreferences = () => invoke<Preferences>("get_preferences");
+export const updatePreferences = (patch: PreferencesPatch) =>
+  invoke<Preferences>("update_preferences", { patch });
+export const appInfo = () => invoke<AppInfo>("app_info");
+export const vaultLocation = () => invoke<string>("vault_location");
+/** Rust opens its own data folder / the project page: no path or URL comes from the front. */
+export const openVaultFolder = () => invoke<void>("open_vault_folder");
+export const openSourcePage = () => invoke<void>("open_source_page");
+
 export const restartApp = () => invoke<void>("restart_app");
 
 export function onVaultLocked(cb: () => void): Promise<() => void> {

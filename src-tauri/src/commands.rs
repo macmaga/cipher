@@ -17,11 +17,11 @@
 
 use crate::clipboard::{self, ClipboardBackend, ClipboardGuard, ClipboardState};
 use crate::dto::{
-    CopyField, CopyResult, EntryDetail, EntryInput, EntrySummary, GeneratedDto, SessionError,
-    VaultStatus,
+    AppInfoDto, CopyField, CopyResult, EntryDetail, EntryInput, EntrySummary, GeneratedDto,
+    PreferencesDto, SessionError, VaultStatus,
 };
 use crate::generator::{self, GeneratorOptions};
-use crate::preferences::{self, Preferences, WindowStyle};
+use crate::preferences::{self, Preferences, PreferencesPatch, WindowStyle};
 use crate::session::{self, Session};
 use crate::vault::{SecretText, now_millis};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -59,6 +59,88 @@ pub fn set_window_style(
     preferences::save(&path, &prefs)
         .map_err(|_| "Impossible d'enregistrer la préférence".to_string())?;
     Ok(style.effective() != current.0)
+}
+
+/// Repository page opened by `open_source_page` (fixed in Rust, never given by the front).
+pub const SOURCE_PAGE_URL: &str = "https://github.com/macmaga/cipher";
+
+#[tauri::command]
+pub async fn get_preferences(app: AppHandle) -> PreferencesDto {
+    let path = preferences::preferences_path(&app);
+    tauri::async_runtime::spawn_blocking(move || preferences::load(&path).to_dto())
+        .await
+        .unwrap_or_else(|_| Preferences::default().to_dto())
+}
+
+/// Validates and persists a partial update, then applies the auto-lock delay to the live
+/// session. Window style is changed through `set_window_style` (restart to apply).
+#[tauri::command]
+pub async fn update_preferences(
+    app: AppHandle,
+    state: State<'_, SessionState>,
+    patch: PreferencesPatch,
+) -> Result<PreferencesDto, SessionError> {
+    let path = preferences::preferences_path(&app);
+    let (dto, auto_lock) = tauri::async_runtime::spawn_blocking(move || {
+        let dto = preferences::update_file(&path, &patch)?;
+        Ok::<_, SessionError>((dto, preferences::load(&path).auto_lock_after()))
+    })
+    .await
+    .map_err(|_| SessionError::SaveFailed)??;
+    call(&state.0, Activity::Touch, move |s| {
+        s.set_auto_lock_after(auto_lock);
+        Ok(())
+    })
+    .await?;
+    Ok(dto)
+}
+
+#[tauri::command]
+pub fn app_info(app: AppHandle) -> AppInfoDto {
+    let info = app.package_info();
+    AppInfoDto {
+        name: info.name.clone(),
+        version: info.version.to_string(),
+    }
+}
+
+/// Where the vault lives (the app data directory), shown in the settings.
+#[tauri::command]
+pub fn vault_location(app: AppHandle) -> Result<String, SessionError> {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|_| SessionError::ReadFailed)?;
+    Ok(dir.display().to_string())
+}
+
+/// Opens the data folder in the file manager (path fixed in Rust, no `opener:*` for the front).
+#[tauri::command]
+pub async fn open_vault_folder(app: AppHandle) -> Result<(), SessionError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = app
+            .path()
+            .app_data_dir()
+            .map_err(|_| SessionError::ReadFailed)?;
+        std::fs::create_dir_all(&dir).map_err(|_| SessionError::ReadFailed)?;
+        app.opener()
+            .open_path(dir.to_string_lossy(), None::<&str>)
+            .map_err(|_| SessionError::ReadFailed)
+    })
+    .await
+    .map_err(|_| SessionError::ReadFailed)?
+}
+
+/// Opens the project page in the default browser (URL fixed in Rust).
+#[tauri::command]
+pub async fn open_source_page(app: AppHandle) -> Result<(), SessionError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.opener()
+            .open_url(SOURCE_PAGE_URL, None::<&str>)
+            .map_err(|_| SessionError::InvalidInput)
+    })
+    .await
+    .map_err(|_| SessionError::InvalidInput)?
 }
 
 /// Async (off the main thread) because it waits on the session mutex.
@@ -550,6 +632,14 @@ pub async fn open_entry_url(
 mod tests {
     use super::*;
     use crate::clipboard::fake::FakeBackend;
+
+    #[test]
+    fn open_source_page_url_is_fixed() {
+        assert_eq!(SOURCE_PAGE_URL, "https://github.com/macmaga/cipher");
+        let url = url::Url::parse(SOURCE_PAGE_URL).unwrap();
+        assert_eq!(url.scheme(), "https");
+        assert_eq!(url.host_str(), Some("github.com"));
+    }
 
     #[test]
     fn window_state_flags_leave_visibility_and_decorations_to_the_app() {

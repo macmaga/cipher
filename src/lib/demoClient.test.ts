@@ -256,3 +256,32 @@ describe("demo generator", () => {
     expect(await c.copyGenerated("x")).toEqual({ clearAfterSeconds: 30 });
   });
 });
+
+describe("demoClient preferences", () => {
+  it("demo_preferences_roundtrip", async () => {
+    const c = createDemoClient({ delayMs: 0 });
+    const defaults = await c.getPreferences();
+    expect(defaults).toMatchObject({
+      theme: "system",
+      accent: "blue",
+      background: "default",
+      closeBehavior: "quit",
+      lockOnMinimize: false,
+      autoLockMinutes: 5,
+      clipboardClearSeconds: 30,
+    });
+    const next = await c.updatePreferences({ theme: "dark", autoLockMinutes: 15 });
+    expect(next.theme).toBe("dark");
+    expect(next.accent).toBe("blue");
+    expect(await c.getPreferences()).toEqual(next);
+    expect((await code(c.updatePreferences({ autoLockMinutes: 3 }))).code).toBe("invalid_input");
+    expect((await code(c.updatePreferences({ clipboardClearSeconds: 45 }))).code).toBe(
+      "invalid_input",
+    );
+    expect((await c.getPreferences()).autoLockMinutes).toBe(15);
+    expect(await c.appInfo()).toMatchObject({ name: expect.any(String) as string });
+    expect(await c.vaultLocation()).toContain("com.macmaga.cipher");
+    await c.openVaultFolder();
+    await c.openSourcePage();
+  });
+});

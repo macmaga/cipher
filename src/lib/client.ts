@@ -22,6 +22,12 @@ export interface ApiClient {
   copyEntryField: typeof api.copyEntryField;
   copyGenerated: typeof api.copyGenerated;
   openEntryUrl: typeof api.openEntryUrl;
+  getPreferences: typeof api.getPreferences;
+  updatePreferences: typeof api.updatePreferences;
+  appInfo: typeof api.appInfo;
+  vaultLocation: typeof api.vaultLocation;
+  openVaultFolder: typeof api.openVaultFolder;
+  openSourcePage: typeof api.openSourcePage;
   onVaultLocked: typeof api.onVaultLocked;
 }
 
@@ -46,5 +52,11 @@ export const realClient: ApiClient = {
   copyEntryField: api.copyEntryField,
   copyGenerated: api.copyGenerated,
   openEntryUrl: api.openEntryUrl,
+  getPreferences: api.getPreferences,
+  updatePreferences: api.updatePreferences,
+  appInfo: api.appInfo,
+  vaultLocation: api.vaultLocation,
+  openVaultFolder: api.openVaultFolder,
+  openSourcePage: api.openSourcePage,
   onVaultLocked: api.onVaultLocked,
 };
