@@ -1,6 +1,9 @@
+import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { RestartBanner } from "./components/window/RestartBanner";
 import { WindowFrame } from "./components/window/WindowFrame";
+import { startActivityReporter } from "./lib/activity";
+import { reportActivity } from "./lib/api";
 import { useWindowStyleApi } from "./lib/WindowStyleApiContext";
 import { isWindowStyleShortcut, toggleStyle, type WindowStyle } from "./lib/windowStyle";
 
@@ -51,6 +54,11 @@ function App() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [api]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    return startActivityReporter(reportActivity);
+  }, []);
 
   return (
     <WindowFrame windowStyle={windowStyle}>

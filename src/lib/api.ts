@@ -1,0 +1,106 @@
+// Single entry point from the front to Rust: one typed function per Tauri command.
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import type { WindowStyle } from "./windowStyle";
+
+export type VaultStatus = "no_vault" | "restorable" | "locked" | "unlocked";
+export type EntryKindTag = "login" | "secure_note";
+
+export interface EntrySummary {
+  id: string;
+  kind: EntryKindTag;
+  title: string;
+  url: string | null;
+  username: string | null;
+  favorite: boolean;
+  tags: string[];
+  folder: string | null;
+  createdAt: number;
+  updatedAt: number;
+  deletedAt: number | null;
+}
+
+export interface HistoryStamp {
+  changedAt: number;
+}
+
+export interface EntryDetail extends EntrySummary {
+  notes: string | null;
+  text: string | null;
+  hasPassword: boolean;
+  passwordHistory: HistoryStamp[];
+}
+
+export type EntryFieldsInput =
+  | {
+      type: "login";
+      url: string;
+      username: string;
+      /** Omitted/null on update = unchanged; empty on creation. */
+      password?: string | null;
+      notes: string;
+    }
+  | { type: "secure_note"; text: string };
+
+export interface EntryInput {
+  title: string;
+  favorite: boolean;
+  tags: string[];
+  folder: string | null;
+  fields: EntryFieldsInput;
+}
+
+export type ApiErrorCode =
+  | "no_vault"
+  | "already_exists"
+  | "locked"
+  | "wrong_password"
+  | "too_many_attempts"
+  | "unsupported_version"
+  | "password_too_short"
+  | "not_found"
+  | "invalid_input"
+  | "save_failed"
+  | "read_failed";
+
+export interface ApiError {
+  code: ApiErrorCode;
+  message: string;
+  retryAfterMs?: number;
+}
+
+export function isApiError(e: unknown): e is ApiError {
+  if (typeof e !== "object" || e === null) return false;
+  const o = e as Record<string, unknown>;
+  return typeof o.code === "string" && typeof o.message === "string";
+}
+
+export const vaultStatus = () => invoke<VaultStatus>("vault_status");
+export const createVault = (password: string) => invoke<void>("create_vault", { password });
+export const unlockVault = (password: string) => invoke<void>("unlock_vault", { password });
+export const lockVault = () => invoke<void>("lock_vault");
+export const changeMasterPassword = (current: string, next: string) =>
+  invoke<void>("change_master_password", { current, next });
+export const restoreBackup = () => invoke<void>("restore_backup");
+export const reportActivity = () => invoke<void>("report_activity");
+
+export const listEntries = () => invoke<EntrySummary[]>("list_entries");
+export const getEntry = (id: string) => invoke<EntryDetail>("get_entry", { id });
+export const revealPassword = (id: string) => invoke<string>("reveal_password", { id });
+export const createEntry = (input: EntryInput) => invoke<EntryDetail>("create_entry", { input });
+export const updateEntry = (id: string, input: EntryInput) =>
+  invoke<EntryDetail>("update_entry", { id, input });
+export const duplicateEntry = (id: string) => invoke<EntryDetail>("duplicate_entry", { id });
+export const trashEntry = (id: string) => invoke<void>("trash_entry", { id });
+export const restoreEntry = (id: string) => invoke<void>("restore_entry", { id });
+export const deleteEntry = (id: string) => invoke<void>("delete_entry", { id });
+export const emptyTrash = () => invoke<number>("empty_trash");
+
+export const getWindowStyle = () => invoke<WindowStyle>("get_window_style");
+export const setWindowStyle = (style: WindowStyle) =>
+  invoke<boolean>("set_window_style", { style });
+export const restartApp = () => invoke<void>("restart_app");
+
+export function onVaultLocked(cb: () => void): Promise<() => void> {
+  return listen("vault-locked", () => cb());
+}

@@ -1,0 +1,102 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import {
+  changeMasterPassword,
+  createEntry,
+  createVault,
+  deleteEntry,
+  duplicateEntry,
+  emptyTrash,
+  getEntry,
+  getWindowStyle,
+  isApiError,
+  listEntries,
+  lockVault,
+  onVaultLocked,
+  reportActivity,
+  restartApp,
+  restoreBackup,
+  restoreEntry,
+  revealPassword,
+  setWindowStyle,
+  trashEntry,
+  unlockVault,
+  updateEntry,
+  vaultStatus,
+  type EntryInput,
+} from "./api";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
+
+const input: EntryInput = {
+  title: "t",
+  favorite: false,
+  tags: [],
+  folder: null,
+  fields: { type: "secure_note", text: "x" },
+};
+
+beforeEach(() => {
+  vi.mocked(invoke).mockReset().mockResolvedValue(undefined);
+});
+
+const cases: [string, () => Promise<unknown>, string, Record<string, unknown>?][] = [
+  ["vaultStatus", () => vaultStatus(), "vault_status"],
+  ["createVault", () => createVault("p"), "create_vault", { password: "p" }],
+  ["unlockVault", () => unlockVault("x"), "unlock_vault", { password: "x" }],
+  ["lockVault", () => lockVault(), "lock_vault"],
+  [
+    "changeMasterPassword",
+    () => changeMasterPassword("a", "b"),
+    "change_master_password",
+    { current: "a", next: "b" },
+  ],
+  ["restoreBackup", () => restoreBackup(), "restore_backup"],
+  ["reportActivity", () => reportActivity(), "report_activity"],
+  ["listEntries", () => listEntries(), "list_entries"],
+  ["getEntry", () => getEntry("i"), "get_entry", { id: "i" }],
+  ["revealPassword", () => revealPassword("i"), "reveal_password", { id: "i" }],
+  ["createEntry", () => createEntry(input), "create_entry", { input }],
+  ["updateEntry", () => updateEntry("i", input), "update_entry", { id: "i", input }],
+  ["duplicateEntry", () => duplicateEntry("i"), "duplicate_entry", { id: "i" }],
+  ["trashEntry", () => trashEntry("i"), "trash_entry", { id: "i" }],
+  ["restoreEntry", () => restoreEntry("i"), "restore_entry", { id: "i" }],
+  ["deleteEntry", () => deleteEntry("i"), "delete_entry", { id: "i" }],
+  ["emptyTrash", () => emptyTrash(), "empty_trash"],
+  ["getWindowStyle", () => getWindowStyle(), "get_window_style"],
+  ["setWindowStyle", () => setWindowStyle("opaque"), "set_window_style", { style: "opaque" }],
+  ["restartApp", () => restartApp(), "restart_app"],
+];
+
+it.each(cases)("%s invokes the right command", async (_n, call, cmd, args) => {
+  await call();
+  if (args) expect(invoke).toHaveBeenCalledWith(cmd, args);
+  else expect(invoke).toHaveBeenCalledWith(cmd);
+});
+
+it("returns the invoke result", async () => {
+  vi.mocked(invoke).mockResolvedValue("secret");
+  await expect(revealPassword("i")).resolves.toBe("secret");
+});
+
+it("isApiError recognises the Rust error shape", () => {
+  expect(isApiError({ code: "wrong_password", message: "m" })).toBe(true);
+  expect(isApiError({ code: "too_many_attempts", message: "m", retryAfterMs: 5 })).toBe(true);
+  expect(isApiError(null)).toBe(false);
+  expect(isApiError("boom")).toBe(false);
+  expect(isApiError({ code: 3, message: "m" })).toBe(false);
+  expect(isApiError({ code: "x" })).toBe(false);
+});
+
+it("onVaultLocked listens to vault-locked and forwards the unlisten", async () => {
+  const unlisten = vi.fn();
+  vi.mocked(listen).mockResolvedValue(unlisten);
+  const cb = vi.fn();
+  const stop = await onVaultLocked(cb);
+  expect(listen).toHaveBeenCalledWith("vault-locked", expect.any(Function));
+  const handler = vi.mocked(listen).mock.calls[0][1] as () => void;
+  handler();
+  expect(cb).toHaveBeenCalledOnce();
+  expect(stop).toBe(unlisten);
+});

@@ -1,4 +1,5 @@
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { isTauri } from "@tauri-apps/api/core";
+import { getWindowStyle, restartApp, setWindowStyle } from "./api";
 import { currentPlatform } from "./platform";
 
 export type WindowStyle = "transparent" | "opaque";
@@ -19,9 +20,9 @@ const noop: WindowStyleApi = {
 export function createWindowStyleApi(): WindowStyleApi {
   if (!isTauri()) return noop;
   return {
-    get: () => invoke<WindowStyle>("get_window_style"),
-    set: (style) => invoke<boolean>("set_window_style", { style }),
-    restart: () => invoke<void>("restart_app"),
+    get: getWindowStyle,
+    set: setWindowStyle,
+    restart: restartApp,
   };
 }
 
