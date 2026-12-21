@@ -13,7 +13,7 @@
   width: 12px;
   height: 12px;
   padding: 0;
-  border: 0.5px solid rgba(0, 0, 0, 0.12);
+  border: 0.5px solid transparent;
   border-radius: 50%;
   cursor: default;
   -webkit-app-region: no-drag;
@@ -21,14 +21,17 @@
 
 .close {
   background: var(--light-close);
+  border-color: var(--light-close-border);
 }
 
 .minimize {
   background: var(--light-minimize);
+  border-color: var(--light-minimize-border);
 }
 
 .maximize {
   background: var(--light-maximize);
+  border-color: var(--light-maximize-border);
 }
 
 .light:active {
@@ -36,8 +39,8 @@
 }
 
 .light:focus-visible {
-  outline: 2px solid #0a84ff;
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 /* Symbols are always in the DOM; revealed when the pointer is over the group. */
@@ -55,6 +58,7 @@
 /* Inactive window: grey lights, no symbols; colours return on hover. */
 .group[data-inactive] .light {
   background: var(--light-inactive);
+  border-color: var(--light-inactive-border);
 }
 
 .group[data-inactive] .light svg {
@@ -63,14 +67,17 @@
 
 .group[data-inactive]:hover .close {
   background: var(--light-close);
+  border-color: var(--light-close-border);
 }
 
 .group[data-inactive]:hover .minimize {
   background: var(--light-minimize);
+  border-color: var(--light-minimize-border);
 }
 
 .group[data-inactive]:hover .maximize {
   background: var(--light-maximize);
+  border-color: var(--light-maximize-border);
 }
 
 .group[data-inactive]:hover .light svg {
