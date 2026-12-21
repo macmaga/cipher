@@ -39,6 +39,7 @@ pub fn run() {
                 .with_state_flags(WINDOW_STATE_FLAGS)
                 .build(),
         )
+        .on_window_event(commands::on_main_window_event)
         .invoke_handler(tauri::generate_handler![
             commands::get_window_style,
             commands::set_window_style,

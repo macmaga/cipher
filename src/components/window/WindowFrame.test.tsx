@@ -127,32 +127,34 @@ describe("WindowFrame", () => {
     await waitFor(() => expect(spies.minimize).toHaveBeenCalledTimes(1));
   });
 
-  it("minimize_locks_when_option_on", async () => {
+  it("leaves lock on minimize to Rust (no front lock, no double lock)", async () => {
     const { spies, clientSpies, user } = setup({ lockOnMinimize: true });
     await user.click(screen.getByRole("button", { name: "Réduire" }));
     await waitFor(() => expect(spies.minimize).toHaveBeenCalledTimes(1));
-    expect(clientSpies.lockVault).toHaveBeenCalledTimes(1);
-    expect(clientSpies.lockVault.mock.invocationCallOrder[0]).toBeLessThan(
-      spies.minimize.mock.invocationCallOrder[0],
+    expect(clientSpies.lockVault).not.toHaveBeenCalled();
+    expect(clientSpies.getPreferences).not.toHaveBeenCalled();
+  });
+
+  it("restores content when the window is shown again before close resolves", async () => {
+    let resolveClose: (o: CloseOutcome) => void = () => {};
+    const { clientSpies, frame, user, emit } = setup();
+    clientSpies.closeMainWindow.mockImplementationOnce(
+      () => new Promise<CloseOutcome>((r) => (resolveClose = r)),
     );
-  });
-
-  it("minimize_does_not_lock_by_default", async () => {
-    const { spies, clientSpies, user } = setup();
-    await user.click(screen.getByRole("button", { name: "Réduire" }));
-    await waitFor(() => expect(spies.minimize).toHaveBeenCalledTimes(1));
-    expect(clientSpies.getPreferences).toHaveBeenCalled();
-    expect(clientSpies.lockVault).not.toHaveBeenCalled();
-  });
-
-  it("still minimizes when the preferences cannot be read", async () => {
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-    const { spies, clientSpies, user } = setup();
-    clientSpies.getPreferences.mockRejectedValueOnce(new Error("boom"));
-    await user.click(screen.getByRole("button", { name: "Réduire" }));
-    await waitFor(() => expect(spies.minimize).toHaveBeenCalledTimes(1));
-    expect(clientSpies.lockVault).not.toHaveBeenCalled();
-    expect(consoleError).toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Fermer" }));
+    await waitFor(() => expect(clientSpies.closeMainWindow).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(frame.style.opacity).toBe("0"));
+    // Re-shown from the tray while the command is still answering.
+    emit(true);
+    await waitFor(() => expect(frame.style.opacity).toBe("1"));
+    await act(() => {
+      resolveClose("hidden");
+      return Promise.resolve();
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(frame.style.opacity).toBe("1");
+    await user.click(screen.getByRole("button", { name: "Fermer" }));
+    await waitFor(() => expect(clientSpies.closeMainWindow).toHaveBeenCalledTimes(2));
   });
 
   it("ignores clicks while an exit animation runs", async () => {

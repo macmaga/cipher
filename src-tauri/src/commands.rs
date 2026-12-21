@@ -24,6 +24,7 @@ use crate::generator::{self, GeneratorOptions};
 use crate::preferences::{self, CloseBehavior, Preferences, PreferencesPatch, WindowStyle};
 use crate::session::{self, Session};
 use crate::vault::{SecretText, now_millis};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -625,6 +626,66 @@ pub async fn lock_app(app: &AppHandle) {
     .await;
 }
 
+/// Whether the window has just become minimized (edge, not level).
+pub fn minimize_started(was_minimized: bool, minimized: bool) -> bool {
+    !was_minimized && minimized
+}
+
+/// Locks (front told, clipboard cleared) when the `lock_on_minimize` option is on. Returns
+/// whether it locked.
+async fn lock_on_minimize_with<B: ClipboardBackend + 'static>(
+    session: &Arc<Mutex<Session>>,
+    clip: &Arc<Mutex<ClipboardGuard<B>>>,
+    prefs: &Preferences,
+    notify: impl FnOnce(),
+) -> bool {
+    if !prefs.lock_on_minimize.unwrap_or(false) {
+        return false;
+    }
+    lock_session_and_clipboard(session, clip, notify).await;
+    true
+}
+
+/// Last minimized state seen for the main window (to lock once per minimize).
+static MAIN_WINDOW_MINIMIZED: AtomicBool = AtomicBool::new(false);
+
+/// Main-window event hook (main thread). Any minimize (title-bar button, Win+Down, taskbar,
+/// Win+D...) locks when the option is on. Tauri has no minimize event: the state is read on
+/// `Resized` and `Focused(false)`, which every minimize emits. The preference read and the lock
+/// run off the main thread (the session mutex may be held by Argon2).
+pub fn on_main_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
+    if window.label() != "main"
+        || !matches!(
+            event,
+            tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Focused(_)
+        )
+    {
+        return;
+    }
+    let minimized = window.is_minimized().unwrap_or(false);
+    let was = MAIN_WINDOW_MINIMIZED.swap(minimized, Ordering::SeqCst);
+    if !minimize_started(was, minimized) {
+        return;
+    }
+    let app = window.app_handle().clone();
+    tauri::async_runtime::spawn(async move {
+        let (Some(state), Some(clip)) = (
+            app.try_state::<SessionState>(),
+            app.try_state::<ClipboardState>(),
+        ) else {
+            return;
+        };
+        let path = preferences::preferences_path(&app);
+        let prefs = tauri::async_runtime::spawn_blocking(move || preferences::load(&path))
+            .await
+            .unwrap_or_default();
+        lock_on_minimize_with(&state.0, &clip.0, &prefs, || {
+            let _ = app.emit(VAULT_LOCKED_EVENT, ());
+        })
+        .await;
+    });
+}
+
 /// What happened to the window after the red button, so the front knows what to show.
 #[derive(serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -1060,6 +1121,76 @@ mod tests {
         assert!(notified_before_clear.get());
         assert!(!acquire(&session).unwrap().is_unlocked());
         assert_eq!(clipboard::acquire(&clip).backend_mut().content, None);
+    }
+
+    #[test]
+    fn close_outcome_wire_format() {
+        for (outcome, text) in [
+            (CloseOutcome::Quit, "\"quit\""),
+            (CloseOutcome::Hidden, "\"hidden\""),
+            (CloseOutcome::Shown, "\"shown\""),
+        ] {
+            assert_eq!(serde_json::to_string(&outcome).unwrap(), text);
+        }
+    }
+
+    #[test]
+    fn minimize_started_only_on_transition() {
+        assert!(minimize_started(false, true));
+        assert!(!minimize_started(true, true));
+        assert!(!minimize_started(false, false));
+        assert!(!minimize_started(true, false));
+    }
+
+    #[test]
+    fn minimize_locks_when_option_on() {
+        let (_dir, session, login, _note) = session_with_entries();
+        let clip = fake_clipboard();
+        tauri::async_runtime::block_on(copy_entry_field_with(
+            &session,
+            &clip,
+            login,
+            CopyField::Password,
+            DELAY,
+        ))
+        .unwrap();
+        let prefs = Preferences {
+            lock_on_minimize: Some(true),
+            ..Preferences::default()
+        };
+        let notified = std::cell::Cell::new(false);
+        let locked =
+            tauri::async_runtime::block_on(lock_on_minimize_with(&session, &clip, &prefs, || {
+                notified.set(true)
+            }));
+        assert!(locked);
+        assert!(notified.get());
+        assert!(!acquire(&session).unwrap().is_unlocked());
+        assert_eq!(clipboard::acquire(&clip).backend_mut().content, None);
+    }
+
+    #[test]
+    fn minimize_does_not_lock_by_default() {
+        let (_dir, session, _login, _note) = session_with_entries();
+        let clip = fake_clipboard();
+        for prefs in [
+            Preferences::default(),
+            Preferences {
+                lock_on_minimize: Some(false),
+                ..Preferences::default()
+            },
+        ] {
+            let notified = std::cell::Cell::new(false);
+            let locked = tauri::async_runtime::block_on(lock_on_minimize_with(
+                &session,
+                &clip,
+                &prefs,
+                || notified.set(true),
+            ));
+            assert!(!locked);
+            assert!(!notified.get());
+            assert!(acquire(&session).unwrap().is_unlocked());
+        }
     }
 
     #[test]

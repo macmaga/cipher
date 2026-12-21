@@ -40,13 +40,22 @@ pub fn ensure(app: &AppHandle) -> tauri::Result<()> {
     if app.tray_by_id(TRAY_ID).is_some() {
         return Ok(());
     }
+    // Reuses the app icon (bundled by `generate_context!`). Without it the icon would be
+    // invisible: fail, so the red button keeps the window shown instead of hiding it.
+    let icon = app.default_window_icon().cloned().ok_or_else(|| {
+        tauri::Error::InvalidIcon(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "no default window icon",
+        ))
+    })?;
     let mut items = Vec::with_capacity(MENU_ITEMS.len());
     for (id, label, _) in MENU_ITEMS {
         items.push(MenuItem::with_id(app, id, label, true, None::<&str>)?);
     }
     let refs: Vec<&dyn IsMenuItem<Wry>> = items.iter().map(|i| i as &dyn IsMenuItem<Wry>).collect();
     let menu = Menu::with_items(app, &refs)?;
-    let mut builder = TrayIconBuilder::with_id(TRAY_ID)
+    TrayIconBuilder::with_id(TRAY_ID)
+        .icon(icon)
         .tooltip("Cipher")
         .menu(&menu)
         // Left click shows the window; the menu opens on right click.
@@ -65,12 +74,8 @@ pub fn ensure(app: &AppHandle) -> tauri::Result<()> {
             {
                 run(tray.app_handle(), TrayAction::Show);
             }
-        });
-    // Reuses the app icon (bundled by `generate_context!`).
-    if let Some(icon) = app.default_window_icon() {
-        builder = builder.icon(icon.clone());
-    }
-    builder.build(app)?;
+        })
+        .build(app)?;
     Ok(())
 }
 

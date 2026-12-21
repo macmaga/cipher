@@ -58,7 +58,9 @@ propre coffre. Propriétaire : Macmaga (francophone).
   masque selon `close_behavior`, renvoie `quit|hidden|shown`). `tray` : icône de zone de
   notification (« Afficher Cipher », « Verrouiller », « Quitter »), présente seulement si
   `close_behavior = hide` (créée au démarrage, synchronisée par `update_preferences`, assurée
-  avant chaque masquage). Le front n'a plus `core:window:allow-close`.
+  avant chaque masquage). Le front n'a plus `core:window:allow-close`. « Verrouiller à la
+  réduction » : fait en Rust (`on_main_window_event`, état réduit lu sur `Resized`/`Focused`),
+  pour toute réduction (bouton, Win+↓, barre des tâches).
 
 ## Règles de sécurité NON NÉGOCIABLES
 

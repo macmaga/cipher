@@ -102,37 +102,36 @@ export function WindowFrame({
     exiting.current = true;
     try {
       await play("close");
+      // Content faded out: from now on, a re-show (tray, second launch) restores it, even if it
+      // happens before the command answers.
+      minimized.current = true;
       // Rust locks the vault and clears the clipboard, then quits or hides the window.
       const outcome = await client.closeMainWindow();
-      if (outcome === "quit") return; // process ending: keep ignoring further clicks
-      if (outcome === "hidden") {
-        // Shown again from the tray or a second launch: focus/visibility restores the content.
-        minimized.current = true;
+      if (outcome === "quit") {
+        // Process ending: stay faded and keep ignoring further clicks.
+        minimized.current = false;
+        exiting.current = true;
         return;
       }
-      exiting.current = false;
-      await play("restore");
+      if (outcome === "hidden") return; // restored on re-show (or already restored)
+      restoreAfterClose();
     } catch (e) {
       console.error("close failed", e);
-      exiting.current = false;
-      await play("restore");
+      restoreAfterClose();
     }
   }
 
-  async function lockOnMinimize(): Promise<boolean> {
-    try {
-      return (await client.getPreferences()).lockOnMinimize;
-    } catch (e) {
-      console.error("preferences unavailable", e);
-      return false;
-    }
+  /** The window stayed shown: bring the content back unless a re-show already did. */
+  function restoreAfterClose() {
+    if (minimized.current) restore();
+    else exiting.current = false;
   }
 
   async function onMinimize() {
     if (exiting.current) return;
     exiting.current = true;
     try {
-      if (await lockOnMinimize()) await client.lockVault();
+      // Lock on minimize is done by Rust for every minimize (button, keyboard, taskbar).
       await play("minimize");
       minimized.current = true;
       await controls.minimize();
