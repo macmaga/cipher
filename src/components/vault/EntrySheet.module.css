@@ -1,0 +1,82 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-size: var(--font-section);
+  color: var(--text-secondary);
+}
+
+.segmented {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 2px;
+  border-radius: var(--radius-control);
+  background: var(--card);
+  border: 0.5px solid var(--separator);
+}
+
+.segment {
+  position: relative;
+}
+
+.segment input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+}
+
+.segment span {
+  display: block;
+  padding: 3px 12px;
+  border-radius: calc(var(--radius-control) - 2px);
+  font-size: var(--font-body);
+  color: var(--text);
+}
+
+.segment input:checked + span {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.segment input:focus-visible + span {
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.hint {
+  font-size: var(--font-section);
+  color: var(--text-secondary);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--font-body);
+}
+
+.error {
+  font-size: var(--font-section);
+  color: var(--danger);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}

@@ -34,3 +34,10 @@
   font-size: var(--font-section);
   color: var(--danger);
 }
+
+.area {
+  height: auto;
+  min-height: 72px;
+  padding: 6px 8px;
+  resize: vertical;
+}

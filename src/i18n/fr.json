@@ -40,6 +40,24 @@
     "cancel": "Annuler",
     "close": "Fermer"
   },
+  "entry": {
+    "createTitle": "Nouvel élément",
+    "editTitle": "Modifier l’élément",
+    "type": "Type",
+    "login": "Identifiant",
+    "secureNote": "Note sécurisée",
+    "title": "Titre",
+    "website": "Site web",
+    "username": "Nom d’utilisateur",
+    "password": "Mot de passe",
+    "passwordKeepHint": "Laisser vide pour conserver le mot de passe actuel",
+    "notes": "Notes",
+    "text": "Texte",
+    "tags": "Étiquettes",
+    "tagsHint": "Séparées par des virgules",
+    "favorite": "Favori",
+    "save": "Enregistrer"
+  },
   "sidebar": {
     "label": "Navigation du coffre",
     "library": "Bibliothèque",
