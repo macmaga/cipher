@@ -194,6 +194,54 @@ impl Session {
         storage::restore_latest_backup(&self.dir).map_err(|_| SessionError::SaveFailed)
     }
 
+    /// Changes the master password. The current password is re-verified (throttled like unlock),
+    /// the DEK is rotated, and the backups are re-encrypted under the new password so that none
+    /// stays readable with the old one. Backup rewriting is best effort once the vault is written.
+    pub fn change_master_password(
+        &mut self,
+        current: &SecretText,
+        next: &SecretText,
+        now: Instant,
+    ) -> Result<(), SessionError> {
+        let vault = self.vault.as_ref().ok_or(SessionError::Locked)?;
+        self.throttle.check(now)?;
+        if !vault.verify_password(current.expose().as_bytes()) {
+            self.throttle.record_failure(now);
+            return Err(SessionError::WrongPassword);
+        }
+        self.throttle.reset();
+        if next.expose().chars().count() < MIN_PASSWORD_CHARS {
+            return Err(SessionError::PasswordTooShort);
+        }
+        let mut updated = vault.clone();
+        updated.change_password(next.expose().as_bytes(), (self.kdf)())?;
+        let bytes = updated.to_bytes().map_err(|_| SessionError::SaveFailed)?;
+        storage::write_vault(&self.dir, &bytes).map_err(|_| SessionError::SaveFailed)?;
+        // `write_vault` rotated the backups: bak1 now holds the previous vault (old password).
+        for n in 1..=storage::BACKUP_COUNT {
+            let path = storage::backup_path(&self.dir, n);
+            if !path.exists() {
+                continue;
+            }
+            let rewritten = std::fs::read(&path).ok().and_then(|old| {
+                updated
+                    .reencrypt_backup(&old, current.expose().as_bytes())
+                    .ok()
+            });
+            let ok = match rewritten {
+                Some(new_bytes) => storage::write_file_atomic(&path, &new_bytes).is_ok(),
+                None => false,
+            };
+            if !ok {
+                // Never leave a backup readable with the old password.
+                let _ = storage::remove_backup(&self.dir, n);
+            }
+        }
+        self.vault = Some(updated);
+        self.last_activity = now;
+        Ok(())
+    }
+
     /// The unlocked vault, or `Locked`. Shared by the entry operations.
     fn vault(&self) -> Result<&UnlockedVault, SessionError> {
         self.vault.as_ref().ok_or(SessionError::Locked)
@@ -998,5 +1046,117 @@ mod tests {
         let list = s.list_entries().unwrap();
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].title, "before");
+    }
+
+    fn open_with(path: &std::path::Path, password: &str) -> bool {
+        let bytes = std::fs::read(path).unwrap();
+        format::unlock(&bytes, password.as_bytes()).is_ok()
+    }
+
+    /// Unlocked session with three saves, so that bak1..3 exist.
+    fn with_backups(dir: &TempDir) -> Session {
+        let mut s = unlocked(dir);
+        for t in ["a", "b", "c"] {
+            s.create_entry(note_input(t), now_millis()).unwrap();
+        }
+        for n in 1..=storage::BACKUP_COUNT {
+            assert!(storage::backup_path(dir.path(), n).exists());
+        }
+        s
+    }
+
+    #[test]
+    fn change_password_old_refused_new_accepted_data_intact() {
+        let dir = TempDir::new().unwrap();
+        let now = Instant::now();
+        let mut s = unlocked(&dir);
+        s.create_entry(note_input("keep"), now_millis()).unwrap();
+        s.change_master_password(&pw("correct horse"), &pw("battery staple"), now)
+            .unwrap();
+        s.lock();
+        assert!(matches!(
+            s.unlock(&pw("correct horse"), now),
+            Err(SessionError::WrongPassword)
+        ));
+        let later = now + Duration::from_secs(60);
+        s.unlock(&pw("battery staple"), later).unwrap();
+        let list = s.list_entries().unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].title, "keep");
+    }
+
+    #[test]
+    fn change_password_wrong_current_is_refused_and_throttled() {
+        let dir = TempDir::new().unwrap();
+        let now = Instant::now();
+        let mut s = unlocked(&dir);
+        assert!(matches!(
+            s.change_master_password(&pw("not the one"), &pw("battery staple"), now),
+            Err(SessionError::WrongPassword)
+        ));
+        assert!(matches!(
+            s.change_master_password(&pw("correct horse"), &pw("battery staple"), now),
+            Err(SessionError::TooManyAttempts { .. })
+        ));
+        // Nothing changed on disk.
+        assert!(open_with(&storage::vault_path(dir.path()), "correct horse"));
+    }
+
+    #[test]
+    fn change_password_rejects_short_new() {
+        let dir = TempDir::new().unwrap();
+        let now = Instant::now();
+        let mut s = unlocked(&dir);
+        assert!(matches!(
+            s.change_master_password(&pw("correct horse"), &pw("short"), now),
+            Err(SessionError::PasswordTooShort)
+        ));
+        assert!(open_with(&storage::vault_path(dir.path()), "correct horse"));
+    }
+
+    #[test]
+    fn change_password_rewrites_backups() {
+        let dir = TempDir::new().unwrap();
+        let now = Instant::now();
+        let mut s = with_backups(&dir);
+        s.change_master_password(&pw("correct horse"), &pw("battery staple"), now)
+            .unwrap();
+        for n in 1..=storage::BACKUP_COUNT {
+            let p = storage::backup_path(dir.path(), n);
+            assert!(open_with(&p, "battery staple"), "bak{n} new");
+            assert!(!open_with(&p, "correct horse"), "bak{n} old");
+        }
+    }
+
+    #[test]
+    fn change_password_removes_backups_unreadable_with_old_password() {
+        let dir = TempDir::new().unwrap();
+        let now = Instant::now();
+        let mut s = with_backups(&dir);
+        // The main write rotates backups: a foreign file in bak2 ends up in bak3.
+        let other = format::create_vault(b"third password", kdf()).unwrap();
+        storage::write_file_atomic(
+            &storage::backup_path(dir.path(), 2),
+            &other.to_bytes().unwrap(),
+        )
+        .unwrap();
+        s.change_master_password(&pw("correct horse"), &pw("battery staple"), now)
+            .unwrap();
+        assert!(!storage::backup_path(dir.path(), 3).exists());
+        assert!(open_with(
+            &storage::backup_path(dir.path(), 1),
+            "battery staple"
+        ));
+    }
+
+    #[test]
+    fn change_password_locked_is_refused() {
+        let dir = TempDir::new().unwrap();
+        let now = Instant::now();
+        let mut s = created(&dir, now);
+        assert!(matches!(
+            s.change_master_password(&pw("correct horse"), &pw("battery staple"), now),
+            Err(SessionError::Locked)
+        ));
     }
 }
