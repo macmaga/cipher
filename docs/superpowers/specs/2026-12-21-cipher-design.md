@@ -72,6 +72,9 @@ les données.
   - style de fenêtre Transparent / Opaque (remplace le raccourci temporaire de la phase 2) ;
   - **fond de la fenêtre** au choix (quelques fonds embarqués, aucun téléchargement) ;
   - **couleur d'accent** au choix (palette, contraste vérifié en clair et en sombre).
+- **À préciser avec le propriétaire** : « les bordures sont trop loin de la fin de la page »
+  (retour du test de la phase 5, écran non identifié). Lui redemander une capture d'écran ;
+  à traiter au plus tard avec l'Apparence (phase 7) ou les finitions (phase 9).
 
 ## Approches considérées
 
