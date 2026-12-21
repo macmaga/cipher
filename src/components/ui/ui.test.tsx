@@ -1,0 +1,134 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { Button } from "./Button";
+import { Card, CardRow } from "./Card";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { EmptyState } from "./EmptyState";
+import { Sheet } from "./Sheet";
+import { TextField } from "./TextField";
+
+describe("Button", () => {
+  it("button_variants_render", async () => {
+    const onClick = vi.fn();
+    render(
+      <>
+        <Button variant="primary" onClick={onClick}>
+          Un
+        </Button>
+        <Button variant="secondary">Deux</Button>
+        <Button variant="danger">Trois</Button>
+        <Button variant="plain">Quatre</Button>
+      </>,
+    );
+    for (const name of ["Un", "Deux", "Trois", "Quatre"]) {
+      expect(screen.getByRole("button", { name })).toBeInTheDocument();
+    }
+    await userEvent.click(screen.getByRole("button", { name: "Un" }));
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("TextField", () => {
+  it("textfield_links_label_and_error", () => {
+    const { rerender } = render(<TextField label="Nom" />);
+    const input = screen.getByLabelText("Nom");
+    expect(input).not.toHaveAttribute("aria-invalid", "true");
+    rerender(<TextField label="Nom" error="Champ requis" />);
+    const invalid = screen.getByLabelText("Nom");
+    expect(invalid).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText("Champ requis")).toBeInTheDocument();
+    expect(invalid).toHaveAccessibleDescription("Champ requis");
+  });
+});
+
+describe("Sheet", () => {
+  it("sheet_closes_on_escape", async () => {
+    const onClose = vi.fn();
+    render(
+      <Sheet open title="Titre" onClose={onClose}>
+        <input aria-label="champ" />
+      </Sheet>,
+    );
+    const dialog = screen.getByRole("dialog", { name: "Titre" });
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    await userEvent.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("sheet_traps_focus", async () => {
+    render(
+      <>
+        <button>dehors</button>
+        <Sheet open title="Titre" onClose={() => {}}>
+          <input aria-label="premier" />
+          <input aria-label="dernier" />
+        </Sheet>
+      </>,
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    for (let i = 0; i < 6; i++) {
+      await userEvent.tab();
+      expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    }
+    for (let i = 0; i < 6; i++) {
+      await userEvent.tab({ shift: true });
+      expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    }
+  });
+
+  it("sheet_hidden_when_closed", () => {
+    render(
+      <Sheet open={false} title="Titre" onClose={() => {}}>
+        <p>contenu</p>
+      </Sheet>,
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByText("contenu")).not.toBeInTheDocument();
+  });
+});
+
+describe("ConfirmDialog", () => {
+  it("confirm_dialog_calls_handlers", async () => {
+    const onConfirm = vi.fn();
+    const onCancel = vi.fn();
+    render(
+      <ConfirmDialog
+        open
+        title="Supprimer ?"
+        message="Irréversible"
+        confirmLabel="Supprimer"
+        danger
+        onConfirm={onConfirm}
+        onCancel={onCancel}
+      />,
+    );
+    expect(screen.getByText("Irréversible")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Supprimer" }));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole("button", { name: "Annuler" }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Card", () => {
+  it("card_row_shows_label_and_value", () => {
+    render(
+      <Card>
+        <CardRow label="Site">exemple.fr</CardRow>
+      </Card>,
+    );
+    expect(screen.getByText("Site")).toBeInTheDocument();
+    expect(screen.getByText("exemple.fr")).toBeInTheDocument();
+  });
+});
+
+describe("EmptyState", () => {
+  it("shows title and hint", () => {
+    render(<EmptyState icon={<svg data-testid="i" />} title="Vide" hint="Ajoutez" />);
+    expect(screen.getByText("Vide")).toBeInTheDocument();
+    expect(screen.getByText("Ajoutez")).toBeInTheDocument();
+    expect(screen.getByTestId("i")).toBeInTheDocument();
+  });
+});

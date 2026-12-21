@@ -14,6 +14,27 @@
   --light-inactive: #dddddd;
   --light-inactive-border: #c4c4c4;
   --focus-ring: rgba(0, 122, 255, 0.35);
+
+  /* Phase 5 design tokens (light) */
+  --bg: #f5f5f7;
+  --card: #ffffff;
+  --text-secondary: #6e6e73;
+  --separator: rgba(0, 0, 0, 0.1);
+  --accent: #007aff;
+  --accent-contrast: #ffffff;
+  --danger: #ff3b30;
+  --sidebar-bg: #ececef;
+  --selection: rgba(0, 122, 255, 0.14);
+  --overlay: rgba(0, 0, 0, 0.32);
+  --shadow-modal: 0 12px 40px rgba(0, 0, 0, 0.22), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+  --radius-control: 6px;
+  --radius-card: 10px;
+  --radius-modal: 12px;
+  --font-body: 13px;
+  --font-section: 11px;
+  --font-title: 22px;
+  --font-stack:
+    -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", Inter, system-ui, sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -25,5 +46,17 @@
     --light-inactive: #4d4d4d;
     --light-inactive-border: #5c5c5c;
     --focus-ring: rgba(10, 132, 255, 0.35);
+
+    --bg: #1e1e1e;
+    --card: #2c2c2e;
+    --text-secondary: #98989d;
+    --separator: rgba(255, 255, 255, 0.12);
+    --accent: #0a84ff;
+    --accent-contrast: #ffffff;
+    --danger: #ff453a;
+    --sidebar-bg: #252526;
+    --selection: rgba(10, 132, 255, 0.28);
+    --overlay: rgba(0, 0, 0, 0.5);
+    --shadow-modal: 0 12px 40px rgba(0, 0, 0, 0.6), 0 0 0 0.5px rgba(255, 255, 255, 0.12);
   }
 }

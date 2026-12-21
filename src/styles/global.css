@@ -17,13 +17,40 @@ html,
 body {
   background: transparent;
   color: var(--text);
-  font-family:
-    -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", Inter, sans-serif;
-  font-size: 13px;
+  font-family: var(--font-stack);
+  font-size: var(--font-body);
 }
 
 /* Opaque style: the WebView must not show its default white behind the frame. */
 html[data-window-style="opaque"],
 html[data-window-style="opaque"] body {
   background: var(--window-bg);
+}
+
+/* Thin scrollbars, visible only while the pointer is over the scrollable area. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+*:hover {
+  scrollbar-color: var(--separator) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 4px;
+}
+
+*:hover::-webkit-scrollbar-thumb {
+  background: var(--separator);
 }

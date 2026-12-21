@@ -1,0 +1,36 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.label {
+  font-size: var(--font-section);
+  color: var(--text-secondary);
+}
+
+.input {
+  height: 28px;
+  padding: 0 8px;
+  border: 0.5px solid var(--separator);
+  border-radius: var(--radius-control);
+  font: inherit;
+  font-size: var(--font-body);
+  color: var(--text);
+  background: var(--card);
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.invalid {
+  border-color: var(--danger);
+}
+
+.error {
+  font-size: var(--font-section);
+  color: var(--danger);
+}

@@ -1,8 +1,16 @@
 {
-  "window": { "close": "Fermer", "minimize": "Réduire", "maximize": "Agrandir" },
+  "window": {
+    "close": "Fermer",
+    "minimize": "Réduire",
+    "maximize": "Agrandir"
+  },
   "windowStyle": {
     "restartToApply": "Redémarrer pour appliquer",
     "restart": "Redémarrer",
     "later": "Plus tard"
+  },
+  "ui": {
+    "cancel": "Annuler",
+    "close": "Fermer"
   }
 }
