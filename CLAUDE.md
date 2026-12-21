@@ -1,0 +1,89 @@
+# CLAUDE.md — Cipher
+
+## Projet
+
+Cipher : gestionnaire de mots de passe de bureau, **hors ligne**, coffre chiffré localement
+(mot de passe maître), UI inspirée de macOS. Distribué via GitHub ; chaque utilisateur crée son
+propre coffre. Propriétaire : Macmaga (francophone).
+
+## Stack
+
+- Tauri 2 + Rust (crypto, coffre, session) ; React 19 + TypeScript + Vite ; pnpm.
+- Style : CSS Modules + `tokens.css` (thèmes par variables CSS). Animations : Motion. Icônes : Lucide.
+- Crypto : `argon2` (Argon2id), `chacha20poly1305` (XChaCha20-Poly1305), `zeroize` + `secrecy`.
+- Tests : `cargo test` (Rust), Vitest + Testing Library (front). Lint : ESLint + Prettier, `cargo fmt` + clippy.
+
+## Commandes
+
+- `pnpm install` — dépendances
+- `pnpm tauri dev` — app en développement
+- `pnpm tauri build` — build de production
+- `pnpm test` — tests front (Vitest) ; `pnpm rust:test` — tests Rust
+- `pnpm lint` / `pnpm format` / `pnpm format:check` / `pnpm typecheck` — qualité front
+- `pnpm rust:fmt` (`cargo fmt --check`) / `pnpm rust:lint` (`clippy --all-targets -D warnings`)
+- **`pnpm check`** — tout : lint, format, typecheck, tests front, fmt, clippy, tests Rust.
+  Doit passer avant chaque commit et en fin de phase.
+- `cargo clippy` exige que `dist/` existe : lancer `pnpm build` d'abord si besoin.
+
+## Règles de sécurité NON NÉGOCIABLES
+
+- **Aucune crypto maison** : uniquement des bibliothèques reconnues, paramètres recommandés.
+- **Zéro réseau** en V1 (hors vérification de mise à jour désactivable). Pas de télémétrie,
+  d'analytics, ni de police/script chargé depuis Internet : tout est embarqué.
+- Mot de passe maître et clé de chiffrement **ne quittent jamais le processus Rust** et ne sont
+  jamais écrits sur disque, dans les logs ou dans les messages d'erreur.
+- Le front ne reçoit que ce qui est affiché. Le mot de passe d'une entrée n'est demandé à Rust
+  que sur « afficher » ou « copier ».
+- Secrets en mémoire Rust dans `Secret`/`Zeroizing`, effacés au verrouillage. Limite assumée :
+  certaines copies intermédiaires (sérialisation JSON) ne sont pas garanties effacées ; effacement
+  au mieux, audit `zeroize-audit` en phase 10, limite écrite dans `docs/SECURITY.md`.
+- **Schéma** : Argon2id, sel 16 octets, paramètres dans l'en-tête (défaut m=64 Mio, t=3, p=4,
+  calibrés par mesure pour ~0,5–1 s). DEK aléatoire de 32 octets chiffrée par la KEK dérivée
+  du mot de passe. XChaCha20-Poly1305, **nonce aléatoire de 24 octets neuf à chaque sauvegarde**,
+  en-tête (magic `CPHR`, version, KDF, sel) en AAD.
+- Mauvais mot de passe ou fichier altéré : **même erreur générique**, jamais de panique.
+- Écriture atomique (tmp, `fsync`, rename) ; sauvegardes `vault.cipher.bak1..3`.
+- **Tauri restrictif** : capabilities minimales, CSP stricte (`default-src 'self'`), pas d'accès
+  générique au système de fichiers depuis le JS. Devtools/« Inspecter » désactivés en release.
+- **Ouverture d'URL** : `tauri-plugin-opener` (pas de `shell:open`), uniquement URL http/https
+  validées côté Rust.
+- **Import/export** : `tauri-plugin-dialog` pour choisir le fichier ; lecture/écriture faites
+  **en Rust**, jamais en JS.
+- **Presse-papiers Windows** : poser les formats d'exclusion
+  (`ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory = 0`,
+  `CanUploadToCloudClipboard = 0`) via Win32 depuis Rust ; comparer par empreinte, jamais par
+  copie du secret. `Ctrl+C` copie le mot de passe seulement si le focus est sur liste/détail
+  sans texte sélectionné.
+- Ne jamais commiter de coffre ni de clé (`*.cipher`, `*.bak*`, `*.key`, `.env*`).
+
+## Tests de sécurité obligatoires (Rust)
+
+Aller-retour identique ; mauvais mot de passe = erreur sans panique ; 1 octet modifié = erreur ;
+deux sauvegardes = nonces différents ; changement de mot de passe maître (ancien refusé, nouveau
+accepté, données intactes) ; générateur (longueurs, jeux de caractères, uniformité) ; fichier
+tronqué/vide/version inconnue = erreur propre.
+
+## Conventions
+
+- Code, commentaires, identifiants : **anglais**. UI et README : **français** (i18n prévue,
+  `src/i18n/fr.json`, anglais plus tard).
+- Le front appelle Rust uniquement via `src/lib/api.ts` (une fonction typée par commande).
+- Commits conventionnels (`feat:`, `fix:`, `chore:`…), avec le trailer `Co-Authored-By`.
+- **TDD obligatoire sur la crypto** (test d'abord, le voir échouer, puis implémenter).
+- Pas de travail hors périmètre de la phase en cours.
+- **S'arrêter à la fin de chaque phase** : dire ce qui est fait, comment tester, et attendre le
+  « ok » du propriétaire avant la suivante.
+- Si une instruction est techniquement mauvaise ou dangereuse, le dire et proposer mieux.
+- Mettre ce fichier à jour quand quelque chose change.
+
+## Phases
+
+1 Fondations · 2 Fenêtre macOS · 3 Cœur crypto Rust · 4 Session et commandes Tauri · 5 Écrans ·
+6 Générateur + presse-papiers · 7 Réglages/thèmes/raccourcis/i18n · 8 Import/export · 9 Finitions ·
+10 Audit sécurité · 11 Distribution (release v0.1.0).
+
+## Références
+
+- Spec (référence) : [PROMPT_gestionnaire_mdp.md](PROMPT_gestionnaire_mdp.md)
+- Design (l'emporte en cas de conflit) : [docs/superpowers/specs/2026-12-21-cipher-design.md](docs/superpowers/specs/2026-12-21-cipher-design.md)
+- Plans : [docs/superpowers/plans/](docs/superpowers/plans/)
