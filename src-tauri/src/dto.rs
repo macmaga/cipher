@@ -1,0 +1,382 @@
+//! Data transfer objects exchanged with the front-end.
+//!
+//! These types never carry a password: the front only receives what it displays, and an
+//! entry password is requested from Rust on "show" or "copy" only. `SessionError` carries
+//! no secret and no path, only a stable code and a generic French message.
+
+use crate::format::VaultError;
+use crate::vault::{Entry, EntryKind, SecretText};
+use serde::ser::SerializeStruct;
+use serde::{Deserialize, Serialize, Serializer};
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EntryKindTag {
+    Login,
+    SecureNote,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EntrySummary {
+    pub id: Uuid,
+    pub kind: EntryKindTag,
+    pub title: String,
+    pub url: Option<String>,
+    pub username: Option<String>,
+    pub favorite: bool,
+    pub tags: Vec<String>,
+    pub folder: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub deleted_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryStamp {
+    pub changed_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EntryDetail {
+    #[serde(flatten)]
+    pub summary: EntrySummary,
+    pub notes: Option<String>,
+    pub text: Option<String>,
+    pub has_password: bool,
+    pub password_history: Vec<HistoryStamp>,
+}
+
+/// Entry content sent by the front for creation or modification.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EntryInput {
+    pub title: String,
+    pub favorite: bool,
+    pub tags: Vec<String>,
+    pub folder: Option<String>,
+    pub fields: EntryFieldsInput,
+}
+
+/// `password: None` means unchanged on update, empty on creation.
+#[derive(Debug, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum EntryFieldsInput {
+    Login {
+        url: String,
+        username: String,
+        #[serde(default)]
+        password: Option<SecretText>,
+        notes: SecretText,
+    },
+    SecureNote {
+        text: SecretText,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VaultStatus {
+    NoVault,
+    Restorable,
+    Locked,
+    Unlocked,
+}
+
+impl From<&Entry> for EntrySummary {
+    fn from(e: &Entry) -> Self {
+        let (kind, url, username) = match &e.kind {
+            EntryKind::Login { url, username, .. } => (
+                EntryKindTag::Login,
+                Some(url.clone()),
+                Some(username.clone()),
+            ),
+            EntryKind::SecureNote { .. } => (EntryKindTag::SecureNote, None, None),
+        };
+        Self {
+            id: e.id,
+            kind,
+            title: e.title.clone(),
+            url,
+            username,
+            favorite: e.favorite,
+            tags: e.tags.clone(),
+            folder: e.folder.clone(),
+            created_at: e.created_at,
+            updated_at: e.updated_at,
+            deleted_at: e.deleted_at,
+        }
+    }
+}
+
+impl From<&Entry> for EntryDetail {
+    fn from(e: &Entry) -> Self {
+        let summary = EntrySummary::from(e);
+        match &e.kind {
+            EntryKind::Login {
+                password,
+                notes,
+                password_history,
+                ..
+            } => Self {
+                summary,
+                notes: Some(notes.expose().to_owned()),
+                text: None,
+                has_password: !password.expose().is_empty(),
+                password_history: password_history
+                    .iter()
+                    .map(|h| HistoryStamp {
+                        changed_at: h.changed_at,
+                    })
+                    .collect(),
+            },
+            EntryKind::SecureNote { text } => Self {
+                summary,
+                notes: None,
+                text: Some(text.expose().to_owned()),
+                has_password: false,
+                password_history: Vec::new(),
+            },
+        }
+    }
+}
+
+/// Error returned to the front. Generic on purpose: no secret, no path, no cause.
+#[derive(Debug, thiserror::Error)]
+pub enum SessionError {
+    #[error("Aucun coffre trouvé")]
+    NoVault,
+    #[error("Un coffre existe déjà")]
+    AlreadyExists,
+    #[error("Le coffre est verrouillé")]
+    Locked,
+    #[error("Mot de passe incorrect ou coffre endommagé")]
+    WrongPassword,
+    #[error("Trop de tentatives, réessayez dans un instant")]
+    TooManyAttempts { retry_after_ms: u64 },
+    #[error("Version de coffre non prise en charge")]
+    UnsupportedVersion,
+    #[error("Mot de passe trop court")]
+    PasswordTooShort,
+    #[error("Entrée introuvable")]
+    NotFound,
+    #[error("Données invalides")]
+    InvalidInput,
+    #[error("Impossible d'enregistrer le coffre")]
+    SaveFailed,
+    #[error("Impossible de lire le coffre")]
+    ReadFailed,
+}
+
+impl SessionError {
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::NoVault => "no_vault",
+            Self::AlreadyExists => "already_exists",
+            Self::Locked => "locked",
+            Self::WrongPassword => "wrong_password",
+            Self::TooManyAttempts { .. } => "too_many_attempts",
+            Self::UnsupportedVersion => "unsupported_version",
+            Self::PasswordTooShort => "password_too_short",
+            Self::NotFound => "not_found",
+            Self::InvalidInput => "invalid_input",
+            Self::SaveFailed => "save_failed",
+            Self::ReadFailed => "read_failed",
+        }
+    }
+}
+
+impl Serialize for SessionError {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let retry = match self {
+            Self::TooManyAttempts { retry_after_ms } => Some(*retry_after_ms),
+            _ => None,
+        };
+        let mut st =
+            serializer.serialize_struct("SessionError", 2 + usize::from(retry.is_some()))?;
+        st.serialize_field("code", self.code())?;
+        st.serialize_field("message", &self.to_string())?;
+        if let Some(ms) = retry {
+            st.serialize_field("retryAfterMs", &ms)?;
+        }
+        st.end()
+    }
+}
+
+impl From<VaultError> for SessionError {
+    fn from(e: VaultError) -> Self {
+        match e {
+            VaultError::WrongPasswordOrCorrupted => Self::WrongPassword,
+            VaultError::UnsupportedVersion(_) => Self::UnsupportedVersion,
+            VaultError::Io(_) => Self::ReadFailed,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::format::VaultError;
+    use crate::vault::{Entry, EntryKind, PasswordHistoryItem, SecretText};
+    use serde_json::{Value, json};
+
+    fn login() -> Entry {
+        let mut e = Entry::new(
+            "Site",
+            EntryKind::Login {
+                url: "https://example.com".into(),
+                username: "alice".into(),
+                password: SecretText::new("hunter2-secret"),
+                notes: SecretText::new("private notes"),
+                password_history: vec![PasswordHistoryItem {
+                    password: SecretText::new("old-secret"),
+                    changed_at: 42,
+                }],
+            },
+            10,
+        );
+        e.tags = vec!["a".into()];
+        e
+    }
+
+    fn note() -> Entry {
+        Entry::new(
+            "Note",
+            EntryKind::SecureNote {
+                text: SecretText::new("note body"),
+            },
+            10,
+        )
+    }
+
+    #[test]
+    fn serialized_dtos_contain_no_password() {
+        let e = login();
+        let s = serde_json::to_string(&EntrySummary::from(&e)).unwrap();
+        let d = serde_json::to_string(&EntryDetail::from(&e)).unwrap();
+        for json in [s, d] {
+            assert!(!json.contains("hunter2-secret"));
+            assert!(!json.contains("old-secret"));
+        }
+    }
+
+    #[test]
+    fn summary_omits_notes() {
+        let v = serde_json::to_value(EntrySummary::from(&login())).unwrap();
+        assert!(v.get("notes").is_none());
+        assert!(v.get("text").is_none());
+        assert_eq!(v["kind"], "login");
+        assert_eq!(v["url"], "https://example.com");
+        assert_eq!(v["username"], "alice");
+        assert_eq!(v["createdAt"], 10);
+        let n = serde_json::to_value(EntrySummary::from(&note())).unwrap();
+        assert_eq!(n["kind"], "secure_note");
+        assert!(n["url"].is_null());
+    }
+
+    #[test]
+    fn detail_includes_notes_and_history_dates() {
+        let v = serde_json::to_value(EntryDetail::from(&login())).unwrap();
+        assert_eq!(v["notes"], "private notes");
+        assert_eq!(v["hasPassword"], true);
+        assert_eq!(v["passwordHistory"], json!([{ "changedAt": 42 }]));
+        assert_eq!(v["title"], "Site");
+        assert!(v["text"].is_null());
+    }
+
+    #[test]
+    fn secure_note_detail_has_text() {
+        let v = serde_json::to_value(EntryDetail::from(&note())).unwrap();
+        assert_eq!(v["text"], "note body");
+        assert!(v["notes"].is_null());
+        assert_eq!(v["hasPassword"], false);
+        assert_eq!(v["passwordHistory"], json!([]));
+    }
+
+    #[test]
+    fn entry_input_parses_login_without_password() {
+        let input: EntryInput = serde_json::from_value(json!({
+            "title": "T", "favorite": false, "tags": [], "folder": null,
+            "fields": { "type": "login", "url": "u", "username": "n", "notes": "x" }
+        }))
+        .unwrap();
+        match input.fields {
+            EntryFieldsInput::Login {
+                password, notes, ..
+            } => {
+                assert!(password.is_none());
+                assert_eq!(notes.expose(), "x");
+            }
+            _ => panic!("expected login"),
+        }
+        let input: EntryInput = serde_json::from_value(json!({
+            "title": "T", "favorite": true, "tags": ["a"], "folder": "f",
+            "fields": { "type": "secure_note", "text": "hi" }
+        }))
+        .unwrap();
+        assert!(matches!(input.fields, EntryFieldsInput::SecureNote { .. }));
+    }
+
+    #[test]
+    fn session_error_serializes_code_message_and_retry() {
+        let v: Value = serde_json::to_value(SessionError::WrongPassword).unwrap();
+        assert_eq!(v["code"], "wrong_password");
+        assert!(v["message"].as_str().unwrap().contains("incorrect"));
+        assert!(v.get("retryAfterMs").is_none());
+        let v = serde_json::to_value(SessionError::TooManyAttempts {
+            retry_after_ms: 1500,
+        })
+        .unwrap();
+        assert_eq!(v["code"], "too_many_attempts");
+        assert_eq!(v["retryAfterMs"], 1500);
+        let codes = [
+            (SessionError::NoVault, "no_vault"),
+            (SessionError::AlreadyExists, "already_exists"),
+            (SessionError::Locked, "locked"),
+            (SessionError::UnsupportedVersion, "unsupported_version"),
+            (SessionError::PasswordTooShort, "password_too_short"),
+            (SessionError::NotFound, "not_found"),
+            (SessionError::InvalidInput, "invalid_input"),
+            (SessionError::SaveFailed, "save_failed"),
+            (SessionError::ReadFailed, "read_failed"),
+        ];
+        for (err, code) in codes {
+            assert_eq!(serde_json::to_value(&err).unwrap()["code"], code);
+        }
+    }
+
+    #[test]
+    fn vault_error_maps_to_session_error() {
+        assert!(matches!(
+            SessionError::from(VaultError::WrongPasswordOrCorrupted),
+            SessionError::WrongPassword
+        ));
+        assert!(matches!(
+            SessionError::from(VaultError::UnsupportedVersion(9)),
+            SessionError::UnsupportedVersion
+        ));
+        let io = std::io::Error::other("secret path");
+        let e = SessionError::from(VaultError::Io(io));
+        assert!(matches!(e, SessionError::ReadFailed));
+        assert!(!format!("{e:?} {e}").contains("secret path"));
+    }
+
+    #[test]
+    fn status_serializes_snake_case() {
+        assert_eq!(
+            serde_json::to_value(VaultStatus::NoVault).unwrap(),
+            "no_vault"
+        );
+        assert_eq!(
+            serde_json::to_value(VaultStatus::Restorable).unwrap(),
+            "restorable"
+        );
+        assert_eq!(
+            serde_json::to_value(VaultStatus::Unlocked).unwrap(),
+            "unlocked"
+        );
+    }
+}
