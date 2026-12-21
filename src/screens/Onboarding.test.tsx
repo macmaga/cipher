@@ -1,0 +1,109 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { ClientProvider } from "../lib/ClientContext";
+import { createDemoClient } from "../lib/demoClient";
+import type { ApiClient } from "../lib/client";
+import { Onboarding } from "./Onboarding";
+import { Restore } from "./Restore";
+
+const STRONG = "lampe-orbite-tulipe-nuage-cuivre-8";
+
+function setup(client: ApiClient = createDemoClient()) {
+  const onCreated = vi.fn();
+  render(
+    <ClientProvider client={client}>
+      <Onboarding onCreated={onCreated} />
+    </ClientProvider>,
+  );
+  return { onCreated, client };
+}
+
+const first = () => screen.getByLabelText("Mot de passe maître");
+const confirm = () => screen.getByLabelText("Confirmer le mot de passe");
+const create = () => screen.getByRole("button", { name: "Créer le coffre" });
+
+describe("Onboarding", () => {
+  it("create_button_disabled_until_all_conditions", async () => {
+    setup();
+    const user = userEvent.setup();
+    expect(create()).toBeDisabled();
+    await user.type(first(), "password123");
+    await user.type(confirm(), "password123");
+    await user.click(screen.getByRole("checkbox", { name: /J'ai compris/ }));
+    expect(create()).toBeDisabled(); // weak
+    await user.clear(first());
+    await user.clear(confirm());
+    await user.type(first(), STRONG);
+    await user.type(confirm(), STRONG);
+    expect(create()).toBeEnabled();
+    await user.click(screen.getByRole("checkbox", { name: /J'ai compris/ }));
+    expect(create()).toBeDisabled();
+  });
+
+  it("shows_exact_warning_and_meter", async () => {
+    setup();
+    expect(
+      screen.getByText(
+        "Si vous oubliez ce mot de passe, vos données sont perdues. Personne ne peut le récupérer.",
+      ),
+    ).toBeInTheDocument();
+    await userEvent.type(first(), STRONG);
+    expect(screen.getByRole("meter")).toHaveAttribute("aria-valuenow");
+  });
+
+  it("mismatch_shows_error", async () => {
+    setup();
+    const user = userEvent.setup();
+    await user.type(first(), STRONG);
+    await user.type(confirm(), "autre");
+    expect(screen.getByText("Les mots de passe ne correspondent pas.")).toBeInTheDocument();
+    expect(create()).toBeDisabled();
+  });
+
+  it("creates_vault_and_calls_on_created", async () => {
+    const { onCreated, client } = setup();
+    const spy = vi.spyOn(client, "createVault");
+    const user = userEvent.setup();
+    await user.type(first(), STRONG);
+    await user.type(confirm(), STRONG);
+    await user.click(screen.getByRole("checkbox", { name: /J'ai compris/ }));
+    await user.click(create());
+    await vi.waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
+    expect(spy).toHaveBeenCalledWith(STRONG);
+  });
+
+  it("create_error_is_shown_and_fields_cleared", async () => {
+    const client = createDemoClient();
+    vi.spyOn(client, "createVault").mockRejectedValue({
+      code: "already_exists",
+      message: "Un coffre existe déjà.",
+    });
+    const { onCreated } = setup(client);
+    const user = userEvent.setup();
+    await user.type(first(), STRONG);
+    await user.type(confirm(), STRONG);
+    await user.click(screen.getByRole("checkbox", { name: /J'ai compris/ }));
+    await user.click(create());
+    expect(await screen.findByText("Un coffre existe déjà.")).toBeInTheDocument();
+    expect(first()).toHaveValue("");
+    expect(confirm()).toHaveValue("");
+    expect(onCreated).not.toHaveBeenCalled();
+  });
+});
+
+describe("Restore", () => {
+  it("restore_calls_client", async () => {
+    const client = createDemoClient({ password: "demo-test-password" });
+    const spy = vi.spyOn(client, "restoreBackup");
+    const onRestored = vi.fn();
+    render(
+      <ClientProvider client={client}>
+        <Restore onRestored={onRestored} />
+      </ClientProvider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Restaurer la sauvegarde" }));
+    await vi.waitFor(() => expect(onRestored).toHaveBeenCalledTimes(1));
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+});

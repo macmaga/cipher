@@ -9,6 +9,25 @@
     "restart": "Redémarrer",
     "later": "Plus tard"
   },
+  "strength": {
+    "label": "Robustesse du mot de passe",
+    "levels": ["Très faible", "Faible", "Moyen", "Bon", "Excellent"]
+  },
+  "onboarding": {
+    "title": "Bienvenue dans Cipher",
+    "subtitle": "Choisissez un mot de passe maître pour protéger votre coffre. Il reste uniquement sur cet ordinateur.",
+    "password": "Mot de passe maître",
+    "confirm": "Confirmer le mot de passe",
+    "mismatch": "Les mots de passe ne correspondent pas.",
+    "warning": "Si vous oubliez ce mot de passe, vos données sont perdues. Personne ne peut le récupérer.",
+    "understood": "J'ai compris",
+    "create": "Créer le coffre"
+  },
+  "restore": {
+    "title": "Sauvegarde trouvée",
+    "body": "Le coffre principal est introuvable ou illisible, mais une sauvegarde a été trouvée. Vous pouvez la restaurer.",
+    "action": "Restaurer la sauvegarde"
+  },
   "ui": {
     "cancel": "Annuler",
     "close": "Fermer"

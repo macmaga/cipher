@@ -1,0 +1,43 @@
+.meter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  --level: var(--danger);
+}
+
+.meter[data-score="2"] {
+  --level: #ff9500;
+}
+
+.meter[data-score="3"] {
+  --level: #34c759;
+}
+
+.meter[data-score="4"] {
+  --level: #28a745;
+}
+
+.segments {
+  display: flex;
+  flex: 1;
+  gap: 3px;
+}
+
+.segment {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--separator);
+  transition: background-color 150ms;
+}
+
+.on {
+  background: var(--level);
+}
+
+.text {
+  min-width: 70px;
+  text-align: right;
+  font-size: var(--font-section);
+  color: var(--text-secondary);
+}
