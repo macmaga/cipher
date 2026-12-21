@@ -21,3 +21,9 @@ body {
     -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, "Helvetica Neue", sans-serif;
   font-size: 13px;
 }
+
+/* Opaque style: the WebView must not show its default white behind the frame. */
+html[data-window-style="opaque"],
+html[data-window-style="opaque"] body {
+  background: var(--window-bg);
+}

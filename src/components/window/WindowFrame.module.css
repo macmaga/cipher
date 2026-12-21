@@ -11,6 +11,11 @@
   --frame-border: rgba(0, 0, 0, 0.08);
 }
 
+.frame[data-window-style="opaque"] {
+  /* The OS draws the window corners. */
+  border-radius: 0;
+}
+
 .frame[data-window-style="transparent"] {
   background: var(--window-bg-translucent);
 }

@@ -27,6 +27,11 @@ function App() {
     };
   }, [api]);
 
+  // Lets global.css paint an opaque backdrop behind the frame (no white flash, no square corners).
+  useEffect(() => {
+    document.documentElement.dataset.windowStyle = windowStyle;
+  }, [windowStyle]);
+
   // TEMPORARY (phase 2): replaced by the Appearance panel in phase 7
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

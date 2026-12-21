@@ -87,3 +87,17 @@ it("ignores the shortcut until the current style is known", async () => {
   await userEvent.keyboard(SHORTCUT);
   expect(api.set).not.toHaveBeenCalled();
 });
+
+it("App reflects the window style on the html element", async () => {
+  const api = fakeApi();
+  api.get.mockResolvedValue("opaque");
+  renderApp(api);
+  await vi.waitFor(() => expect(document.documentElement.dataset.windowStyle).toBe("opaque"));
+});
+
+it("App reflects a transparent window style on the html element", async () => {
+  const api = fakeApi();
+  api.get.mockResolvedValue("transparent");
+  renderApp(api);
+  await vi.waitFor(() => expect(document.documentElement.dataset.windowStyle).toBe("transparent"));
+});

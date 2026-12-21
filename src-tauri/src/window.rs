@@ -22,7 +22,10 @@ pub fn create_main_window(app: &AppHandle, style: WindowStyle) -> tauri::Result<
         .traffic_light_position(tauri::LogicalPosition::new(20.0, 20.0));
 
     let builder = match style {
-        WindowStyle::Opaque => builder.transparent(false),
+        // Dark `--window-bg`: the scheme is unknown before creation; the front repaints once loaded.
+        WindowStyle::Opaque => builder
+            .transparent(false)
+            .background_color(tauri::window::Color(30, 30, 30, 255)),
         WindowStyle::Transparent => with_translucent_effect(builder.transparent(true)),
     };
 
