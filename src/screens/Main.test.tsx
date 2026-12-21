@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode } from "react";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ClientProvider } from "../lib/ClientContext";
 import type { ApiClient } from "../lib/client";
 import { createDemoClient, seedDemoEntries } from "../lib/demoClient";
@@ -213,5 +213,177 @@ describe("Main lock", () => {
     });
     await waitFor(() => expect(probe.current?.status).toBe("unlocked"));
     expect(screen.queryByRole("dialog", { name: "Réglages" })).toBeNull();
+  });
+});
+
+describe("Main shortcuts", () => {
+  async function ready() {
+    const user = userEvent.setup();
+    const client = await seededClient();
+    renderMain(client);
+    await screen.findByRole("option", { name: /Banque \(exemple\)/ });
+    return { user, client };
+  }
+
+  /** Selects an entry by clicking it: the click puts the focus on the list. */
+  async function selectBanque(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole("option", { name: /Banque \(exemple\)/ }));
+    await screen.findByRole("heading", { name: "Banque (exemple)" });
+    expect(screen.getByRole("listbox", { name: "Éléments" })).toHaveFocus();
+  }
+
+  it("ctrl_n_opens_new_entry_sheet", async () => {
+    const { user } = await ready();
+    await user.keyboard("{Control>}n{/Control}");
+    expect(await screen.findByRole("dialog", { name: "Nouvel élément" })).toBeInTheDocument();
+  });
+
+  it("ctrl_f_focuses_search", async () => {
+    const { user } = await ready();
+    await user.keyboard("{Control>}f{/Control}");
+    expect(screen.getByRole("searchbox", { name: "Rechercher" })).toHaveFocus();
+  });
+
+  it("ctrl_l_locks", async () => {
+    const { user } = await ready();
+    await user.keyboard("{Control>}l{/Control}");
+    await waitFor(() => expect(probe.current?.status).toBe("locked"));
+  });
+
+  it("ctrl_g_opens_generator", async () => {
+    const { user } = await ready();
+    await user.keyboard("{Control>}g{/Control}");
+    expect(await screen.findByRole("dialog", { name: "Générateur" })).toBeInTheDocument();
+  });
+
+  it("ctrl_comma_opens_settings", async () => {
+    const { user } = await ready();
+    await user.keyboard("{Control>},{/Control}");
+    expect(await screen.findByRole("dialog", { name: "Réglages" })).toBeInTheDocument();
+    // Pressed again while the panel is open: nothing reopens or stacks.
+    await user.keyboard("{Control>},{/Control}");
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  });
+
+  it("ctrl_c_copies_password_when_list_focused_without_selection", async () => {
+    const { user, client } = await ready();
+    const spy = vi.spyOn(client, "copyEntryField");
+    await selectBanque(user);
+    await user.keyboard("{Control>}c{/Control}");
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    expect(spy.mock.calls[0][1]).toBe("password");
+    expect(await screen.findByText(/Copié · effacé du presse-papiers/)).toBeInTheDocument();
+  });
+
+  it("ctrl_c_with_selection_copies_natively", async () => {
+    const { user, client } = await ready();
+    const spy = vi.spyOn(client, "copyEntryField");
+    await selectBanque(user);
+    // The user selected some text of the detail (to copy it): the native copy must win.
+    const heading = screen.getByRole("heading", { name: "Banque (exemple)" });
+    window.getSelection()?.selectAllChildren(heading);
+    const event = new KeyboardEvent("keydown", { key: "c", ctrlKey: true, bubbles: true });
+    act(() => {
+      screen.getByRole("listbox", { name: "Éléments" }).dispatchEvent(event);
+    });
+    expect(event.defaultPrevented).toBe(false);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(spy).not.toHaveBeenCalled();
+
+    // Focus outside the list and the detail (sidebar): native copy too.
+    window.getSelection()?.removeAllRanges();
+    screen.getByRole("button", { name: /Tous les éléments/ }).focus();
+    await user.keyboard("{Control>}c{/Control}");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("ctrl_b_copies_username", async () => {
+    const { user, client } = await ready();
+    const spy = vi.spyOn(client, "copyEntryField");
+    await selectBanque(user);
+    await user.keyboard("{Control>}b{/Control}");
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    expect(spy.mock.calls[0][1]).toBe("username");
+  });
+
+  it("delete_moves_selection_to_trash", async () => {
+    const { user, client } = await ready();
+    const spy = vi.spyOn(client, "trashEntry");
+    await selectBanque(user);
+    await user.keyboard("{Delete}");
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(screen.queryByRole("option", { name: /Banque \(exemple\)/ })).toBeNull(),
+    );
+
+    // In the trash, Delete asks the existing permanent-delete confirmation.
+    const remove = vi.spyOn(client, "deleteEntry");
+    await user.click(screen.getByRole("button", { name: /Corbeille/ }));
+    await selectBanque(user);
+    await user.keyboard("{Delete}");
+    expect(
+      await screen.findByRole("dialog", { name: "Supprimer définitivement ?" }),
+    ).toBeInTheDocument();
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it("shortcuts_ignored_in_text_fields", async () => {
+    const { user, client } = await ready();
+    const trash = vi.spyOn(client, "trashEntry");
+    const copy = vi.spyOn(client, "copyEntryField");
+    await selectBanque(user);
+    const search = screen.getByRole("searchbox", { name: "Rechercher" });
+    await user.click(search);
+    await user.keyboard("{Control>}n{/Control}");
+    await user.keyboard("{Control>}l{/Control}");
+    await user.keyboard("{Control>}g{/Control}");
+    await user.keyboard("{Control>}c{/Control}");
+    await user.keyboard("{Delete}");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(probe.current?.status).toBe("unlocked");
+    expect(trash).not.toHaveBeenCalled();
+    expect(copy).not.toHaveBeenCalled();
+
+    // Inside a field of the entry sheet: Ctrl+L does not lock; Escape still closes the sheet.
+    await user.click(screen.getByRole("button", { name: "Nouvel élément" }));
+    const dialog = await screen.findByRole("dialog", { name: "Nouvel élément" });
+    await user.click(within(dialog).getByLabelText("Titre"));
+    await user.keyboard("{Control>}l{/Control}");
+    await user.keyboard("{Control>}g{/Control}");
+    expect(probe.current?.status).toBe("unlocked");
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("shortcuts_disabled_when_locked", async () => {
+    const { user, client } = await ready();
+    const copy = vi.spyOn(client, "copyEntryField");
+    await selectBanque(user);
+    await act(async () => {
+      await probe.current?.lock();
+    });
+    await waitFor(() => expect(probe.current?.status).toBe("locked"));
+    // Main stays mounted during the lock animation: its shortcuts must be off.
+    await user.keyboard("{Control>}n{/Control}");
+    await user.keyboard("{Control>}g{/Control}");
+    await user.keyboard("{Control>},{/Control}");
+    await user.keyboard("{Control>}c{/Control}");
+    const lockSpy = vi.spyOn(client, "lockVault");
+    await user.keyboard("{Control>}l{/Control}");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(copy).not.toHaveBeenCalled();
+    expect(lockSpy).not.toHaveBeenCalled();
+
+    // Nothing pressed while locked surfaces after the next unlock.
+    await act(async () => {
+      await client.unlockVault("password-1");
+      await probe.current?.refreshStatus();
+    });
+    await screen.findByRole("option", { name: /Banque \(exemple\)/ });
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

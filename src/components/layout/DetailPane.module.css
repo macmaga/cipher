@@ -149,3 +149,8 @@
   color: var(--text-primary);
   font-size: 12px;
 }
+
+/* Focusable by click only (tabIndex -1), so the shortcuts know the detail has the focus. */
+.pane:focus {
+  outline: none;
+}

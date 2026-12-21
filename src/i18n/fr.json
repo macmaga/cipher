@@ -264,5 +264,25 @@
       "source": "Code source sur GitHub",
       "loadError": "Impossible de lire la version."
     }
+  },
+  "shortcuts": {
+    "listLabel": "Raccourcis clavier",
+    "hint": "Les raccourcis ne s’appliquent pas pendant la saisie dans un champ. {copy} ne copie le mot de passe que si la liste ou le détail a le focus et qu’aucun texte n’est sélectionné.",
+    "keys": {
+      "delete": "Suppr",
+      "escape": "Échap"
+    },
+    "actions": {
+      "newEntry": "Nouvel élément",
+      "search": "Rechercher",
+      "lock": "Verrouiller le coffre",
+      "copyPassword": "Copier le mot de passe de l’élément sélectionné",
+      "copyUsername": "Copier le nom d’utilisateur",
+      "generator": "Ouvrir le générateur",
+      "settings": "Ouvrir les réglages",
+      "trash": "Mettre à la corbeille",
+      "close": "Fermer la feuille ou le panneau",
+      "navigate": "Parcourir la liste"
+    }
   }
 }

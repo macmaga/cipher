@@ -1,5 +1,5 @@
 import { Copy, ExternalLink, KeyRound, Star, Trash2, Undo2 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { format, t } from "../../i18n";
 import type { CopyField, EntryDetail } from "../../lib/api";
 import { useClient } from "../../lib/ClientContext";
@@ -46,7 +46,23 @@ function RowButton({
 
 type Confirm = "delete" | "emptyTrash" | "openSite" | null;
 
-export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void }) {
+export interface DetailPaneHandle {
+  /** Copies a field of the selected login (shortcut); false when there is nothing to copy. */
+  copy: (field: CopyField) => boolean;
+  /**
+   * Moves the selected entry to the trash, or in the trash asks the existing permanent-delete
+   * confirmation (shortcut); false without a selection.
+   */
+  trash: () => boolean;
+}
+
+interface DetailPaneProps {
+  onEdit: (entry: EntryDetail) => void;
+  /** Imperative API for the global keyboard shortcuts (same code paths as the buttons). */
+  ref?: Ref<DetailPaneHandle>;
+}
+
+export function DetailPane({ onEdit, ref }: DetailPaneProps) {
   const client = useClient();
   const toast = useToast();
   const { entries, selectedId, filter, select, refreshEntries } = useVault();
@@ -157,6 +173,21 @@ export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void })
       await refreshEntries();
     });
 
+  useImperativeHandle(ref, () => ({
+    copy(field) {
+      if (detail === null || detail.kind !== "login") return false;
+      if (field === "password" ? !detail.hasPassword : !detail.username) return false;
+      void copy(field);
+      return true;
+    },
+    trash() {
+      if (detail === null) return false;
+      if (detail.deletedAt !== null) setConfirm("delete");
+      else void trash();
+      return true;
+    },
+  }));
+
   const trashBar = inTrash ? (
     <div className={styles.trashBar}>
       <Button
@@ -205,7 +236,7 @@ export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void })
 
   if (selectedId === null || detail === null) {
     return (
-      <section className={styles.pane}>
+      <section className={styles.pane} data-shortcut-scope="entries" tabIndex={-1}>
         {trashBar}
         {error !== null ? (
           <p role="alert" className={styles.error}>
@@ -230,7 +261,7 @@ export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void })
 
   const trashed = detail.deletedAt !== null;
   return (
-    <section className={styles.pane}>
+    <section className={styles.pane} data-shortcut-scope="entries" tabIndex={-1}>
       {trashBar}
       <div className={styles.scroll}>
         <header className={styles.header}>

@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { Plus, Search, SearchX, Trash2, Inbox, Wand2 } from "lucide-react";
 import { t } from "../../i18n";
 import { filterEntries, searchEntries, sortEntries, type SortKey } from "../../lib/entries";
+import { currentPlatform } from "../../lib/platform";
+import { ariaShortcut, shortcutLabel } from "../../lib/shortcuts";
 import { useVault } from "../../store/VaultStore";
 import { EmptyState } from "../ui/EmptyState";
 import { Avatar } from "./Avatar";
@@ -15,9 +17,12 @@ interface ItemListProps {
   onCreate: () => void;
   /** Opens the password generator sheet (wand button next to +). */
   onOpenGenerator?: () => void;
+  /** The search field, focused by the Cmd/Ctrl+F shortcut. */
+  searchRef?: Ref<HTMLInputElement>;
 }
 
-export function ItemList({ onCreate, onOpenGenerator }: ItemListProps) {
+export function ItemList({ onCreate, onOpenGenerator, searchRef }: ItemListProps) {
+  const platform = currentPlatform();
   const { entries, filter, query, sort, selectedId, select, setQuery, setSort } = useVault();
   const reduced = useReducedMotion();
   const optionRefs = useRef(new Map<string, HTMLElement>());
@@ -71,12 +76,14 @@ export function ItemList({ onCreate, onOpenGenerator }: ItemListProps) {
   }
 
   return (
-    <section className={styles.pane} aria-label={t.list.label}>
+    <section className={styles.pane} aria-label={t.list.label} data-shortcut-scope="entries">
       <div className={styles.toolbar}>
         <div className={styles.search}>
           <Search size={14} className={styles.searchIcon} aria-hidden="true" />
           <input
+            ref={searchRef}
             type="search"
+            aria-keyshortcuts={ariaShortcut("search", platform)}
             className={styles.searchInput}
             aria-label={t.list.search}
             placeholder={t.list.search}
@@ -89,7 +96,8 @@ export function ItemList({ onCreate, onOpenGenerator }: ItemListProps) {
             type="button"
             className={styles.add}
             aria-label={t.generator.open}
-            title={t.generator.open}
+            title={`${t.generator.open} (${shortcutLabel("generator", platform)})`}
+            aria-keyshortcuts={ariaShortcut("generator", platform)}
             onClick={onOpenGenerator}
           >
             <Wand2 size={16} aria-hidden="true" />
@@ -99,7 +107,8 @@ export function ItemList({ onCreate, onOpenGenerator }: ItemListProps) {
           type="button"
           className={styles.add}
           aria-label={t.list.create}
-          title={t.list.create}
+          title={`${t.list.create} (${shortcutLabel("newEntry", platform)})`}
+          aria-keyshortcuts={ariaShortcut("newEntry", platform)}
           onClick={onCreate}
         >
           <Plus size={16} aria-hidden="true" />

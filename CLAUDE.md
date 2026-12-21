@@ -54,6 +54,19 @@ propre coffre. Propriétaire : Macmaga (francophone).
   sinon le front est refusé à l'exécution.
 - `tauri-plugin-single-instance` enregistré en premier : un second lancement remet la fenêtre
   `main` au premier plan.
+- `preferences` : `preferences.json` (dossier de données de l'app, snake_case, écriture atomique).
+  Champs (camelCase côté front) et défauts : `theme` `system|light|dark` (`system`) ; `accent`
+  `blue|graphite|green|orange|red|pink|teal` (`blue`) ; `background`
+  `default|mist|slate|sand|forest|dawn` (`default`) ; `windowStyle` `transparent|opaque` ;
+  `closeBehavior` `quit|hide` (`quit`) ; `lockOnMinimize` (`false`) ; `autoLockMinutes`
+  (5, bornes 1–1440, choix proposés 1/2/5/10/15/30/60) ; `clipboardClearSeconds` (30, bornes
+  5–600, choix 10/30/60/120). Fichier abîmé, valeur inconnue ou hors bornes ⇒ défaut, jamais
+  d'erreur au démarrage ; valeur invalide envoyée par le front ⇒ `invalid_input`.
+- Commandes de réglages : `get_preferences`, `update_preferences` (patch partiel validé, écrit,
+  puis délai de verrouillage appliqué à chaud ; le style de fenêtre passe par `set_window_style`
+  et `restart_app`), `app_info` (nom, version), `vault_location`, `open_vault_folder` et
+  `open_source_page` (chemin / URL `https://github.com/macmaga/cipher` fixés en Rust, aucune
+  permission `opener:*` pour le JS), `close_main_window` (bouton rouge).
 - Bouton rouge : commande `close_main_window` (verrouille, vide le presse-papiers, puis quitte ou
   masque selon `close_behavior`, renvoie `quit|hidden|shown`). `tray` : icône de zone de
   notification (« Afficher Cipher », « Verrouiller », « Quitter »), présente seulement si
@@ -114,8 +127,31 @@ tronqué/vide/version inconnue = erreur propre.
   `ClientProvider` / `useClient()` : `realClient` sous Tauri, client démo en dev/tests.
 - Dossiers front : `src/screens/` (Onboarding, Restore, Lock, Main ; `App.tsx` choisit l'écran
   selon le statut du coffre), `src/store/` (`VaultStore` : statut, résumés d'entrées, sélection ;
-  jamais de mot de passe), `src/components/ui|layout|vault|window` (primitives, 3 colonnes,
-  feuille/champs d'entrée, cadre de fenêtre).
+  jamais de mot de passe), `src/components/ui|layout|vault|window|settings` (primitives,
+  3 colonnes, feuille/champs d'entrée, cadre de fenêtre, panneau Réglages).
+- **Thèmes** : `src/lib/theme.ts` pose `data-theme` (`system` ⇒ suit `prefers-color-scheme`),
+  `data-accent` et `data-background` sur `<html>` ; les couleurs vivent dans
+  `src/styles/tokens.css` (par attribut). `bootstrapPreferences` lit les préférences **avant**
+  le premier rendu (pas d'éclair) ; `PreferencesProvider` / `usePreferences()` les exposent ;
+  un réglage est enregistré (`update_preferences`) puis appliqué, et revient en arrière si
+  l'enregistrement échoue. `src/styles/palette.test.ts` vérifie sur les vraies valeurs de
+  `tokens.css` le contraste ≥ 4,5:1 de toutes les combinaisons accent × fond × thème et
+  l'absence de teinte violette (250°–320°) : le garder vert en ajoutant une couleur.
+- **Réglages** : `SettingsPanel` (panneau plein cadre dans la fenêtre, fermé au verrouillage) ;
+  sections déclarées dans `src/components/settings/sections.ts`.
+- **Dialogues** : `useDialogFocus` (feuilles, confirmations, Réglages) tient une pile : seul le
+  dialogue du dessus réagit à Échap et Tab ; `hasOpenDialog()` dit si l'un est ouvert.
+- **Raccourcis** (`src/lib/shortcuts.ts`, `useGlobalShortcuts` branché dans `Main`) : `Cmd`
+  sur macOS, `Ctrl` ailleurs (`shortcutLabel` : « ⌘N » / « Ctrl+N ») ; `N` nouvel élément,
+  `F` recherche, `L` verrouiller, `C` copier le mot de passe, `B` copier l'utilisateur,
+  `G` générateur, `,` réglages, `Suppr` (et `⌘⌫` sur macOS) corbeille — en corbeille, la
+  confirmation de suppression définitive existante ; Échap est géré par les dialogues, les
+  flèches par la liste. Aucun raccourci si le coffre n'est pas déverrouillé, si un dialogue est
+  ouvert ou si le focus est dans un champ (input/textarea/select/contenteditable). `C`, `B` et
+  `Suppr` n'agissent que si le focus est dans la liste ou le détail
+  (`data-shortcut-scope="entries"`), `C`/`B` seulement sans texte sélectionné ; sinon pas de
+  `preventDefault` (copie native). Copie et corbeille réutilisent le code des boutons du
+  détail (`DetailPaneHandle`). Section Réglages › Raccourcis : `SHORTCUT_IDS`.
 - Toute commande Tauri qui touche `SessionState` doit être `async` ou passer par `spawn_blocking`
   (helper `call` de `commands.rs`) : jamais sur le thread principal (Argon2 tient le verrou).
 - Commits conventionnels (`feat:`, `fix:`, `chore:`…), avec le trailer `Co-Authored-By`.

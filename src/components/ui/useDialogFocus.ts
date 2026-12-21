@@ -6,6 +6,11 @@ const FOCUSABLE =
 /** Open dialogs, bottom to top: only the top one reacts to Escape and Tab. */
 const stack: object[] = [];
 
+/** True while any dialog, sheet or the settings panel is open (global shortcuts stay off). */
+export function hasOpenDialog(): boolean {
+  return stack.length > 0;
+}
+
 /**
  * Dialog behaviour shared by Sheet and the settings panel: while `open`, focus moves into the
  * panel (and returns to the previous element on close), Tab wraps inside it, Escape calls

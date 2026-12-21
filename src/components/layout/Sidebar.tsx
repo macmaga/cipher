@@ -2,6 +2,8 @@ import { useMemo, type ReactNode } from "react";
 import { Lock, Star, KeyRound, StickyNote, Tag, Trash2, Layers, Settings } from "lucide-react";
 import { t } from "../../i18n";
 import { allTags, countByFilter, type Filter } from "../../lib/entries";
+import { currentPlatform } from "../../lib/platform";
+import { ariaShortcut, shortcutLabel } from "../../lib/shortcuts";
 import { useVault } from "../../store/VaultStore";
 import styles from "./Sidebar.module.css";
 
@@ -11,6 +13,7 @@ function sameFilter(a: Filter, b: Filter): boolean {
 
 export function Sidebar({ onOpenSettings }: { onOpenSettings: () => void }) {
   const { entries, filter, setFilter, lock } = useVault();
+  const platform = currentPlatform();
   const counts = useMemo(() => countByFilter(entries), [entries]);
   const tags = useMemo(() => allTags(entries), [entries]);
   const tagCounts = useMemo(() => {
@@ -66,7 +69,13 @@ export function Sidebar({ onOpenSettings }: { onOpenSettings: () => void }) {
         </ul>
       </div>
       <div className={styles.footer}>
-        <button type="button" className={styles.item} onClick={onOpenSettings}>
+        <button
+          type="button"
+          className={styles.item}
+          title={shortcutLabel("settings", platform)}
+          aria-keyshortcuts={ariaShortcut("settings", platform)}
+          onClick={onOpenSettings}
+        >
           <span className={styles.icon} aria-hidden="true">
             <Settings size={16} />
           </span>
@@ -75,6 +84,8 @@ export function Sidebar({ onOpenSettings }: { onOpenSettings: () => void }) {
         <button
           type="button"
           className={styles.item}
+          title={shortcutLabel("lock", platform)}
+          aria-keyshortcuts={ariaShortcut("lock", platform)}
           onClick={() => void lock().catch((e: unknown) => console.error("lock failed", e))}
         >
           <span className={styles.icon} aria-hidden="true">

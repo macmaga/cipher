@@ -25,3 +25,27 @@
   display: flex;
   padding: 8px 14px;
 }
+
+.plainList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kbd {
+  flex: none;
+  min-width: 24px;
+  padding: 2px 8px;
+  font-family: inherit;
+  font-size: 12px;
+  text-align: center;
+  color: var(--text);
+  background: var(--bg);
+  border: 0.5px solid var(--separator);
+  border-radius: var(--radius-control);
+}
+
+.hint {
+  margin: 0;
+  font-size: 12px;
+}
