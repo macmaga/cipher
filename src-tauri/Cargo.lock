@@ -338,6 +338,7 @@ dependencies = [
  "cfg-if",
  "cipher 0.5.2",
  "cpufeatures",
+ "zeroize",
 ]
 
 [[package]]
@@ -350,6 +351,7 @@ dependencies = [
  "chacha20",
  "cipher 0.5.2",
  "poly1305",
+ "zeroize",
 ]
 
 [[package]]
@@ -359,6 +361,7 @@ dependencies = [
  "argon2",
  "chacha20poly1305",
  "getrandom 0.4.4",
+ "poly1305",
  "serde",
  "serde_json",
  "tauri",
@@ -2144,7 +2147,6 @@ version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aab41826031698d6ffcd9cff78ef56ef998e39dc7e5067cdfebe373842d4723b"
 dependencies = [
- "getrandom 0.4.4",
  "phc",
 ]
 
@@ -2162,7 +2164,6 @@ checksum = "44dc769b75f93afdddd8c7fa12d685292ddeff1e66f7f0f3a234cf1818afe892"
 dependencies = [
  "base64ct",
  "ctutils",
- "getrandom 0.4.4",
 ]
 
 [[package]]
@@ -2264,6 +2265,7 @@ checksum = "6e2d0073b297041425c7c3df6eb4792d598a15323fe63346852b092eca02904c"
 dependencies = [
  "cpufeatures",
  "universal-hash",
+ "zeroize",
 ]
 
 [[package]]

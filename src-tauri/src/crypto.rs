@@ -3,7 +3,7 @@
 //! Only audited crates are used (`argon2`, `chacha20poly1305`, `getrandom`, `zeroize`).
 //! Errors are deliberately generic: they never carry a secret, a path or a cause.
 
-use argon2::{Algorithm, Argon2, Params, Version};
+use argon2::{Algorithm, Argon2, Block, Params, Version};
 use chacha20poly1305::{
     KeyInit, XChaCha20Poly1305, XNonce,
     aead::{Aead, Payload},
@@ -76,7 +76,9 @@ pub fn random_bytes<const N: usize>() -> [u8; N] {
 
 /// A fresh random key (used as the data-encryption key).
 pub fn generate_key() -> Key {
-    Zeroizing::new(random_bytes::<KEY_LEN>())
+    let mut key = Zeroizing::new([0u8; KEY_LEN]);
+    getrandom::fill(&mut key[..]).expect("operating system RNG unavailable");
+    key
 }
 
 /// Derives the key-encryption key from the master password with Argon2id (v0x13).
@@ -93,8 +95,11 @@ pub fn derive_kek(
     )
     .map_err(|_| CryptoError::Kdf)?;
     let mut out = Zeroizing::new([0u8; KEY_LEN]);
+    // Allocate the Argon2 memory ourselves so it is wiped on drop (the crate's internal
+    // allocation is freed without wiping, and its last blocks are key-equivalent).
+    let mut blocks = Zeroizing::new(vec![Block::default(); params.block_count()]);
     Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
-        .hash_password_into(password, salt, out.as_mut_slice())
+        .hash_password_into_with_memory(password, salt, out.as_mut_slice(), &mut blocks[..])
         .map_err(|_| CryptoError::Kdf)?;
     Ok(out)
 }
@@ -175,7 +180,7 @@ mod tests {
     }
 
     fn reference(algorithm: Algorithm, version: Version) -> [u8; KEY_LEN] {
-        let params = Params::new(8192, 1, 1, Some(KEY_LEN)).unwrap();
+        let params = Params::new(8192, 2, 1, Some(KEY_LEN)).unwrap();
         let mut out = [0u8; KEY_LEN];
         Argon2::new(algorithm, version, params)
             .hash_password_into(PASSWORD, &SALT, &mut out)
@@ -185,12 +190,39 @@ mod tests {
 
     #[test]
     fn derive_kek_matches_argon2id_reference() {
-        let kek = derive_kek(PASSWORD, &SALT, KdfParams::insecure_for_tests()).unwrap();
+        // Asymmetric costs (t=2, p=1) so a t/p swap or a wrong algorithm/version is caught.
+        let params = KdfParams {
+            m_cost_kib: 8192,
+            t_cost: 2,
+            p_cost: 1,
+        };
+        let kek = derive_kek(PASSWORD, &SALT, params).unwrap();
         assert_eq!(*kek, reference(Algorithm::Argon2id, Version::V0x13));
-        // A wrong algorithm or version must not produce the same output.
         assert_ne!(*kek, reference(Algorithm::Argon2i, Version::V0x13));
         assert_ne!(*kek, reference(Algorithm::Argon2d, Version::V0x13));
         assert_ne!(*kek, reference(Algorithm::Argon2id, Version::V0x10));
+        let swapped = KdfParams {
+            t_cost: 1,
+            p_cost: 2,
+            ..params
+        };
+        assert_ne!(*kek, *derive_kek(PASSWORD, &SALT, swapped).unwrap());
+        // Hard-coded known answer, self-computed with the argon2 crate (NOT the RFC 9106 vector).
+        assert_eq!(
+            hex(&*kek),
+            "346584a288d76173b21b570317a74d7864ac13edf5c824760e0af747408dddf3"
+        );
+    }
+
+    fn hex(b: &[u8]) -> String {
+        b.iter().map(|x| format!("{x:02x}")).collect()
+    }
+
+    #[test]
+    fn open_fails_with_wrong_nonce() {
+        let key = test_key(7);
+        let ct = seal(&key, &[9u8; NONCE_LEN], b"aad", b"data").unwrap();
+        assert!(open(&key, &[10u8; NONCE_LEN], b"aad", &ct).is_err());
     }
 
     #[test]
