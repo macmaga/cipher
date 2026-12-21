@@ -1,0 +1,9 @@
+dist
+coverage
+src-tauri
+pnpm-lock.yaml
+.claude
+.superpowers
+docs
+PROMPT_gestionnaire_mdp.md
+.vscode
