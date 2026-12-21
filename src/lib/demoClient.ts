@@ -383,6 +383,12 @@ export function createDemoClient(options: DemoOptions = {}): ApiClient {
       call(() => "C:\\Utilisateurs\\exemple\\AppData\\Roaming\\com.macmaga.cipher"),
     openVaultFolder: () => call(() => undefined),
     openSourcePage: () => call(() => undefined),
+    // A browser tab cannot be closed or hidden: lock like Rust does, then report it stayed shown.
+    closeMainWindow: () =>
+      call(() => {
+        lock();
+        return "shown" as const;
+      }),
     onVaultLocked: (cb) => {
       listeners.add(cb);
       return Promise.resolve(() => {

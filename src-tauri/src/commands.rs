@@ -21,7 +21,7 @@ use crate::dto::{
     PreferencesDto, SessionError, VaultStatus,
 };
 use crate::generator::{self, GeneratorOptions};
-use crate::preferences::{self, Preferences, PreferencesPatch, WindowStyle};
+use crate::preferences::{self, CloseBehavior, Preferences, PreferencesPatch, WindowStyle};
 use crate::session::{self, Session};
 use crate::vault::{SecretText, now_millis};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -94,6 +94,10 @@ pub async fn update_preferences(
         Ok(())
     })
     .await;
+    // The tray icon exists only while the red button hides the window.
+    let behavior = saved.close_behavior.unwrap_or_default();
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || crate::tray::sync(&handle, behavior));
     Ok(saved.to_dto())
 }
 
@@ -578,6 +582,108 @@ pub async fn copy_generated(
     copy_generated_with(&state.0, &clip.0, text, delay).await
 }
 
+/// What the red window button does once the vault is locked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CloseAction {
+    /// Quit the app.
+    Quit,
+    /// Hide the window; the app stays in the notification area.
+    Hide,
+}
+
+/// Pure decision, separate from Tauri: the action for the saved preference.
+pub fn close_action(prefs: &Preferences) -> CloseAction {
+    match prefs.close_behavior.unwrap_or_default() {
+        CloseBehavior::Quit => CloseAction::Quit,
+        CloseBehavior::Hide => CloseAction::Hide,
+    }
+}
+
+/// Whatever the action, the vault is locked (front told) and our clipboard copy cleared first.
+async fn close_main_window_with<B: ClipboardBackend + 'static>(
+    session: &Arc<Mutex<Session>>,
+    clip: &Arc<Mutex<ClipboardGuard<B>>>,
+    prefs: &Preferences,
+    notify: impl FnOnce(),
+) -> CloseAction {
+    lock_session_and_clipboard(session, clip, notify).await;
+    close_action(prefs)
+}
+
+/// Locks the vault, emits `vault-locked`, then clears our clipboard copy. Used outside the
+/// commands (tray menu). Missing states (never at runtime) are skipped.
+pub async fn lock_app(app: &AppHandle) {
+    let (Some(state), Some(clip)) = (
+        app.try_state::<SessionState>(),
+        app.try_state::<ClipboardState>(),
+    ) else {
+        return;
+    };
+    lock_session_and_clipboard(&state.0, &clip.0, || {
+        let _ = app.emit(VAULT_LOCKED_EVENT, ());
+    })
+    .await;
+}
+
+/// What happened to the window after the red button, so the front knows what to show.
+#[derive(serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum CloseOutcome {
+    /// The app is exiting.
+    Quit,
+    /// The window is hidden in the notification area.
+    Hidden,
+    /// Hiding failed (no tray icon): the window stays shown.
+    Shown,
+}
+
+/// The red button. Locks the vault and clears our clipboard copy, then quits or hides the window
+/// in the notification area, as the `close_behavior` preference says.
+#[tauri::command]
+pub async fn close_main_window(
+    app: AppHandle,
+    state: State<'_, SessionState>,
+    clip: State<'_, ClipboardState>,
+) -> Result<CloseOutcome, SessionError> {
+    let path = preferences::preferences_path(&app);
+    let prefs = tauri::async_runtime::spawn_blocking(move || preferences::load(&path))
+        .await
+        .unwrap_or_default();
+    let action = close_main_window_with(&state.0, &clip.0, &prefs, || {
+        let _ = app.emit(VAULT_LOCKED_EVENT, ());
+    })
+    .await;
+    match action {
+        CloseAction::Quit => {
+            // `RunEvent::Exit` locks and clears again: harmless.
+            app.exit(0);
+            Ok(CloseOutcome::Quit)
+        }
+        CloseAction::Hide => {
+            let handle = app.clone();
+            let (tx, rx) = std::sync::mpsc::channel();
+            // Window and tray operations belong to the main thread. Without a tray icon the
+            // window is never hidden (no way back): it stays shown.
+            let _ = app.run_on_main_thread(move || {
+                let hidden = crate::tray::ensure(&handle).is_ok()
+                    && handle
+                        .get_webview_window("main")
+                        .is_some_and(|window| window.hide().is_ok());
+                let _ = tx.send(hidden);
+            });
+            // A dropped task (event loop gone) drops `tx`: `recv` fails, reported as shown.
+            let hidden = tauri::async_runtime::spawn_blocking(move || rx.recv().unwrap_or(false))
+                .await
+                .unwrap_or(false);
+            Ok(if hidden {
+                CloseOutcome::Hidden
+            } else {
+                CloseOutcome::Shown
+            })
+        }
+    }
+}
+
 /// Parses a website address: trimmed, `http`/`https` only, with a non-empty host. Anything else
 /// (`javascript:`, `file:`, `data:`, no host...) is refused and never reaches the opener.
 pub fn validate_web_url(raw: &str) -> Option<url::Url> {
@@ -954,5 +1060,49 @@ mod tests {
         assert!(notified_before_clear.get());
         assert!(!acquire(&session).unwrap().is_unlocked());
         assert_eq!(clipboard::acquire(&clip).backend_mut().content, None);
+    }
+
+    #[test]
+    fn close_action_for_preferences() {
+        let mut prefs = Preferences::default();
+        assert_eq!(close_action(&prefs), CloseAction::Quit);
+        prefs.close_behavior = Some(preferences::CloseBehavior::Quit);
+        assert_eq!(close_action(&prefs), CloseAction::Quit);
+        prefs.close_behavior = Some(preferences::CloseBehavior::Hide);
+        assert_eq!(close_action(&prefs), CloseAction::Hide);
+    }
+
+    #[test]
+    fn close_always_locks_and_clears_clipboard() {
+        for (behavior, expected) in [
+            (preferences::CloseBehavior::Quit, CloseAction::Quit),
+            (preferences::CloseBehavior::Hide, CloseAction::Hide),
+        ] {
+            let (_dir, session, login, _note) = session_with_entries();
+            let clip = fake_clipboard();
+            tauri::async_runtime::block_on(copy_entry_field_with(
+                &session,
+                &clip,
+                login,
+                CopyField::Password,
+                DELAY,
+            ))
+            .unwrap();
+            let prefs = Preferences {
+                close_behavior: Some(behavior),
+                ..Preferences::default()
+            };
+            let notified = std::cell::Cell::new(false);
+            let action = tauri::async_runtime::block_on(close_main_window_with(
+                &session,
+                &clip,
+                &prefs,
+                || notified.set(true),
+            ));
+            assert_eq!(action, expected);
+            assert!(notified.get(), "{behavior:?}: front not told");
+            assert!(!acquire(&session).unwrap().is_unlocked(), "{behavior:?}");
+            assert_eq!(clipboard::acquire(&clip).backend_mut().content, None);
+        }
     }
 }

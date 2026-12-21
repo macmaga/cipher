@@ -7,6 +7,7 @@ pub mod generator;
 pub mod preferences;
 pub mod session;
 pub mod storage;
+pub mod tray;
 pub mod vault;
 pub mod window;
 pub mod wordlist;
@@ -27,11 +28,7 @@ pub fn run() {
     // Must be registered first: a second launch only focuses the existing window.
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-        if let Some(window) = app.get_webview_window("main") {
-            let _ = window.show();
-            let _ = window.unminimize();
-            let _ = window.set_focus();
-        }
+        tray::show_main_window(app);
     }));
     let app = builder
         // Opener: called from Rust only (`open_entry_url`); no `opener:*` permission is granted.
@@ -46,6 +43,7 @@ pub fn run() {
             commands::get_window_style,
             commands::set_window_style,
             commands::restart_app,
+            commands::close_main_window,
             commands::get_preferences,
             commands::update_preferences,
             commands::app_info,
@@ -92,6 +90,11 @@ pub fn run() {
             clipboard::spawn_clearer(Arc::clone(&clip.0));
             commands::spawn_auto_lock_watcher(app.handle().clone(), session, Arc::clone(&clip.0));
             app.manage(clip);
+
+            // Tray icon only when the red button hides the window (added later if the option changes).
+            if prefs.close_behavior == Some(preferences::CloseBehavior::Hide) {
+                let _ = tray::ensure(app.handle());
+            }
 
             let window = window::create_main_window(app.handle(), style)?;
             // Safety net: `show()` is idempotent, so this is harmless when the front already showed it.

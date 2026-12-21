@@ -7,6 +7,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { useClient } from "../../lib/ClientContext";
 import { useWindowControls } from "../../lib/WindowControlsContext";
 import { currentPlatform, type Platform } from "../../lib/platform";
 import { TitleBar } from "./TitleBar";
@@ -38,10 +39,12 @@ export function WindowFrame({
   children,
 }: WindowFrameProps) {
   const controls = useWindowControls();
+  const client = useClient();
   const [scope, animate] = useAnimate<HTMLDivElement>();
   const reduced = useSyncExternalStore(subscribeReduced, getReduced, () => false);
   const [focused, setFocused] = useState(true);
   const exiting = useRef(false);
+  // Content faded out while the window is minimized or hidden in the tray.
   const minimized = useRef(false);
 
   const set = reduced ? windowAnimations.reducedMotion : windowAnimations;
@@ -66,6 +69,7 @@ export function WindowFrame({
   const restore = useCallback(() => {
     if (!minimized.current) return;
     minimized.current = false;
+    exiting.current = false;
     void play("restore");
   }, [play]);
 
@@ -98,8 +102,16 @@ export function WindowFrame({
     exiting.current = true;
     try {
       await play("close");
-      await controls.close();
-      return; // window is closing: keep ignoring further clicks
+      // Rust locks the vault and clears the clipboard, then quits or hides the window.
+      const outcome = await client.closeMainWindow();
+      if (outcome === "quit") return; // process ending: keep ignoring further clicks
+      if (outcome === "hidden") {
+        // Shown again from the tray or a second launch: focus/visibility restores the content.
+        minimized.current = true;
+        return;
+      }
+      exiting.current = false;
+      await play("restore");
     } catch (e) {
       console.error("close failed", e);
       exiting.current = false;
@@ -107,10 +119,20 @@ export function WindowFrame({
     }
   }
 
+  async function lockOnMinimize(): Promise<boolean> {
+    try {
+      return (await client.getPreferences()).lockOnMinimize;
+    } catch (e) {
+      console.error("preferences unavailable", e);
+      return false;
+    }
+  }
+
   async function onMinimize() {
     if (exiting.current) return;
     exiting.current = true;
     try {
+      if (await lockOnMinimize()) await client.lockVault();
       await play("minimize");
       minimized.current = true;
       await controls.minimize();

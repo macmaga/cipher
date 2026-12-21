@@ -1,6 +1,10 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MotionGlobalConfig } from "motion";
+import { ClientProvider } from "../../lib/ClientContext";
+import type { CloseOutcome } from "../../lib/api";
+import type { ApiClient } from "../../lib/client";
+import { createDemoClient } from "../../lib/demoClient";
 import { WindowControlsProvider } from "../../lib/WindowControlsContext";
 import type { WindowControls } from "../../lib/window";
 import type { Platform } from "../../lib/platform";
@@ -29,10 +33,30 @@ function mockReducedMotion(reduce: boolean) {
   );
 }
 
-function setup(opts: { platform?: Platform; windowStyle?: "transparent" | "opaque" } = {}) {
+function setup(
+  opts: {
+    platform?: Platform;
+    windowStyle?: "transparent" | "opaque";
+    lockOnMinimize?: boolean;
+    closeOutcome?: CloseOutcome;
+  } = {},
+) {
   let emitFocus: (focused: boolean) => void = () => {};
+  const client: ApiClient = createDemoClient({ password: "password-1", delayMs: 0 });
+  const realGetPreferences = client.getPreferences;
+  const prefs = vi
+    .spyOn(client, "getPreferences")
+    .mockImplementation(() =>
+      realGetPreferences().then((p) => ({ ...p, lockOnMinimize: opts.lockOnMinimize ?? false })),
+    );
+  const clientSpies = {
+    closeMainWindow: vi
+      .spyOn(client, "closeMainWindow")
+      .mockResolvedValue(opts.closeOutcome ?? "quit"),
+    lockVault: vi.spyOn(client, "lockVault").mockResolvedValue(undefined),
+    getPreferences: prefs,
+  };
   const spies = {
-    close: vi.fn().mockResolvedValue(undefined),
     minimize: vi.fn().mockResolvedValue(undefined),
     toggleMaximize: vi.fn().mockResolvedValue(undefined),
     isFullscreen: vi.fn().mockResolvedValue(false),
@@ -45,16 +69,19 @@ function setup(opts: { platform?: Platform; windowStyle?: "transparent" | "opaqu
   };
   const controls: WindowControls = spies;
   const utils = render(
-    <WindowControlsProvider controls={controls}>
-      <WindowFrame platform={opts.platform ?? "windows"} windowStyle={opts.windowStyle}>
-        <main>content</main>
-      </WindowFrame>
-    </WindowControlsProvider>,
+    <ClientProvider client={client}>
+      <WindowControlsProvider controls={controls}>
+        <WindowFrame platform={opts.platform ?? "windows"} windowStyle={opts.windowStyle}>
+          <main>content</main>
+        </WindowFrame>
+      </WindowControlsProvider>
+    </ClientProvider>,
   );
   const frame = utils.container.firstElementChild as HTMLElement;
   const bar = frame.firstElementChild as HTMLElement;
   return {
     spies,
+    clientSpies,
     frame,
     bar,
     user: userEvent.setup(),
@@ -68,10 +95,30 @@ describe("WindowFrame", () => {
     await waitFor(() => expect(spies.show).toHaveBeenCalledTimes(1));
   });
 
-  it("closes the window after the close animation", async () => {
-    const { spies, user } = setup();
+  it("close_button_calls_close_main_window", async () => {
+    const { clientSpies, frame, user } = setup();
     await user.click(screen.getByRole("button", { name: "Fermer" }));
-    await waitFor(() => expect(spies.close).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(clientSpies.closeMainWindow).toHaveBeenCalledTimes(1));
+    // Quitting: the content stays faded out while the process ends.
+    expect(frame.style.opacity).toBe("0");
+  });
+
+  it("restores content when the hidden window is shown again", async () => {
+    const { clientSpies, frame, user, emit } = setup({ closeOutcome: "hidden" });
+    await user.click(screen.getByRole("button", { name: "Fermer" }));
+    await waitFor(() => expect(clientSpies.closeMainWindow).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(frame.style.opacity).toBe("0"));
+    emit(true);
+    await waitFor(() => expect(frame.style.opacity).toBe("1"));
+    await user.click(screen.getByRole("button", { name: "Fermer" }));
+    await waitFor(() => expect(clientSpies.closeMainWindow).toHaveBeenCalledTimes(2));
+  });
+
+  it("restores content at once when the window could not be hidden", async () => {
+    const { clientSpies, frame, user } = setup({ closeOutcome: "shown" });
+    await user.click(screen.getByRole("button", { name: "Fermer" }));
+    await waitFor(() => expect(clientSpies.closeMainWindow).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(frame.style.opacity).toBe("1"));
   });
 
   it("minimizes the window after the minimize animation", async () => {
@@ -80,14 +127,42 @@ describe("WindowFrame", () => {
     await waitFor(() => expect(spies.minimize).toHaveBeenCalledTimes(1));
   });
 
+  it("minimize_locks_when_option_on", async () => {
+    const { spies, clientSpies, user } = setup({ lockOnMinimize: true });
+    await user.click(screen.getByRole("button", { name: "Réduire" }));
+    await waitFor(() => expect(spies.minimize).toHaveBeenCalledTimes(1));
+    expect(clientSpies.lockVault).toHaveBeenCalledTimes(1);
+    expect(clientSpies.lockVault.mock.invocationCallOrder[0]).toBeLessThan(
+      spies.minimize.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("minimize_does_not_lock_by_default", async () => {
+    const { spies, clientSpies, user } = setup();
+    await user.click(screen.getByRole("button", { name: "Réduire" }));
+    await waitFor(() => expect(spies.minimize).toHaveBeenCalledTimes(1));
+    expect(clientSpies.getPreferences).toHaveBeenCalled();
+    expect(clientSpies.lockVault).not.toHaveBeenCalled();
+  });
+
+  it("still minimizes when the preferences cannot be read", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { spies, clientSpies, user } = setup();
+    clientSpies.getPreferences.mockRejectedValueOnce(new Error("boom"));
+    await user.click(screen.getByRole("button", { name: "Réduire" }));
+    await waitFor(() => expect(spies.minimize).toHaveBeenCalledTimes(1));
+    expect(clientSpies.lockVault).not.toHaveBeenCalled();
+    expect(consoleError).toHaveBeenCalled();
+  });
+
   it("ignores clicks while an exit animation runs", async () => {
-    const { spies, user } = setup();
+    const { clientSpies, user } = setup();
     const close = screen.getByRole("button", { name: "Fermer" });
     await user.click(close);
     await user.click(close);
-    await waitFor(() => expect(spies.close).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(clientSpies.closeMainWindow).toHaveBeenCalledTimes(1));
     await new Promise((r) => setTimeout(r, 20));
-    expect(spies.close).toHaveBeenCalledTimes(1);
+    expect(clientSpies.closeMainWindow).toHaveBeenCalledTimes(1);
   });
 
   it("restores content when the window regains focus after minimize", async () => {
@@ -113,14 +188,14 @@ describe("WindowFrame", () => {
 
   it("recovers when close fails", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-    const { spies, frame, user } = setup();
-    spies.close.mockRejectedValueOnce(new Error("boom"));
+    const { clientSpies, frame, user } = setup();
+    clientSpies.closeMainWindow.mockRejectedValueOnce(new Error("boom"));
     await user.click(screen.getByRole("button", { name: "Fermer" }));
-    await waitFor(() => expect(spies.close).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(clientSpies.closeMainWindow).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(consoleError).toHaveBeenCalled());
     await waitFor(() => expect(frame.style.opacity).toBe("1"));
     await user.click(screen.getByRole("button", { name: "Fermer" }));
-    await waitFor(() => expect(spies.close).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(clientSpies.closeMainWindow).toHaveBeenCalledTimes(2));
   });
 
   it("restores content when the document becomes visible after minimize", async () => {

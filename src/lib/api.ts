@@ -178,6 +178,12 @@ export const openSourcePage = () => invoke<void>("open_source_page");
 
 export const restartApp = () => invoke<void>("restart_app");
 
+/** After the red button: the app is exiting, the window is hidden in the tray, or it stayed shown. */
+export type CloseOutcome = "quit" | "hidden" | "shown";
+
+/** Red button: Rust locks the vault, clears our clipboard copy, then quits or hides the window. */
+export const closeMainWindow = () => invoke<CloseOutcome>("close_main_window");
+
 export function onVaultLocked(cb: () => void): Promise<() => void> {
   return listen("vault-locked", () => cb());
 }

@@ -54,6 +54,11 @@ propre coffre. Propriétaire : Macmaga (francophone).
   sinon le front est refusé à l'exécution.
 - `tauri-plugin-single-instance` enregistré en premier : un second lancement remet la fenêtre
   `main` au premier plan.
+- Bouton rouge : commande `close_main_window` (verrouille, vide le presse-papiers, puis quitte ou
+  masque selon `close_behavior`, renvoie `quit|hidden|shown`). `tray` : icône de zone de
+  notification (« Afficher Cipher », « Verrouiller », « Quitter »), présente seulement si
+  `close_behavior = hide` (créée au démarrage, synchronisée par `update_preferences`, assurée
+  avant chaque masquage). Le front n'a plus `core:window:allow-close`.
 
 ## Règles de sécurité NON NÉGOCIABLES
 

@@ -5,7 +5,6 @@
   "windows": ["main"],
   "permissions": [
     "core:default",
-    "core:window:allow-close",
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",
     "core:window:allow-internal-toggle-maximize",
@@ -15,6 +14,7 @@
     "allow-get-window-style",
     "allow-set-window-style",
     "allow-restart-app",
+    "allow-close-main-window",
     "allow-get-preferences",
     "allow-update-preferences",
     "allow-app-info",

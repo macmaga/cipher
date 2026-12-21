@@ -29,6 +29,7 @@ export interface ApiClient {
   openVaultFolder: typeof api.openVaultFolder;
   openSourcePage: typeof api.openSourcePage;
   onVaultLocked: typeof api.onVaultLocked;
+  closeMainWindow: typeof api.closeMainWindow;
 }
 
 export const realClient: ApiClient = {
@@ -59,4 +60,5 @@ export const realClient: ApiClient = {
   openVaultFolder: api.openVaultFolder,
   openSourcePage: api.openSourcePage,
   onVaultLocked: api.onVaultLocked,
+  closeMainWindow: api.closeMainWindow,
 };

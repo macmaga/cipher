@@ -6,6 +6,7 @@ const COMMANDS: &[&str] = &[
     "get_window_style",
     "set_window_style",
     "restart_app",
+    "close_main_window",
     "get_preferences",
     "update_preferences",
     "app_info",
