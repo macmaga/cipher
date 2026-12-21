@@ -24,6 +24,9 @@
   --accent-contrast: #ffffff;
   --danger: #ff3b30;
   --danger-contrast: #ffffff;
+  --warning: #ff9500;
+  --success: #34c759;
+  --success-strong: #248a3d;
   --sidebar-bg: #ececef;
   --selection: rgba(0, 122, 255, 0.14);
   --overlay: rgba(0, 0, 0, 0.32);
@@ -56,6 +59,9 @@
     --accent-contrast: #ffffff;
     --danger: #ff453a;
     --danger-contrast: #ffffff;
+    --warning: #ff9f0a;
+    --success: #7be08f;
+    --success-strong: #30d158;
     --sidebar-bg: #252526;
     --selection: rgba(10, 132, 255, 0.28);
     --overlay: rgba(0, 0, 0, 0.5);

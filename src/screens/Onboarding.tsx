@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import { KeyRound } from "lucide-react";
 import fr from "../i18n/fr.json";
 import { useClient } from "../lib/ClientContext";
@@ -19,14 +19,16 @@ export function Onboarding({ onCreated }: { onCreated: () => void }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const score = passwordScore(password);
+  const inFlight = useRef(false);
+  const score = useMemo(() => passwordScore(password), [password]);
   const mismatch = confirmation !== "" && confirmation !== password;
   const canCreate =
     !pending && score >= MIN_SCORE && password === confirmation && password !== "" && understood;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!canCreate) return;
+    if (!canCreate || inFlight.current) return;
+    inFlight.current = true;
     setPending(true);
     setError(null);
     const value = password;
@@ -41,6 +43,7 @@ export function Onboarding({ onCreated }: { onCreated: () => void }) {
       setUnderstood(false);
       setError(errorMessage(err));
     } finally {
+      inFlight.current = false;
       setPending(false);
     }
   }

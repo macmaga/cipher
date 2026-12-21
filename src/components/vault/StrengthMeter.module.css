@@ -6,15 +6,15 @@
 }
 
 .meter[data-score="2"] {
-  --level: #ff9500;
+  --level: var(--warning);
 }
 
 .meter[data-score="3"] {
-  --level: #34c759;
+  --level: var(--success);
 }
 
 .meter[data-score="4"] {
-  --level: #28a745;
+  --level: var(--success-strong);
 }
 
 .segments {

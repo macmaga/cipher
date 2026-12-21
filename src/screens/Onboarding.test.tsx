@@ -107,3 +107,35 @@ describe("Restore", () => {
     expect(spy).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("Onboarding hardening", () => {
+  it("password_inputs_have_safe_attributes", () => {
+    setup();
+    for (const input of [first(), confirm()]) {
+      expect(input).toHaveAttribute("type", "password");
+      expect(input).toHaveAttribute("autocomplete", "new-password");
+      expect(input).toHaveAttribute("spellcheck", "false");
+      expect(input).toHaveAttribute("autocapitalize", "off");
+    }
+  });
+
+  it("submits_once_while_pending", async () => {
+    const client = createDemoClient();
+    let resolve: () => void = () => {};
+    const spy = vi.spyOn(client, "createVault").mockImplementation(
+      () =>
+        new Promise<void>((r) => {
+          resolve = r;
+        }),
+    );
+    setup(client);
+    const user = userEvent.setup();
+    await user.type(first(), STRONG);
+    await user.type(confirm(), STRONG);
+    await user.click(screen.getByRole("checkbox", { name: /J'ai compris/ }));
+    await user.type(confirm(), "{Enter}{Enter}");
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(create()).toBeDisabled();
+    resolve();
+  });
+});
