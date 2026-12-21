@@ -1,0 +1,18 @@
+.bar {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: var(--titlebar-height);
+  padding-left: 20px;
+  user-select: none;
+}
+
+.nativeSpacer {
+  flex: none;
+  width: 58px;
+}
+
+.drag {
+  flex: 1;
+  align-self: stretch;
+}
