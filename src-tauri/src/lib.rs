@@ -3,7 +3,11 @@ pub mod preferences;
 pub mod window;
 
 use commands::WINDOW_STATE_FLAGS;
+use std::time::Duration;
 use tauri::Manager;
+
+/// If the front-end never shows the window (crash, load failure), Rust shows it after this delay.
+const SHOW_FALLBACK_DELAY: Duration = Duration::from_secs(3);
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -23,7 +27,12 @@ pub fn run() {
             let prefs = preferences::load(&preferences::preferences_path(app.handle()));
             let style = prefs.window_style_or_default().effective();
             app.manage(commands::CurrentWindowStyle(style));
-            window::create_main_window(app.handle(), style)?;
+            let window = window::create_main_window(app.handle(), style)?;
+            // Safety net: `show()` is idempotent, so this is harmless when the front already showed it.
+            std::thread::spawn(move || {
+                std::thread::sleep(SHOW_FALLBACK_DELAY);
+                let _ = window.show();
+            });
             Ok(())
         })
         .run(tauri::generate_context!())
