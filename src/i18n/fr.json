@@ -1,4 +1,8 @@
 {
+  "app": {
+    "name": "Cipher",
+    "tauriRequired": "Cipher doit être lancé depuis l’application."
+  },
   "window": {
     "close": "Fermer",
     "minimize": "Réduire",

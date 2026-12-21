@@ -17,6 +17,10 @@ propre coffre. Propriétaire : Macmaga (francophone).
 
 - `pnpm install` — dépendances
 - `pnpm tauri dev` — app en développement
+- `pnpm dev` — **mode démo** : ouvre l'app dans un navigateur avec un faux coffre et des données
+  fictives (`createDemoClient`, mot de passe affiché dans la console). Chargé par `import()`
+  seulement si `!isTauri() && import.meta.env.DEV` : **jamais dans le build de production**
+  (vérifier : `pnpm build` puis `grep -rl "Exemple" dist/` ⇒ rien).
 - `pnpm tauri build` — build de production
 - `pnpm test` — tests front (Vitest) ; `pnpm rust:test` — tests Rust
 - `pnpm lint` / `pnpm format` / `pnpm format:check` / `pnpm typecheck` — qualité front
@@ -83,6 +87,12 @@ tronqué/vide/version inconnue = erreur propre.
 - Code, commentaires, identifiants : **anglais**. UI et README : **français** (i18n prévue,
   `src/i18n/fr.json`, anglais plus tard).
 - Le front appelle Rust uniquement via `src/lib/api.ts` (une fonction typée par commande).
+  Les écrans passent par l'interface `ApiClient` (`src/lib/client.ts`) injectée par
+  `ClientProvider` / `useClient()` : `realClient` sous Tauri, client démo en dev/tests.
+- Dossiers front : `src/screens/` (Onboarding, Restore, Lock, Main ; `App.tsx` choisit l'écran
+  selon le statut du coffre), `src/store/` (`VaultStore` : statut, résumés d'entrées, sélection ;
+  jamais de mot de passe), `src/components/ui|layout|vault|window` (primitives, 3 colonnes,
+  feuille/champs d'entrée, cadre de fenêtre).
 - Toute commande Tauri qui touche `SessionState` doit être `async` ou passer par `spawn_blocking`
   (helper `call` de `commands.rs`) : jamais sur le thread principal (Argon2 tient le verrou).
 - Commits conventionnels (`feat:`, `fix:`, `chore:`…), avec le trailer `Co-Authored-By`.

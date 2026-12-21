@@ -1,6 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "./App";
+import { ClientProvider } from "./lib/ClientContext";
+import type { ApiClient } from "./lib/client";
+import { createDemoClient, seedDemoEntries } from "./lib/demoClient";
 import { WindowStyleApiProvider } from "./lib/WindowStyleApiContext";
 import type { WindowStyleApi } from "./lib/windowStyle";
 
@@ -16,18 +19,20 @@ function fakeApi(setResult: boolean | Error = true) {
   return api satisfies WindowStyleApi;
 }
 
-function renderApp(api: WindowStyleApi) {
+function renderApp(api: WindowStyleApi, client: ApiClient = createDemoClient({ delayMs: 0 })) {
   render(
-    <WindowStyleApiProvider api={api}>
-      <App />
-    </WindowStyleApiProvider>,
+    <ClientProvider client={client}>
+      <WindowStyleApiProvider api={api}>
+        <App />
+      </WindowStyleApiProvider>
+    </ClientProvider>,
   );
 }
 
 const SHORTCUT = "{Control>}{Alt>}{Shift>}w{/Shift}{/Alt}{/Control}";
 
-it("renders the app name", () => {
-  render(<App />);
+it("renders the app name while the vault status loads", () => {
+  renderApp(fakeApi());
   expect(screen.getByRole("main")).toHaveTextContent("Cipher");
 });
 
@@ -100,4 +105,122 @@ it("App reflects a transparent window style on the html element", async () => {
   api.get.mockResolvedValue("transparent");
   renderApp(api);
   await vi.waitFor(() => expect(document.documentElement.dataset.windowStyle).toBe("transparent"));
+});
+
+// Strong enough for the onboarding strength gate (score >= 3).
+const MASTER = "Trombone-Velo-Grenier-47!";
+
+async function unlockedSeededClient(): Promise<ApiClient> {
+  const client = createDemoClient({ delayMs: 0 });
+  await client.createVault(MASTER);
+  await seedDemoEntries(client);
+  return client;
+}
+
+const nav = (hidden = false) => screen.queryByRole("navigation", { hidden });
+
+describe("screens", () => {
+  it("full_flow_create_lock_unlock_add_entry", async () => {
+    const user = userEvent.setup();
+    renderApp(fakeApi());
+
+    await screen.findByRole("heading", { name: "Bienvenue dans Cipher" });
+    await user.type(screen.getByLabelText("Mot de passe maître"), MASTER);
+    await user.type(screen.getByLabelText("Confirmer le mot de passe"), MASTER);
+    await user.click(screen.getByRole("checkbox", { name: "J'ai compris" }));
+    await user.click(screen.getByRole("button", { name: "Créer le coffre" }));
+
+    expect(await screen.findByRole("navigation", { name: "Navigation du coffre" })).toBeVisible();
+    expect(screen.getByText("Aucun élément")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Verrouiller" }));
+    await screen.findByRole("heading", { name: "Cipher est verrouillé" });
+    await waitFor(() => expect(nav(true)).toBeNull());
+
+    await user.type(screen.getByLabelText("Mot de passe maître"), MASTER);
+    await user.click(screen.getByRole("button", { name: "Déverrouiller" }));
+    await screen.findByRole("navigation", { name: "Navigation du coffre" });
+
+    await user.click(screen.getByRole("button", { name: "Nouvel élément" }));
+    const dialog = await screen.findByRole("dialog", { name: "Nouvel élément" });
+    await user.type(within(dialog).getByLabelText("Titre"), "Banque test");
+    await user.type(within(dialog).getByLabelText("Nom d’utilisateur"), "jean");
+    await user.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const option = await screen.findByRole("option", { name: /Banque test/ });
+    await waitFor(() => expect(option).toHaveAttribute("aria-selected", "true"));
+    expect(await screen.findByRole("heading", { name: "Banque test" })).toBeInTheDocument();
+  });
+
+  it("vault_locked_event_clears_open_sheet_and_revealed_password", async () => {
+    const user = userEvent.setup();
+    const client = await unlockedSeededClient();
+    renderApp(fakeApi(), client);
+
+    await user.click(await screen.findByRole("option", { name: /Exemple — Banque/ }));
+    await user.click(await screen.findByRole("button", { name: "Afficher le mot de passe" }));
+    expect(await screen.findByText("demo-banque-1")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Modifier" }));
+    await screen.findByRole("dialog", { name: "Modifier l’élément" });
+
+    // Simulates the Rust auto-lock event.
+    await act(() => client.lockVault());
+
+    await screen.findByRole("heading", { name: "Cipher est verrouillé" });
+    expect(screen.queryByRole("dialog", { hidden: true })).toBeNull();
+    expect(screen.queryByText("demo-banque-1")).toBeNull();
+    await waitFor(() => expect(nav(true)).toBeNull());
+    expect(document.body).not.toHaveTextContent("Exemple");
+  });
+
+  it("lock_keeps_the_blurred_ui_inert_until_the_transition_ends", async () => {
+    const user = userEvent.setup();
+    renderApp(fakeApi(), await unlockedSeededClient());
+    await screen.findByRole("option", { name: /Exemple — Banque/ });
+
+    await user.click(screen.getByRole("button", { name: "Verrouiller" }));
+    await screen.findByRole("heading", { name: "Cipher est verrouillé" });
+    // Still mounted for the blur, but hidden from assistive tech, inert and emptied.
+    expect(nav()).toBeNull();
+    const hidden = nav(true);
+    expect(hidden).not.toBeNull();
+    expect(hidden?.closest("[inert]")).not.toBeNull();
+    expect(document.body).not.toHaveTextContent("Exemple");
+    await waitFor(() => expect(nav(true)).toBeNull());
+  });
+
+  it("restorable_status_shows_restore_screen", async () => {
+    const user = userEvent.setup();
+    const demo = createDemoClient({ password: MASTER, delayMs: 0 });
+    const client: ApiClient = {
+      ...demo,
+      vaultStatus: vi.fn().mockResolvedValueOnce("restorable").mockImplementation(demo.vaultStatus),
+    };
+    renderApp(fakeApi(), client);
+
+    await screen.findByRole("heading", { name: "Sauvegarde trouvée" });
+    await user.click(screen.getByRole("button", { name: "Restaurer la sauvegarde" }));
+    expect(await screen.findByRole("heading", { name: "Cipher est verrouillé" })).toBeVisible();
+  });
+
+  it("locked_status_shows_lock_screen_and_unlock_loads_entries", async () => {
+    const user = userEvent.setup();
+    const client = await unlockedSeededClient();
+    await client.lockVault();
+    renderApp(fakeApi(), client);
+
+    await user.type(await screen.findByLabelText("Mot de passe maître"), MASTER);
+    await user.click(screen.getByRole("button", { name: "Déverrouiller" }));
+    expect(await screen.findByRole("option", { name: /Exemple — Banque/ })).toBeInTheDocument();
+  });
+
+  it("reports_activity_through_the_client", async () => {
+    const client = createDemoClient({ delayMs: 0 });
+    const spy = vi.spyOn(client, "reportActivity");
+    renderApp(fakeApi(), client);
+    await screen.findByRole("heading", { name: "Bienvenue dans Cipher" });
+    fireEvent.keyDown(window, { key: "a" });
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
 });
