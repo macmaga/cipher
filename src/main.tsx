@@ -2,13 +2,17 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import { WindowControlsProvider } from "./lib/WindowControlsContext";
+import { WindowStyleApiProvider } from "./lib/WindowStyleApiContext";
 import { createWindowControls } from "./lib/window";
+import { createWindowStyleApi } from "./lib/windowStyle";
 import "./styles/global.css";
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
     <WindowControlsProvider controls={createWindowControls()}>
-      <App />
+      <WindowStyleApiProvider api={createWindowStyleApi()}>
+        <App />
+      </WindowStyleApiProvider>
     </WindowControlsProvider>
   </React.StrictMode>,
 );

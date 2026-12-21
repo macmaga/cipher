@@ -1,0 +1,36 @@
+.banner {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px 8px 16px;
+  color: var(--text);
+  background: var(--window-bg);
+  border: 1px solid var(--window-border);
+  border-radius: var(--radius-window);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+  font-size: 13px;
+}
+
+.banner button {
+  font: inherit;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--window-border);
+  color: var(--text);
+  background: transparent;
+  cursor: pointer;
+}
+
+.banner button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.banner .primary {
+  background: var(--focus-ring);
+}
