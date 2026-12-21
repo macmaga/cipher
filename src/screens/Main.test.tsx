@@ -186,6 +186,17 @@ describe("Main lock", () => {
     expect(await screen.findByRole("dialog", { name: "Réglages" })).toBeInTheDocument();
   });
 
+  it("focus_returns_to_settings_button_after_closing", async () => {
+    const user = userEvent.setup();
+    renderMain(await seededClient());
+    const button = await screen.findByRole("button", { name: "Réglages" });
+    await user.click(button);
+    await screen.findByRole("dialog", { name: "Réglages" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(button).toHaveFocus();
+  });
+
   it("settings_closed_on_lock", async () => {
     const user = userEvent.setup();
     const client = await seededClient();

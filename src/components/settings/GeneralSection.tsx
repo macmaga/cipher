@@ -2,7 +2,7 @@ import { format, t } from "../../i18n";
 import { AUTO_LOCK_CHOICES, CLIPBOARD_CLEAR_CHOICES, type CloseBehavior } from "../../lib/api";
 import { SelectControl, SettingRow, SettingsGroup, SwitchControl } from "./controls";
 import styles from "./Section.module.css";
-import { useSavePreference } from "./useSaveError";
+import { useSavePreference } from "./useSavePreference";
 
 export function GeneralSection() {
   const { preferences, save, error } = useSavePreference();

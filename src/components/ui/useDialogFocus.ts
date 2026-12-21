@@ -3,6 +3,9 @@ import { useEffect, useRef, type RefObject } from "react";
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/** Open dialogs, bottom to top: only the top one reacts to Escape and Tab. */
+const stack: object[] = [];
+
 /**
  * Dialog behaviour shared by Sheet and the settings panel: while `open`, focus moves into the
  * panel (and returns to the previous element on close), Tab wraps inside it, Escape calls
@@ -29,7 +32,10 @@ export function useDialogFocus(
 
   useEffect(() => {
     if (!open) return;
+    const token = {};
+    stack.push(token);
     function handleKeyDown(event: KeyboardEvent) {
+      if (stack[stack.length - 1] !== token) return;
       if (event.key === "Escape") {
         event.stopPropagation();
         onCloseRef.current();
@@ -59,6 +65,10 @@ export function useDialogFocus(
       }
     }
     document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      const index = stack.indexOf(token);
+      if (index !== -1) stack.splice(index, 1);
+    };
   }, [open, panelRef]);
 }

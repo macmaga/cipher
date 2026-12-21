@@ -3,7 +3,7 @@ import { t } from "../../i18n";
 import { errorMessage } from "../../lib/errors";
 import { useClient } from "../../lib/ClientContext";
 import { Button } from "../ui/Button";
-import { SettingRow, SettingsGroup } from "./controls";
+import { InfoRow, SettingsGroup } from "./controls";
 import styles from "./Section.module.css";
 
 export function VaultSection() {
@@ -25,23 +25,20 @@ export function VaultSection() {
   return (
     <div className={styles.section}>
       <SettingsGroup>
-        <SettingRow label={t.settings.vault.location}>
-          {() => <span className={styles.value}>{location ?? "…"}</span>}
-        </SettingRow>
-        <SettingRow label={t.settings.vault.openFolder}>
-          {(id) => (
-            <Button
-              id={id}
-              variant="secondary"
-              onClick={() => {
-                setError(null);
-                client.openVaultFolder().catch((e: unknown) => setError(errorMessage(e)));
-              }}
-            >
-              {t.settings.vault.openFolder}
-            </Button>
-          )}
-        </SettingRow>
+        <InfoRow label={t.settings.vault.location}>
+          <span className={styles.value}>{location ?? "…"}</span>
+        </InfoRow>
+        <div className={styles.actionRow}>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setError(null);
+              client.openVaultFolder().catch((e: unknown) => setError(errorMessage(e)));
+            }}
+          >
+            {t.settings.vault.openFolder}
+          </Button>
+        </div>
       </SettingsGroup>
       {error !== null ? (
         <p role="alert" className={styles.error}>

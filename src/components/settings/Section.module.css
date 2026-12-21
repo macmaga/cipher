@@ -20,3 +20,8 @@
 .muted {
   color: var(--text-secondary);
 }
+
+.actionRow {
+  display: flex;
+  padding: 8px 14px;
+}

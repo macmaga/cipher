@@ -4,7 +4,7 @@ import type { AppInfo } from "../../lib/api";
 import { useClient } from "../../lib/ClientContext";
 import { errorMessage } from "../../lib/errors";
 import { Button } from "../ui/Button";
-import { SettingRow, SettingsGroup } from "./controls";
+import { InfoRow, SettingsGroup } from "./controls";
 import styles from "./Section.module.css";
 
 export function AboutSection() {
@@ -26,15 +26,15 @@ export function AboutSection() {
   return (
     <div className={styles.section}>
       <SettingsGroup>
-        <SettingRow label={t.app.name}>
-          {() => <span className={`${styles.value} ${styles.muted}`}>{info?.name ?? "…"}</span>}
-        </SettingRow>
-        <SettingRow label={t.settings.about.version}>
-          {() => <span className={styles.value}>{info?.version ?? "…"}</span>}
-        </SettingRow>
-        <SettingRow label={t.settings.about.license}>
-          {() => <span className={styles.value}>{t.settings.about.licenseValue}</span>}
-        </SettingRow>
+        <InfoRow label={t.app.name}>
+          <span className={`${styles.value} ${styles.muted}`}>{info?.name ?? "…"}</span>
+        </InfoRow>
+        <InfoRow label={t.settings.about.version}>
+          <span className={styles.value}>{info?.version ?? "…"}</span>
+        </InfoRow>
+        <InfoRow label={t.settings.about.license}>
+          <span className={styles.value}>{t.settings.about.licenseValue}</span>
+        </InfoRow>
       </SettingsGroup>
       <div>
         <Button

@@ -7,6 +7,7 @@ import { ClientProvider } from "../../lib/ClientContext";
 import { createDemoClient } from "../../lib/demoClient";
 import { PreferencesProvider } from "../../lib/PreferencesContext";
 import { DEFAULT_PREFERENCES } from "../../lib/theme";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { SettingsPanel } from "./SettingsPanel";
 import type { SettingsSectionId } from "./sections";
 
@@ -19,9 +20,21 @@ afterEach(() => {
 
 function Harness({ initialSection }: { initialSection?: SettingsSectionId }) {
   const [open, setOpen] = useState(true);
+  const [confirm, setConfirm] = useState(false);
   return (
     <>
       <p data-testid="state">{open ? "open" : "closed"}</p>
+      <button type="button" onClick={() => setConfirm(true)}>
+        ouvrir-confirmation
+      </button>
+      <ConfirmDialog
+        open={confirm}
+        title="Confirmer ?"
+        message="Sûr ?"
+        confirmLabel="Oui"
+        onConfirm={() => setConfirm(false)}
+        onCancel={() => setConfirm(false)}
+      />
       <SettingsPanel open={open} onClose={() => setOpen(false)} initialSection={initialSection} />
     </>
   );
@@ -52,6 +65,24 @@ describe("SettingsPanel", () => {
     const user = userEvent.setup();
     setup();
     await user.click(await screen.findByRole("button", { name: "Terminé" }));
+    expect(screen.getByTestId("state")).toHaveTextContent("closed");
+  });
+
+  it("escape_and_tab_only_affect_the_top_dialog", async () => {
+    const user = userEvent.setup();
+    setup();
+    await screen.findByRole("dialog", { name: "Réglages" });
+    // Opened through the DOM: the panel traps focus, so a user click would be out of reach.
+    screen.getByRole("button", { name: "ouvrir-confirmation", hidden: true }).click();
+    const confirm = await screen.findByRole("dialog", { name: "Confirmer ?" });
+    for (let i = 0; i < 6; i++) {
+      await user.tab();
+      expect(confirm.contains(document.activeElement)).toBe(true);
+    }
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Confirmer ?" })).toBeNull());
+    expect(screen.getByTestId("state")).toHaveTextContent("open");
+    await user.keyboard("{Escape}");
     expect(screen.getByTestId("state")).toHaveTextContent("closed");
   });
 

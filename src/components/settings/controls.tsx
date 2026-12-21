@@ -29,6 +29,16 @@ export function SettingRow({ label, hint, children }: SettingRowProps) {
   );
 }
 
+/** Read-only row: the label is plain text (the value is not a labelable control). */
+export function InfoRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className={styles.row}>
+      <span className={styles.label}>{label}</span>
+      <div className={styles.control}>{children}</div>
+    </div>
+  );
+}
+
 interface SelectProps<T extends string | number> {
   id: string;
   value: T;
