@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RestartBanner } from "./components/window/RestartBanner";
 import { WindowFrame } from "./components/window/WindowFrame";
 import { useWindowStyleApi } from "./lib/WindowStyleApiContext";
@@ -9,15 +9,17 @@ function App() {
   // The window was created with this style; it only changes after a restart.
   const [windowStyle, setWindowStyle] = useState<WindowStyle>("opaque");
   const [showBanner, setShowBanner] = useState(false);
-  // Style the next launch will use (differs from windowStyle once toggled).
-  const [pendingStyle, setPendingStyle] = useState<WindowStyle | null>(null);
+  // Style the next launch will use; null until get() has resolved.
+  const pendingStyle = useRef<WindowStyle | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     api
       .get()
       .then((s) => {
-        if (!cancelled) setWindowStyle(s);
+        if (cancelled) return;
+        pendingStyle.current = s;
+        setWindowStyle(s);
       })
       .catch((err) => console.error(err));
     return () => {
@@ -30,18 +32,20 @@ function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!isWindowStyleShortcut(e)) return;
       e.preventDefault();
-      const next = toggleStyle(pendingStyle ?? windowStyle);
+      if (pendingStyle.current === null) return;
+      const next = toggleStyle(pendingStyle.current);
+      pendingStyle.current = next;
       api
         .set(next)
-        .then((restartNeeded) => {
-          setPendingStyle(next);
-          if (restartNeeded) setShowBanner(true);
-        })
-        .catch((err) => console.error(err));
+        .then((restartNeeded) => setShowBanner(restartNeeded))
+        .catch((err) => {
+          pendingStyle.current = toggleStyle(next);
+          console.error(err);
+        });
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [api, windowStyle, pendingStyle]);
+  }, [api]);
 
   return (
     <WindowFrame windowStyle={windowStyle}>

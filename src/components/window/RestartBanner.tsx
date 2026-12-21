@@ -13,7 +13,7 @@ export function RestartBanner({ onRestart, onDismiss }: RestartBannerProps) {
       <button type="button" className={styles.primary} onClick={onRestart}>
         {fr.windowStyle.restart}
       </button>
-      <button type="button" className={styles.secondary} onClick={onDismiss}>
+      <button type="button" onClick={onDismiss}>
         {fr.windowStyle.later}
       </button>
     </div>

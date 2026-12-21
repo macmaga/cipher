@@ -66,3 +66,24 @@ it("App shows nothing and logs when set fails", async () => {
   expect(screen.queryByRole("status")).toBeNull();
   spy.mockRestore();
 });
+
+it("hides the restart banner when the style is toggled back", async () => {
+  const api = fakeApi(true);
+  api.set.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+  renderApp(api);
+  await vi.waitFor(() => expect(api.get).toHaveBeenCalled());
+  await userEvent.keyboard(SHORTCUT);
+  expect(await screen.findByRole("status")).toBeInTheDocument();
+  await userEvent.keyboard(SHORTCUT);
+  await vi.waitFor(() => expect(api.set).toHaveBeenCalledTimes(2));
+  expect(api.set).toHaveBeenLastCalledWith("opaque");
+  await vi.waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+});
+
+it("ignores the shortcut until the current style is known", async () => {
+  const api = fakeApi(true);
+  api.get.mockReturnValue(new Promise(() => {}));
+  renderApp(api);
+  await userEvent.keyboard(SHORTCUT);
+  expect(api.set).not.toHaveBeenCalled();
+});
