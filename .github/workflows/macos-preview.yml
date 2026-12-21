@@ -1,0 +1,51 @@
+name: macOS preview
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build universal macOS app
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build universal app bundle
+        run: pnpm tauri build --target universal-apple-darwin --bundles app
+
+      - name: Archive Cipher.app
+        run: tar -czf cipher-macos-preview.tar.gz -C src-tauri/target/universal-apple-darwin/release/bundle/macos Cipher.app
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cipher-macos-preview
+          path: cipher-macos-preview.tar.gz
+          retention-days: 7
+          if-no-files-found: error
