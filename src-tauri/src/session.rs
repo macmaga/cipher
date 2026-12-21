@@ -4,12 +4,15 @@
 //! throttle and the auto-lock are testable without sleeping.
 
 use crate::crypto::KdfParams;
-use crate::dto::{SessionError, VaultStatus};
+use crate::dto::{
+    EntryDetail, EntryFieldsInput, EntryInput, EntrySummary, SessionError, VaultStatus,
+};
 use crate::format::{self, UnlockedVault};
 use crate::storage;
-use crate::vault::SecretText;
+use crate::vault::{Entry, EntryKind, SecretText, VaultData};
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime};
+use uuid::Uuid;
 
 /// Source of Argon2 parameters used when creating a vault (production: `crypto::calibrate`).
 pub type KdfProvider = fn() -> KdfParams;
@@ -18,6 +21,15 @@ const MIN_PASSWORD_CHARS: usize = 8;
 const MAX_RETRY_DELAY_SECS: u64 = 30;
 /// A wall-clock jump larger than this between two ticks means the machine slept.
 const SLEEP_JUMP: Duration = Duration::from_secs(60);
+
+/// Trimmed title, or `InvalidInput` when empty.
+fn valid_title(title: &str) -> Result<String, SessionError> {
+    let t = title.trim();
+    if t.is_empty() {
+        return Err(SessionError::InvalidInput);
+    }
+    Ok(t.to_string())
+}
 
 /// Delay imposed after `failures` consecutive wrong passwords: 1, 2, 4, 8, 16 s, then 30 s.
 pub(crate) fn retry_delay(failures: u32) -> Duration {
@@ -58,8 +70,11 @@ impl Throttle {
             return Ok(());
         }
         let remaining = wait - elapsed;
-        // Round up so the front never retries a hair too early.
-        let ms = remaining.as_millis().min(u128::from(u64::MAX)) as u64;
+        // Round up to the next millisecond so the front never retries a hair too early.
+        let ms = remaining
+            .as_nanos()
+            .div_ceil(1_000_000)
+            .min(u128::from(u64::MAX)) as u64;
         Err(SessionError::TooManyAttempts {
             retry_after_ms: ms.max(1),
         })
@@ -132,10 +147,10 @@ impl Session {
     }
 
     pub fn unlock(&mut self, password: &SecretText, now: Instant) -> Result<(), SessionError> {
-        self.throttle.check(now)?;
         if self.vault.is_some() {
-            return Ok(());
+            return Err(SessionError::InvalidInput);
         }
+        self.throttle.check(now)?;
         if !storage::vault_exists(&self.dir) {
             return Err(SessionError::NoVault);
         }
@@ -180,14 +195,208 @@ impl Session {
     }
 
     /// The unlocked vault, or `Locked`. Shared by the entry operations.
-    #[allow(dead_code)]
     fn vault(&self) -> Result<&UnlockedVault, SessionError> {
         self.vault.as_ref().ok_or(SessionError::Locked)
     }
 
-    #[allow(dead_code)]
-    fn vault_mut(&mut self) -> Result<&mut UnlockedVault, SessionError> {
-        self.vault.as_mut().ok_or(SessionError::Locked)
+    /// Save-then-commit: applies `f` to a clone of the vault, persists the result, and only then
+    /// replaces the live vault. Any failure leaves the session untouched.
+    fn mutate<T>(
+        &mut self,
+        f: impl FnOnce(&mut VaultData) -> Result<T, SessionError>,
+    ) -> Result<T, SessionError> {
+        let mut next = self.vault()?.clone();
+        let out = f(next.data_mut())?;
+        let bytes = next.to_bytes().map_err(|_| SessionError::SaveFailed)?;
+        storage::write_vault(&self.dir, &bytes).map_err(|_| SessionError::SaveFailed)?;
+        self.vault = Some(next);
+        Ok(out)
+    }
+
+    fn find(&self, id: Uuid) -> Result<&Entry, SessionError> {
+        self.vault()?
+            .data()
+            .entries
+            .iter()
+            .find(|e| e.id == id)
+            .ok_or(SessionError::NotFound)
+    }
+
+    /// All entries, trash included (the front filters on `deleted_at`).
+    pub fn list_entries(&self) -> Result<Vec<EntrySummary>, SessionError> {
+        Ok(self
+            .vault()?
+            .data()
+            .entries
+            .iter()
+            .map(EntrySummary::from)
+            .collect())
+    }
+
+    pub fn get_entry(&self, id: Uuid) -> Result<EntryDetail, SessionError> {
+        self.find(id).map(EntryDetail::from)
+    }
+
+    /// The login password, requested only on "show" or "copy".
+    pub fn reveal_password(&self, id: Uuid) -> Result<SecretText, SessionError> {
+        match &self.find(id)?.kind {
+            EntryKind::Login { password, .. } => Ok(password.clone()),
+            EntryKind::SecureNote { .. } => Err(SessionError::InvalidInput),
+        }
+    }
+
+    pub fn create_entry(
+        &mut self,
+        input: EntryInput,
+        now: i64,
+    ) -> Result<EntryDetail, SessionError> {
+        let title = valid_title(&input.title)?;
+        let kind = match input.fields {
+            EntryFieldsInput::Login {
+                url,
+                username,
+                password,
+                notes,
+            } => EntryKind::Login {
+                url,
+                username,
+                password: password.unwrap_or_else(|| SecretText::new("")),
+                notes,
+                password_history: Vec::new(),
+            },
+            EntryFieldsInput::SecureNote { text } => EntryKind::SecureNote { text },
+        };
+        let mut entry = Entry::new(title, kind, now);
+        entry.favorite = input.favorite;
+        entry.tags = input.tags;
+        entry.folder = input.folder;
+        let detail = EntryDetail::from(&entry);
+        self.mutate(|data| {
+            data.entries.push(entry);
+            Ok(())
+        })?;
+        Ok(detail)
+    }
+
+    pub fn update_entry(
+        &mut self,
+        id: Uuid,
+        input: EntryInput,
+        now: i64,
+    ) -> Result<EntryDetail, SessionError> {
+        let title = valid_title(&input.title)?;
+        self.mutate(|data| {
+            let entry = data
+                .entries
+                .iter_mut()
+                .find(|e| e.id == id)
+                .ok_or(SessionError::NotFound)?;
+            let new_password = match (&mut entry.kind, input.fields) {
+                (
+                    EntryKind::Login {
+                        url,
+                        username,
+                        notes,
+                        ..
+                    },
+                    EntryFieldsInput::Login {
+                        url: new_url,
+                        username: new_username,
+                        password,
+                        notes: new_notes,
+                    },
+                ) => {
+                    *url = new_url;
+                    *username = new_username;
+                    *notes = new_notes;
+                    password
+                }
+                (EntryKind::SecureNote { text }, EntryFieldsInput::SecureNote { text: new }) => {
+                    *text = new;
+                    None
+                }
+                _ => return Err(SessionError::InvalidInput),
+            };
+            entry.title = title;
+            entry.favorite = input.favorite;
+            entry.tags = input.tags;
+            entry.folder = input.folder;
+            entry.updated_at = now;
+            if let Some(password) = new_password {
+                entry.set_login_password(password, now);
+            }
+            Ok(EntryDetail::from(&*entry))
+        })
+    }
+
+    pub fn duplicate_entry(&mut self, id: Uuid, now: i64) -> Result<EntryDetail, SessionError> {
+        let mut copy = self.find(id)?.clone();
+        copy.id = Uuid::new_v4();
+        copy.title = format!("{} (copie)", copy.title);
+        copy.created_at = now;
+        copy.updated_at = now;
+        copy.deleted_at = None;
+        if let EntryKind::Login {
+            password_history, ..
+        } = &mut copy.kind
+        {
+            password_history.clear();
+        }
+        let detail = EntryDetail::from(&copy);
+        self.mutate(|data| {
+            data.entries.push(copy);
+            Ok(())
+        })?;
+        Ok(detail)
+    }
+
+    pub fn trash_entry(&mut self, id: Uuid, now: i64) -> Result<(), SessionError> {
+        self.mutate(|data| {
+            let entry = data
+                .entries
+                .iter_mut()
+                .find(|e| e.id == id)
+                .ok_or(SessionError::NotFound)?;
+            entry.deleted_at = Some(now);
+            Ok(())
+        })
+    }
+
+    pub fn restore_entry(&mut self, id: Uuid) -> Result<(), SessionError> {
+        self.mutate(|data| {
+            let entry = data
+                .entries
+                .iter_mut()
+                .find(|e| e.id == id)
+                .ok_or(SessionError::NotFound)?;
+            entry.deleted_at = None;
+            Ok(())
+        })
+    }
+
+    /// Permanent deletion; only allowed for entries already in the trash.
+    pub fn delete_entry(&mut self, id: Uuid) -> Result<(), SessionError> {
+        self.mutate(|data| {
+            let pos = data
+                .entries
+                .iter()
+                .position(|e| e.id == id)
+                .ok_or(SessionError::NotFound)?;
+            if data.entries[pos].deleted_at.is_none() {
+                return Err(SessionError::InvalidInput);
+            }
+            data.entries.remove(pos);
+            Ok(())
+        })
+    }
+
+    /// Permanently removes every trashed entry and returns how many were removed.
+    pub fn empty_trash(&mut self) -> Result<usize, SessionError> {
+        self.mutate(|data| {
+            let before = data.entries.len();
+            data.entries.retain(|e| e.deleted_at.is_none());
+            Ok(before - data.entries.len())
+        })
     }
 }
 
@@ -432,5 +641,299 @@ mod tests {
         s.restore_backup().unwrap();
         assert_eq!(s.status(), VaultStatus::Locked);
         s.unlock(&pw("correct horse"), now).unwrap();
+    }
+
+    // ---- entries ----
+
+    use crate::dto::{EntryDetail, EntryFieldsInput, EntryInput};
+    use crate::vault::{EntryKind, now_millis};
+    use uuid::Uuid;
+
+    fn login_input(title: &str, password: Option<&str>) -> EntryInput {
+        EntryInput {
+            title: title.to_string(),
+            favorite: false,
+            tags: vec!["a".to_string()],
+            folder: None,
+            fields: EntryFieldsInput::Login {
+                url: "https://example.com".to_string(),
+                username: "bob".to_string(),
+                password: password.map(SecretText::new),
+                notes: SecretText::new("n"),
+            },
+        }
+    }
+
+    fn note_input(title: &str) -> EntryInput {
+        EntryInput {
+            title: title.to_string(),
+            favorite: false,
+            tags: vec![],
+            folder: None,
+            fields: EntryFieldsInput::SecureNote {
+                text: SecretText::new("secret text"),
+            },
+        }
+    }
+
+    fn unlocked(dir: &TempDir) -> Session {
+        let now = Instant::now();
+        let mut s = new_session(dir, now);
+        s.create(&pw("correct horse"), now).unwrap();
+        s
+    }
+
+    fn id_of(d: &EntryDetail) -> Uuid {
+        d.summary.id
+    }
+
+    #[test]
+    fn unlock_when_unlocked_is_invalid() {
+        let dir = TempDir::new().unwrap();
+        let mut s = unlocked(&dir);
+        assert!(matches!(
+            s.unlock(&pw("anything at all"), Instant::now()),
+            Err(SessionError::InvalidInput)
+        ));
+        assert!(s.is_unlocked());
+    }
+
+    #[test]
+    fn create_entry_persists_across_lock() {
+        let dir = TempDir::new().unwrap();
+        let mut s = unlocked(&dir);
+        let d = s
+            .create_entry(login_input("Site", Some("pw1")), 100)
+            .unwrap();
+        assert_eq!(d.summary.title, "Site");
+        s.lock();
+        s.unlock(&pw("correct horse"), Instant::now()).unwrap();
+        let list = s.list_entries().unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].id, id_of(&d));
+        assert_eq!(s.reveal_password(id_of(&d)).unwrap().expose(), "pw1");
+    }
+
+    #[test]
+    fn create_login_without_password_is_empty() {
+        let dir = TempDir::new().unwrap();
+        let mut s = unlocked(&dir);
+        let d = s.create_entry(login_input("Site", None), 100).unwrap();
+        assert_eq!(s.reveal_password(id_of(&d)).unwrap().expose(), "");
+    }
+
+    #[test]
+    fn list_excludes_nothing_and_marks_trash() {
+        let dir = TempDir::new().unwrap();
+        let mut s = unlocked(&dir);
+        let a = s.create_entry(login_input("A", Some("x")), 1).unwrap();
+        let b = s.create_entry(note_input("B"), 2).unwrap();
+        s.trash_entry(id_of(&b), 3).unwrap();
+        let list = s.list_entries().unwrap();
+        assert_eq!(list.len(), 2);
+        let sa = list.iter().find(|e| e.id == id_of(&a)).unwrap();
+        let sb = list.iter().find(|e| e.id == id_of(&b)).unwrap();
+        assert!(sa.deleted_at.is_none());
+        assert_eq!(sb.deleted_at, Some(3));
+    }
+
+    #[test]
+    fn reveal_password_returns_login_password() {
+        let dir = TempDir::new().unwrap();
+        let mut s = unlocked(&dir);
+        let d = s
+            .create_entry(login_input("A", Some("hunter2")), 1)
+            .unwrap();
+        assert_eq!(s.reveal_password(id_of(&d)).unwrap().expose(), "hunter2");
+    }
+
+    #[test]
+    fn reveal_password_on_note_is_invalid() {
+        let dir = TempDir::new().unwrap();
+        let mut s = unlocked(&dir);
+        let d = s.create_entry(note_input("N"), 1).unwrap();
+        assert!(matches!(
+            s.reveal_password(id_of(&d)),
+            Err(SessionError::InvalidInput)
+        ));
+        assert!(matches!(
+            s.reveal_password(Uuid::new_v4()),
+            Err(SessionError::NotFound)
+        ));
+    }
+
+    #[test]
+    fn update_keeps_password_when_none() {
+        let dir = TempDir::new().unwrap();
+        let mut s = unlocked(&dir);
+        let d = s.create_entry(login_input("A", Some("keep")), 1).unwrap();
+        let u = s
+            .update_entry(id_of(&d), login_input("A2", None), 5)
+            .unwrap();
+        assert_eq!(u.summary.title, "A2");
+        assert_eq!(u.summary.updated_at, 5);
+        assert!(u.password_history.is_empty());
+        assert_eq!(s.reveal_password(id_of(&d)).unwrap().expose(), "keep");
+        assert_eq!(s.get_entry(id_of(&d)).unwrap().summary.title, "A2");
+    }
+
+    #[test]
+    fn update_password_pushes_history() {
+        let dir = TempDir::new().unwrap();
+        let mut s = unlocked(&dir);
+        let d = s.create_entry(login_input("A", Some("old")), 1).unwrap();
+        let u = s
+            .update_entry(id_of(&d), login_input("A", Some("new")), 9)
+            .unwrap();
+        assert_eq!(s.reveal_password(id_of(&d)).unwrap().expose(), "new");
+        assert_eq!(u.password_history.len(), 1);
+        assert_eq!(u.password_history[0].changed_at, 9);
+        let entry = &s.vault().unwrap().data().entries[0];
+        match &entry.kind {
+            EntryKind::Login {
+                password_history, ..
+            } => assert_eq!(password_history[0].password.expose(), "old"),
+            _ => panic!("login expected"),
+        }
+    }
+
+    #[test]
+    fn update_unknown_id_is_not_found() {
+        let dir = TempDir::new().unwrap();
+        let mut s = unlocked(&dir);
+        assert!(matches!(
+            s.update_entry(Uuid::new_v4(), login_input("A", None), 1),
+            Err(SessionError::NotFound)
+        ));
+    }
+
+    #[test]
+    fn update_cannot_change_kind() {
+        let dir = TempDir::new().unwrap();
+        let mut s = unlocked(&dir);
+        let d = s.create_entry(login_input("A", Some("x")), 1).unwrap();
+        assert!(matches!(
+            s.update_entry(id_of(&d), note_input("A"), 2),
+            Err(SessionError::InvalidInput)
+        ));
+        assert_eq!(s.reveal_password(id_of(&d)).unwrap().expose(), "x");
+    }
+
+    #[test]
+    fn duplicate_gets_new_id_and_suffix() {
+        let dir = TempDir::new().unwrap();
+        let mut s = unlocked(&dir);
+        let d = s.create_entry(login_input("Site", Some("p")), 1).unwrap();
+        s.update_entry(id_of(&d), login_input("Site", Some("p2")), 2)
+            .unwrap();
+        s.trash_entry(id_of(&d), 3).unwrap();
+        let c = s.duplicate_entry(id_of(&d), 50).unwrap();
+        assert_ne!(id_of(&c), id_of(&d));
+        assert_eq!(c.summary.title, "Site (copie)");
+        assert_eq!(c.summary.created_at, 50);
+        assert_eq!(c.summary.updated_at, 50);
+        assert!(c.summary.deleted_at.is_none());
+        assert!(c.password_history.is_empty());
+        assert_eq!(s.reveal_password(id_of(&c)).unwrap().expose(), "p2");
+        assert_eq!(s.list_entries().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn trash_restore_delete_cycle() {
+        let dir = TempDir::new().unwrap();
+        let mut s = unlocked(&dir);
+        let id = id_of(&s.create_entry(note_input("N"), 1).unwrap());
+        s.trash_entry(id, 10).unwrap();
+        assert_eq!(s.get_entry(id).unwrap().summary.deleted_at, Some(10));
+        s.restore_entry(id).unwrap();
+        assert!(s.get_entry(id).unwrap().summary.deleted_at.is_none());
+        s.trash_entry(id, 11).unwrap();
+        s.delete_entry(id).unwrap();
+        assert!(s.list_entries().unwrap().is_empty());
+        assert!(matches!(s.get_entry(id), Err(SessionError::NotFound)));
+        assert!(matches!(s.trash_entry(id, 12), Err(SessionError::NotFound)));
+    }
+
+    #[test]
+    fn delete_requires_trash() {
+        let dir = TempDir::new().unwrap();
+        let mut s = unlocked(&dir);
+        let id = id_of(&s.create_entry(note_input("N"), 1).unwrap());
+        assert!(matches!(
+            s.delete_entry(id),
+            Err(SessionError::InvalidInput)
+        ));
+        assert_eq!(s.list_entries().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn empty_trash_counts() {
+        let dir = TempDir::new().unwrap();
+        let mut s = unlocked(&dir);
+        let a = id_of(&s.create_entry(note_input("A"), 1).unwrap());
+        let b = id_of(&s.create_entry(note_input("B"), 1).unwrap());
+        s.create_entry(note_input("C"), 1).unwrap();
+        s.trash_entry(a, 2).unwrap();
+        s.trash_entry(b, 2).unwrap();
+        assert_eq!(s.empty_trash().unwrap(), 2);
+        assert_eq!(s.list_entries().unwrap().len(), 1);
+        assert_eq!(s.empty_trash().unwrap(), 0);
+    }
+
+    #[test]
+    fn empty_title_is_invalid() {
+        let dir = TempDir::new().unwrap();
+        let mut s = unlocked(&dir);
+        assert!(matches!(
+            s.create_entry(note_input("   "), 1),
+            Err(SessionError::InvalidInput)
+        ));
+        let id = id_of(&s.create_entry(note_input("ok"), 1).unwrap());
+        assert!(matches!(
+            s.update_entry(id, note_input(""), 2),
+            Err(SessionError::InvalidInput)
+        ));
+    }
+
+    #[test]
+    fn commands_fail_when_locked() {
+        let dir = TempDir::new().unwrap();
+        let mut s = created(&dir, Instant::now());
+        let id = Uuid::new_v4();
+        assert!(matches!(s.list_entries(), Err(SessionError::Locked)));
+        assert!(matches!(s.get_entry(id), Err(SessionError::Locked)));
+        assert!(matches!(s.reveal_password(id), Err(SessionError::Locked)));
+        assert!(matches!(
+            s.create_entry(note_input("x"), 1),
+            Err(SessionError::Locked)
+        ));
+        assert!(matches!(
+            s.update_entry(id, note_input("x"), 1),
+            Err(SessionError::Locked)
+        ));
+        assert!(matches!(
+            s.duplicate_entry(id, 1),
+            Err(SessionError::Locked)
+        ));
+        assert!(matches!(s.trash_entry(id, 1), Err(SessionError::Locked)));
+        assert!(matches!(s.restore_entry(id), Err(SessionError::Locked)));
+        assert!(matches!(s.delete_entry(id), Err(SessionError::Locked)));
+        assert!(matches!(s.empty_trash(), Err(SessionError::Locked)));
+    }
+
+    #[test]
+    fn failed_save_leaves_session_unchanged() {
+        let dir = TempDir::new().unwrap();
+        let mut s = unlocked(&dir);
+        s.create_entry(note_input("before"), now_millis()).unwrap();
+        // A directory where the temporary file goes makes the atomic write fail.
+        std::fs::create_dir(dir.path().join("vault.cipher.tmp")).unwrap();
+        assert!(matches!(
+            s.create_entry(note_input("after"), now_millis()),
+            Err(SessionError::SaveFailed)
+        ));
+        let list = s.list_entries().unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].title, "before");
     }
 }
