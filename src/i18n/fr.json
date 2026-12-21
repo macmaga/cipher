@@ -23,6 +23,13 @@
     "understood": "J'ai compris",
     "create": "Créer le coffre"
   },
+  "lock": {
+    "title": "Cipher est verrouillé",
+    "subtitle": "Saisissez votre mot de passe maître pour ouvrir le coffre.",
+    "password": "Mot de passe maître",
+    "unlock": "Déverrouiller",
+    "retryIn": "Réessayez dans {seconds} s"
+  },
   "restore": {
     "title": "Sauvegarde trouvée",
     "body": "Le coffre principal est introuvable ou illisible, mais une sauvegarde a été trouvée. Vous pouvez la restaurer.",

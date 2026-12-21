@@ -1,0 +1,31 @@
+.card[data-shake="true"] {
+  animation: shake 400ms ease-in-out;
+}
+
+@keyframes shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  17% {
+    transform: translateX(-10px);
+  }
+  33% {
+    transform: translateX(10px);
+  }
+  50% {
+    transform: translateX(-8px);
+  }
+  67% {
+    transform: translateX(8px);
+  }
+  83% {
+    transform: translateX(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card[data-shake="true"] {
+    animation: none;
+  }
+}
