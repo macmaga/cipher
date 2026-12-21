@@ -24,3 +24,6 @@ src-tauri/gen/schemas
 .DS_Store
 .vscode/*
 !.vscode/extensions.json
+
+# TypeScript incremental build info
+*.tsbuildinfo

@@ -60,7 +60,7 @@ propre coffre. Propriétaire : Macmaga (francophone).
 
 Aller-retour identique ; mauvais mot de passe = erreur sans panique ; 1 octet modifié = erreur ;
 deux sauvegardes = nonces différents ; changement de mot de passe maître (ancien refusé, nouveau
-accepté, données intactes) ; générateur (longueurs, jeux de caractères, uniformité) ; fichier
+accepté, données intactes) ; générateur (longueurs, jeux de caractères, aucun caractère exclu, distribution grossièrement uniforme sur un gros échantillon) ; fichier
 tronqué/vide/version inconnue = erreur propre.
 
 ## Conventions
