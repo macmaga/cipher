@@ -148,4 +148,25 @@ describe("Main lock", () => {
     await screen.findByRole("option", { name: /Banque \(exemple\)/ });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+
+  it("lock_clears_generator_and_tester", async () => {
+    const user = userEvent.setup();
+    const client = await seededClient();
+    renderMain(client);
+    await screen.findByRole("option", { name: /Banque \(exemple\)/ });
+    await user.click(screen.getByRole("button", { name: "Générateur" }));
+    const dialog = await screen.findByRole("dialog", { name: "Générateur" });
+    await waitFor(() =>
+      expect(within(dialog).getByTestId("generated-password").textContent).toHaveLength(20),
+    );
+    await user.click(within(dialog).getByRole("tab", { name: "Tester" }));
+    await user.type(within(dialog).getByLabelText("Mot de passe à tester"), "tester-secret-xyz");
+    await act(async () => {
+      await probe.current?.lock();
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByTestId("generated-password")).toBeNull();
+    expect(document.body.innerHTML).not.toContain("tester-secret-xyz");
+    expect(screen.queryByLabelText("Mot de passe à tester")).toBeNull();
+  });
 });

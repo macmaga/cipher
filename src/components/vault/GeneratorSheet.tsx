@@ -4,6 +4,7 @@ import fr from "../../i18n/fr.json";
 import { Button } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
 import { GeneratorPanel } from "./GeneratorPanel";
+import { PasswordTester } from "./PasswordTester";
 import styles from "./GeneratorSheet.module.css";
 
 type Tab = "generate" | "test";
@@ -69,8 +70,7 @@ function GeneratorContent({ onClose }: { onClose: () => void }) {
       </div>
       <div className={styles.body}>
         <div role="tabpanel" id={panelId(tab)} aria-labelledby={tabId(tab)}>
-          {/* The Tester tab is filled in by the password tester (phase 6, task 6). */}
-          {tab === "generate" ? <GeneratorPanel /> : null}
+          {tab === "generate" ? <GeneratorPanel /> : <PasswordTester />}
         </div>
       </div>
       <div className={styles.footer}>

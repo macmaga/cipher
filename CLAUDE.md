@@ -39,6 +39,16 @@ propre coffre. Propriétaire : Macmaga (francophone).
 - `commands` : toutes les commandes Tauri + `SessionState(Arc<Mutex<Session>>)` + surveillant
   d'auto-verrouillage (fil, tic 5 s : inactivité `auto_lock_minutes` ou mise en veille ⇒
   verrouille et émet `vault-locked`). Verrouillage aussi à `RunEvent::Exit`.
+- `generator` : mots de passe aléatoires et phrases de passe (`rand` + `OsRng`), entropie ;
+  commande `generate_password`. `wordlist` : liste EFF large embarquée (`wordlists/`), enum
+  `Wordlist` (seule valeur `eff_en`) = **point d'extension** pour une liste française : ajouter une
+  variante + son fichier, sans changer les commandes. `clipboard` : copie via `arboard` (formats
+  d'exclusion), empreinte SHA-256 salée, effacement planifié et au verrouillage seulement si le
+  contenu est inchangé ; commandes `copy_entry_field`, `copy_generated`. Préférence
+  `clipboard_clear_seconds` (défaut 30, bornée 5–600). `open_entry_url(id)` : `tauri-plugin-opener`
+  appelé **uniquement depuis Rust**, URL http/https validée, **aucune permission `opener:*`** côté JS.
+- Front : le testeur de mot de passe (`PasswordTester`, `evaluatePassword` dans `src/lib/strength.ts`)
+  tourne dans l'interface, sans appel à l'`ApiClient`, état local vidé à la fermeture.
 - **Ajouter une commande** : la déclarer dans `commands.rs`, `generate_handler!` (`lib.rs`), la
   liste `COMMANDS` de `build.rs` **et** `allow-<nom-en-kebab>` dans `capabilities/default.json`,
   sinon le front est refusé à l'exécution.

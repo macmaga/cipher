@@ -7,6 +7,15 @@ les données.
 
 **Statut : en développement (phase 1).** Pas encore utilisable.
 
+## Fonctionnalités
+
+- Coffre chiffré localement, mot de passe maître, verrouillage automatique.
+- Copie du nom d'utilisateur et du mot de passe sans les afficher, avec effacement automatique du
+  presse-papiers (30 s par défaut, seulement si son contenu n'a pas changé).
+- Ouverture du site de l'entrée dans le navigateur.
+- Générateur de mots de passe aléatoires et de phrases de passe, avec estimation de l'entropie.
+- Testeur de robustesse d'un mot de passe, calculé hors ligne : rien n'est envoyé ni enregistré.
+
 ## Compiler depuis les sources
 
 Prérequis :
@@ -25,3 +34,8 @@ pnpm tauri build    # produire l'installeur
 ## Licence
 
 [MIT](LICENSE)
+
+## Crédits
+
+- Phrases de passe : [EFF large wordlist](https://www.eff.org/dice) de l'Electronic Frontier
+  Foundation, sous licence [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).

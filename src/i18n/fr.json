@@ -125,6 +125,12 @@
   "toast": {
     "copied": "Copié · effacé du presse-papiers dans {seconds} s"
   },
+  "tester": {
+    "field": "Mot de passe à tester",
+    "entropy": "Entropie estimée : ≈ {bits} bits",
+    "crackTime": "Temps de cassage estimé (attaque hors ligne sur un hachage lent) :",
+    "local": "Calculé sur cet ordinateur. Rien n'est envoyé ni enregistré."
+  },
   "generator": {
     "open": "Générateur",
     "title": "Générateur",
