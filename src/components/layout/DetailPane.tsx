@@ -1,5 +1,5 @@
 import { Copy, KeyRound, Star, Trash2, Undo2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import fr from "../../i18n/fr.json";
 import type { EntryDetail } from "../../lib/api";
 import { useClient } from "../../lib/ClientContext";
@@ -24,6 +24,9 @@ export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void })
   const [loaded, setLoaded] = useState<EntryDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Confirm>(null);
+  // One entry action at a time: a double click must not duplicate (or trash) twice.
+  const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
 
   // Reset per-selection state during render (no effect needed).
   const [prevId, setPrevId] = useState(selectedId);
@@ -61,11 +64,17 @@ export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void })
   const detail = loaded !== null && loaded.id === selectedId ? loaded : null;
 
   async function run(action: () => Promise<void>) {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
     setError(null);
     try {
       await action();
     } catch (e) {
       setError(errorMessage(e));
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
     }
   }
 
@@ -108,7 +117,11 @@ export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void })
 
   const trashBar = inTrash ? (
     <div className={styles.trashBar}>
-      <Button variant="danger" disabled={trashCount === 0} onClick={() => setConfirm("emptyTrash")}>
+      <Button
+        variant="danger"
+        disabled={trashCount === 0 || busy}
+        onClick={() => setConfirm("emptyTrash")}
+      >
         {fr.detail.emptyTrash}
       </Button>
     </div>
@@ -189,10 +202,19 @@ export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void })
         {detail.kind === "login" ? (
           <>
             <Card>
-              <CardRow label={fr.detail.website}>{detail.url ?? "—"}</CardRow>
-              <CardRow label={fr.detail.username}>{detail.username ?? "—"}</CardRow>
+              <CardRow label={fr.detail.website} breakAnywhere>
+                {detail.url ?? "—"}
+              </CardRow>
+              <CardRow label={fr.detail.username} breakAnywhere>
+                {detail.username ?? "—"}
+              </CardRow>
               <CardRow label={fr.detail.password}>
-                <PasswordField key={detail.id} entryId={detail.id} />
+                {detail.hasPassword ? (
+                  // Keyed by version too: an edit that changes the password drops a revealed value.
+                  <PasswordField key={`${detail.id}:${detail.updatedAt}`} entryId={detail.id} />
+                ) : (
+                  "—"
+                )}
               </CardRow>
             </Card>
             {detail.notes ? (
@@ -246,22 +268,22 @@ export function DetailPane({ onEdit }: { onEdit: (entry: EntryDetail) => void })
         <div className={styles.actions}>
           {trashed ? (
             <>
-              <Button variant="secondary" onClick={() => void restore()}>
+              <Button variant="secondary" disabled={busy} onClick={() => void restore()}>
                 <Undo2 size={14} aria-hidden="true" /> {fr.detail.restore}
               </Button>
-              <Button variant="danger" onClick={() => setConfirm("delete")}>
+              <Button variant="danger" disabled={busy} onClick={() => setConfirm("delete")}>
                 {fr.detail.deleteForever}
               </Button>
             </>
           ) : (
             <>
-              <Button variant="primary" onClick={() => onEdit(detail)}>
+              <Button variant="primary" disabled={busy} onClick={() => onEdit(detail)}>
                 {fr.detail.edit}
               </Button>
-              <Button variant="secondary" onClick={() => void duplicate()}>
+              <Button variant="secondary" disabled={busy} onClick={() => void duplicate()}>
                 <Copy size={14} aria-hidden="true" /> {fr.detail.duplicate}
               </Button>
-              <Button variant="secondary" onClick={() => void trash()}>
+              <Button variant="secondary" disabled={busy} onClick={() => void trash()}>
                 <Trash2 size={14} aria-hidden="true" /> {fr.detail.trash}
               </Button>
             </>

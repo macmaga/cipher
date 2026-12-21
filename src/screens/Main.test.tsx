@@ -3,36 +3,47 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { ClientProvider } from "../lib/ClientContext";
+import type { ApiClient } from "../lib/client";
 import { createDemoClient, seedDemoEntries } from "../lib/demoClient";
 import { VaultProvider, useVault } from "../store/VaultStore";
 import { Main } from "./Main";
 
 function Loader({ children }: { children: ReactNode }) {
-  const { refreshStatus, refreshEntries } = useVault();
+  const { refreshStatus } = useVault();
   useEffect(() => {
-    void refreshStatus().then(refreshEntries);
-  }, [refreshStatus, refreshEntries]);
+    void refreshStatus();
+  }, [refreshStatus]);
   return <>{children}</>;
+}
+
+async function seededClient(): Promise<ApiClient> {
+  // Ticking clock: every call gets a distinct timestamp, like a real edit made later.
+  let t = 1_700_000_000_000;
+  const client = createDemoClient({ delayMs: 0, now: () => (t += 1000) });
+  await client.createVault("password-1");
+  await seedDemoEntries(client);
+  return client;
+}
+
+function renderMain(client: ApiClient) {
+  render(
+    <ClientProvider client={client}>
+      <VaultProvider>
+        <Loader>
+          <Main />
+        </Loader>
+      </VaultProvider>
+    </ClientProvider>,
+  );
 }
 
 describe("Main", () => {
   it("edit_from_detail_saves_refreshes_and_keeps_selection", async () => {
     const user = userEvent.setup();
-    const client = createDemoClient({ delayMs: 0 });
-    await client.createVault("password-1");
-    await seedDemoEntries(client);
-    render(
-      <ClientProvider client={client}>
-        <VaultProvider>
-          <Loader>
-            <Main />
-          </Loader>
-        </VaultProvider>
-      </ClientProvider>,
-    );
+    renderMain(await seededClient());
 
     expect(screen.getByRole("navigation", { name: "Navigation du coffre" })).toBeInTheDocument();
-    await user.click(await screen.findByRole("option", { name: /Exemple — Boutique/ }));
+    await user.click(await screen.findByRole("option", { name: /Achats en ligne \(exemple\)/ }));
     await user.click(await screen.findByRole("button", { name: "Modifier" }));
     const dialog = await screen.findByRole("dialog", { name: "Modifier l’élément" });
     const title = within(dialog).getByLabelText("Titre");
@@ -44,5 +55,50 @@ describe("Main", () => {
     const option = await screen.findByRole("option", { name: /Boutique renommée/ });
     expect(option).toHaveAttribute("aria-selected", "true");
     expect(await screen.findByRole("heading", { name: "Boutique renommée" })).toBeInTheDocument();
+  });
+
+  it("revealed_password_is_masked_again_after_an_edit_changes_it", async () => {
+    const user = userEvent.setup();
+    renderMain(await seededClient());
+
+    await user.click(await screen.findByRole("option", { name: /Banque \(exemple\)/ }));
+    await user.click(await screen.findByRole("button", { name: "Afficher le mot de passe" }));
+    expect(await screen.findByText("demo-banque-1")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Modifier" }));
+    const dialog = await screen.findByRole("dialog", { name: "Modifier l’élément" });
+    await user.type(within(dialog).getByLabelText("Mot de passe"), "nouveau-secret-9");
+    await user.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // The refetched detail (with its new history line) is on screen, masked.
+    expect(await screen.findByRole("heading", { name: "Historique" })).toBeInTheDocument();
+    expect(screen.queryByText("demo-banque-1")).not.toBeInTheDocument();
+    expect(screen.queryByText("nouveau-secret-9")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Afficher le mot de passe" })).toBeInTheDocument();
+  });
+
+  it("saving_an_entry_hidden_by_the_view_resets_the_view_and_selects_it", async () => {
+    const user = userEvent.setup();
+    renderMain(await seededClient());
+    await screen.findByRole("option", { name: /Banque \(exemple\)/ });
+
+    await user.click(screen.getByRole("button", { name: /Corbeille/ }));
+    const search = screen.getByRole("searchbox", { name: "Rechercher" });
+    await user.type(search, "zzz");
+    await user.click(screen.getByRole("button", { name: "Nouvel élément" }));
+    const dialog = await screen.findByRole("dialog", { name: "Nouvel élément" });
+    await user.type(within(dialog).getByLabelText("Titre"), "Compte neuf");
+    await user.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    const option = await screen.findByRole("option", { name: /Compte neuf/ });
+    await waitFor(() => expect(option).toHaveAttribute("aria-selected", "true"));
+    expect(search).toHaveValue("");
+    expect(screen.getByRole("button", { name: /Tous les éléments/ })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    expect(await screen.findByRole("heading", { name: "Compte neuf" })).toBeInTheDocument();
   });
 });

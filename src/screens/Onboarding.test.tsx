@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ClientProvider } from "../lib/ClientContext";
@@ -137,5 +137,49 @@ describe("Onboarding hardening", () => {
     expect(spy).toHaveBeenCalledTimes(1);
     expect(create()).toBeDisabled();
     resolve();
+  });
+});
+
+describe("Onboarding strength hint", () => {
+  const HINT = /« Bon » est le minimum requis/;
+
+  it("explains_the_minimum_only_while_the_password_is_too_weak", async () => {
+    setup();
+    const user = userEvent.setup();
+    expect(screen.queryByText(HINT)).toBeNull();
+    await user.type(first(), "abc");
+    expect(screen.getByText(HINT)).toBeInTheDocument();
+    await user.clear(first());
+    await user.type(first(), STRONG);
+    expect(screen.queryByText(HINT)).toBeNull();
+  });
+});
+
+describe("Restore hardening", () => {
+  it("restores_once_while_pending", async () => {
+    const client = createDemoClient({ password: "demo-test-password" });
+    let release: () => void = () => {};
+    const spy = vi
+      .spyOn(client, "restoreBackup")
+      .mockImplementation(() => new Promise<void>((r) => (release = r)));
+    const onRestored = vi.fn();
+    render(
+      <ClientProvider client={client}>
+        <Restore onRestored={onRestored} />
+      </ClientProvider>,
+    );
+    const button = screen.getByRole("button", { name: "Restaurer la sauvegarde" });
+    // Two clicks inside one act: the second one lands before React re-renders.
+    act(() => {
+      button.click();
+      button.click();
+    });
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(button).toBeDisabled();
+    await act(async () => {
+      release();
+      await Promise.resolve();
+    });
+    await vi.waitFor(() => expect(onRestored).toHaveBeenCalledTimes(1));
   });
 });

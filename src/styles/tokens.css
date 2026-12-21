@@ -30,6 +30,12 @@
   --sidebar-bg: #ececef;
   --selection: rgba(0, 122, 255, 0.14);
   --overlay: rgba(0, 0, 0, 0.32);
+  /* Tag chips: text/background contrast 5.8:1 (WCAG AA). */
+  --tag-bg: #e8f1ff;
+  --tag-text: #0058c4;
+  /* Button press tints, layered over the button colour. */
+  --hover-tint: rgba(0, 0, 0, 0.05);
+  --active-tint: rgba(0, 0, 0, 0.12);
   --shadow-modal: 0 12px 40px rgba(0, 0, 0, 0.22), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
   --radius-control: 6px;
   --radius-card: 10px;
@@ -74,6 +80,9 @@
     --sidebar-bg: #252526;
     --selection: rgba(10, 132, 255, 0.28);
     --overlay: rgba(0, 0, 0, 0.5);
+    /* Tag chips: text/background contrast 9.3:1. */
+    --tag-bg: #1c3a5e;
+    --tag-text: #d6e8ff;
     --avatar-0: #4f78a8;
     --avatar-text: #ffffff;
     --avatar-1: #437f6f;

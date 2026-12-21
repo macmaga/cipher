@@ -66,7 +66,11 @@ export function Sidebar() {
         </ul>
       </div>
       <div className={styles.footer}>
-        <button type="button" className={styles.item} onClick={() => void lock()}>
+        <button
+          type="button"
+          className={styles.item}
+          onClick={() => void lock().catch((e: unknown) => console.error("lock failed", e))}
+        >
           <span className={styles.icon} aria-hidden="true">
             <Lock size={16} />
           </span>

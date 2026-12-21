@@ -54,12 +54,24 @@ describe("Lock", () => {
   });
 
   it("unlock_submits_once_while_pending", async () => {
-    const client = createDemoClient({ password: PASSWORD, delayMs: 50 });
-    const spy = vi.spyOn(client, "unlockVault");
+    const client = createDemoClient({ password: PASSWORD, delayMs: 0 });
+    const realUnlock = client.unlockVault;
+    // The test decides when the pending unlock settles: no race with a timer.
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const spy = vi.spyOn(client, "unlockVault").mockImplementation(async (value) => {
+      await gate;
+      return realUnlock(value);
+    });
     const { onUnlocked, user } = setup(client);
     await user.type(field(), PASSWORD);
     await user.keyboard("{Enter}{Enter}");
     expect(submit()).toBeDisabled();
+    expect(onUnlocked).not.toHaveBeenCalled();
+    await act(async () => {
+      release();
+      await gate;
+    });
     await vi.waitFor(() => expect(onUnlocked).toHaveBeenCalledTimes(1));
     expect(spy).toHaveBeenCalledTimes(1);
   });

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { EntryInput } from "./api";
-import { createDemoClient, seedDemoEntries } from "./demoClient";
+import { createDemoClient, seedDemoEntries, startDemo } from "./demoClient";
 
 const login = (title: string, password = "pw-1"): EntryInput => ({
   title,
@@ -165,6 +165,33 @@ describe("demoClient", () => {
     await seedDemoEntries(c);
     const list = await c.listEntries();
     expect(list.length).toBeGreaterThanOrEqual(8);
-    expect(list.some((e) => e.title.startsWith("Exemple — Banque"))).toBe(true);
+    expect(list.some((e) => e.title === "Banque (exemple)")).toBe(true);
+    // Obviously fictitious, but with varied initials so the avatars differ.
+    expect(list.every((e) => e.title.endsWith("(exemple)"))).toBe(true);
+    expect(new Set(list.map((e) => e.title[0])).size).toBe(list.length);
+  });
+});
+
+describe("startDemo", () => {
+  const PW = "demo-pass-123";
+
+  it("new_starts_without_a_vault", async () => {
+    const c = await startDemo("new", PW, 0);
+    expect(await c.vaultStatus()).toBe("no_vault");
+  });
+
+  it("locked_starts_locked_with_seed_data_behind_the_password", async () => {
+    const c = await startDemo("locked", PW, 0);
+    expect(await c.vaultStatus()).toBe("locked");
+    await c.unlockVault(PW);
+    expect((await c.listEntries()).length).toBeGreaterThanOrEqual(8);
+  });
+
+  it("default_starts_unlocked_with_seed_data", async () => {
+    for (const mode of [null, "unknown"]) {
+      const c = await startDemo(mode, PW, 0);
+      expect(await c.vaultStatus()).toBe("unlocked");
+      expect((await c.listEntries()).length).toBeGreaterThanOrEqual(8);
+    }
   });
 });

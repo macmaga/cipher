@@ -279,33 +279,33 @@ const login = (
 /** Fills an unlocked demo vault with fictitious entries. */
 export async function seedDemoEntries(client: ApiClient): Promise<void> {
   const inputs: EntryInput[] = [
-    login("Exemple — Banque", "https://banque.example", "jean.dupont", "demo-banque-1", {
+    login("Banque (exemple)", "https://banque.example", "jean.dupont", "demo-banque-1", {
       favorite: true,
       tags: ["finance"],
     }),
-    login("Exemple — Courriel", "https://mail.example", "jean@example.org", "demo-mail-1", {
+    login("Messagerie (exemple)", "https://mail.example", "jean@example.org", "demo-mail-1", {
       favorite: true,
       tags: ["perso"],
     }),
-    login("Exemple — Boutique", "https://boutique.example", "jean_d", "demo-shop-1", {
+    login("Achats en ligne (exemple)", "https://boutique.example", "jean_d", "demo-shop-1", {
       tags: ["achats"],
     }),
-    login("Exemple — Réseau social", "https://social.example", "jdupont", "demo-social-1", {
+    login("Réseau social (exemple)", "https://social.example", "jdupont", "demo-social-1", {
       tags: ["perso"],
     }),
-    login("Exemple — Streaming", "https://stream.example", "famille", "demo-stream-1"),
-    login("Exemple — Impôts", "https://impots.example", "0123456789", "demo-tax-1", {
+    login("Streaming (exemple)", "https://stream.example", "famille", "demo-stream-1"),
+    login("Impôts (exemple)", "https://impots.example", "0123456789", "demo-tax-1", {
       tags: ["finance", "admin"],
     }),
     {
-      title: "Exemple — Code du portail",
+      title: "Portail (exemple)",
       favorite: false,
       tags: ["maison"],
       folder: null,
       fields: { type: "secure_note", text: "Code d’exemple : 1234 (fictif)" },
     },
     {
-      title: "Exemple — Wi-Fi invités",
+      title: "Wi-Fi invités (exemple)",
       favorite: false,
       tags: ["maison"],
       folder: null,
@@ -313,4 +313,21 @@ export async function seedDemoEntries(client: ApiClient): Promise<void> {
     },
   ];
   for (const input of inputs) await client.createEntry(input);
+}
+
+/**
+ * Builds the browser-only demo for a `?demo=` mode: "new" (no vault, onboarding),
+ * "locked" (seeded vault behind `password`), anything else unlocked and seeded.
+ */
+export async function startDemo(
+  mode: string | null,
+  password: string,
+  delayMs?: number,
+): Promise<ApiClient> {
+  if (mode === "new") return createDemoClient({ delayMs });
+  const client = createDemoClient({ delayMs });
+  await client.createVault(password);
+  await seedDemoEntries(client);
+  if (mode === "locked") await client.lockVault();
+  return client;
 }

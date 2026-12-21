@@ -75,7 +75,7 @@ describe("Sidebar", () => {
     expect(rows()).toHaveLength(2);
     await user.click(screen.getByRole("button", { name: /maison/ }));
     expect(rows()).toHaveLength(2);
-    expect(titles()).toEqual(["Exemple — Code du portail", "Exemple — Wi-Fi invités"]);
+    expect(titles()).toEqual(["Portail (exemple)", "Wi-Fi invités (exemple)"]);
   });
 });
 
@@ -87,7 +87,7 @@ describe("ItemList", () => {
     renderWith(await seededClient(), list());
     await findRows();
     await user.type(screen.getByRole("searchbox", { name: "Rechercher" }), "banque");
-    expect(titles()).toEqual(["Exemple — Banque"]);
+    expect(titles()).toEqual(["Banque (exemple)"]);
   });
 
   it("search_without_match_shows_no_results", async () => {
@@ -201,7 +201,7 @@ describe("ItemList selection follows visibility", () => {
       </>,
     );
     const all = await findRows();
-    const boutique = all.find((o) => o.getAttribute("data-title") === "Exemple — Boutique");
+    const boutique = all.find((o) => o.getAttribute("data-title") === "Achats en ligne (exemple)");
     if (!boutique) throw new Error("seed missing");
     await user.click(boutique);
     expect(rows().find((o) => o.getAttribute("aria-selected") === "true")).toBe(boutique);
@@ -230,5 +230,31 @@ describe("ItemList selection follows visibility", () => {
     expect(rows()[rows().length - 1]).toHaveAttribute("aria-selected", "true");
     await user.keyboard("{Home}");
     expect(rows()[0]).toHaveAttribute("aria-selected", "true");
+  });
+});
+
+describe("Sidebar lock", () => {
+  it("lock_failure_is_handled_and_still_clears_the_ui", async () => {
+    const user = userEvent.setup();
+    const client = await seededClient();
+    // Plain object on purpose: mirrors the serialized Tauri error shape.
+    vi.spyOn(client, "lockVault").mockRejectedValue({ code: "save_failed", message: "x" });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      renderWith(client, <Sidebar />);
+      await screen.findByRole("button", { name: /finance/ });
+      await user.click(screen.getByRole("button", { name: "Verrouiller" }));
+      await vi.waitFor(() => expect(logged).toHaveBeenCalled());
+      await new Promise((r) => setTimeout(r, 10));
+      expect(unhandled).toEqual([]);
+      // The store still dropped the entries (lock() clears state in a finally).
+      expect(screen.queryByRole("button", { name: /finance/ })).toBeNull();
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+      logged.mockRestore();
+    }
   });
 });

@@ -9,7 +9,10 @@
   background: var(--overlay);
 }
 
+/* Column so a child can scroll on its own while its footer stays visible (EntrySheet). */
 .panel {
+  display: flex;
+  flex-direction: column;
   width: min(480px, calc(100% - 32px));
   max-height: calc(100% - 72px);
   overflow-y: auto;
@@ -25,6 +28,7 @@
 }
 
 .title {
+  flex: none;
   margin: 0 0 14px;
   font-size: 15px;
   font-weight: 600;

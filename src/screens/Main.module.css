@@ -1,3 +1,10 @@
+.shell {
+  position: relative;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
 .main {
   display: flex;
   height: 100%;
@@ -7,4 +14,13 @@
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-stack);
+}
+
+.banner {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: 10;
+  width: min(520px, calc(100% - 32px));
+  transform: translateX(-50%);
 }

@@ -9,19 +9,23 @@
   color: var(--text);
   background: var(--card);
   cursor: default;
+  /* Two composable layers: press tint and focus ring never override each other. */
+  --press: inset 0 0 0 0 transparent;
+  --ring: 0 0 0 0 transparent;
+  box-shadow: var(--press), var(--ring);
 }
 
 .button:hover:not(:disabled) {
-  box-shadow: inset 0 0 0 100px rgba(0, 0, 0, 0.05);
+  --press: inset 0 0 0 100px var(--hover-tint);
 }
 
 .button:active:not(:disabled) {
-  box-shadow: inset 0 0 0 100px rgba(0, 0, 0, 0.12);
+  --press: inset 0 0 0 100px var(--active-tint);
 }
 
 .button:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px var(--focus-ring);
+  --ring: 0 0 0 3px var(--focus-ring);
 }
 
 .button:disabled {
@@ -52,5 +56,5 @@
 
 .plain:hover:not(:disabled) {
   background: var(--selection);
-  box-shadow: none;
+  --press: inset 0 0 0 0 transparent;
 }

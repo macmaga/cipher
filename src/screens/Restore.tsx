@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { History } from "lucide-react";
 import fr from "../i18n/fr.json";
 import { useClient } from "../lib/ClientContext";
@@ -10,8 +10,11 @@ export function Restore({ onRestored }: { onRestored: () => void }) {
   const client = useClient();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const inFlight = useRef(false);
 
   async function restore() {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setPending(true);
     setError(null);
     try {
@@ -20,6 +23,7 @@ export function Restore({ onRestored }: { onRestored: () => void }) {
     } catch (err) {
       setError(errorMessage(err));
     } finally {
+      inFlight.current = false;
       setPending(false);
     }
   }
@@ -31,7 +35,7 @@ export function Restore({ onRestored }: { onRestored: () => void }) {
           <History size={28} strokeWidth={2} />
         </div>
         <h1 className={styles.title}>{fr.restore.title}</h1>
-        <p className={styles.subtitle}>{fr.restore.body}</p>
+        <p className={`${styles.subtitle} ${styles.subtitleLast}`}>{fr.restore.body}</p>
         {error ? (
           <p role="alert" className={styles.error}>
             {error}

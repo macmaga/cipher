@@ -22,10 +22,10 @@ async function pickClient(): Promise<ApiClient | null> {
   // `import.meta.env.DEV` is false in production builds: Vite drops this branch, so the
   // demo client and its sample data never reach dist/.
   if (import.meta.env.DEV) {
-    const { createDemoClient, seedDemoEntries } = await import("./lib/demoClient");
-    const client = createDemoClient();
-    await client.createVault(DEMO_PASSWORD);
-    await seedDemoEntries(client);
+    const { startDemo } = await import("./lib/demoClient");
+    // ?demo=new (onboarding) or ?demo=locked (lock screen); default: unlocked with fake data.
+    const mode = new URLSearchParams(window.location.search).get("demo");
+    const client = await startDemo(mode, DEMO_PASSWORD);
     console.info(`Cipher demo mode (fake data). Master password: ${DEMO_PASSWORD}`);
     return client;
   }

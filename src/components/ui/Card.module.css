@@ -1,4 +1,6 @@
 .card {
+  /* Rows adapt to the card width (narrow detail pane), not to the window. */
+  container-type: inline-size;
   background: var(--card);
   border: 0.5px solid var(--separator);
   border-radius: var(--radius-card);
@@ -27,5 +29,25 @@
 .value {
   min-width: 0;
   text-align: right;
+  /* Wrap on spaces; only cut a word that cannot fit on a line by itself. */
+  overflow-wrap: break-word;
+}
+
+/* URLs and usernames have no spaces: any position is a fair break point. */
+.anywhere {
   overflow-wrap: anywhere;
+}
+
+/* Narrow card: label above value instead of squeezing the value column. */
+@container (max-width: 340px) {
+  .row {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 2px;
+  }
+
+  .value {
+    text-align: left;
+  }
 }

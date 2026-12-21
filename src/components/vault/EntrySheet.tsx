@@ -162,106 +162,108 @@ export function EntrySheet({ open, mode, onClose, onSaved }: EntrySheetProps) {
       onClose={guardedClose}
     >
       <form className={styles.form} onSubmit={(e) => void submit(e)} noValidate>
-        {!isEdit ? (
-          <fieldset className={styles.group}>
-            <legend className={styles.legend}>{fr.entry.type}</legend>
-            <div className={styles.segmented} role="radiogroup" aria-label={fr.entry.type}>
-              {(
-                [
-                  ["login", fr.entry.login],
-                  ["secure_note", fr.entry.secureNote],
-                ] as const
-              ).map(([value, label]) => (
-                <label key={value} className={styles.segment}>
-                  <input
-                    type="radio"
-                    name="entry-type"
-                    value={value}
-                    checked={form.type === value}
-                    onChange={() => switchType(value)}
-                  />
-                  <span>{label}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        ) : null}
-        <TextField
-          label={fr.entry.title}
-          value={form.title}
-          onChange={(e) => set("title", e.target.value)}
-          autoComplete="off"
-          required
-        />
-        {isLogin ? (
-          <>
-            <TextField
-              label={fr.entry.website}
-              value={form.url}
-              onChange={(e) => set("url", e.target.value)}
-              autoComplete="off"
-              spellCheck={false}
-              autoCapitalize="off"
-              inputMode="url"
-            />
-            <TextField
-              label={fr.entry.username}
-              value={form.username}
-              onChange={(e) => set("username", e.target.value)}
-              autoComplete="off"
-              spellCheck={false}
-              autoCapitalize="off"
-            />
-            <div className={styles.group}>
+        <div className={styles.body}>
+          {!isEdit ? (
+            <fieldset className={styles.group}>
+              <legend className={styles.legend}>{fr.entry.type}</legend>
+              <div className={styles.segmented} role="radiogroup" aria-label={fr.entry.type}>
+                {(
+                  [
+                    ["login", fr.entry.login],
+                    ["secure_note", fr.entry.secureNote],
+                  ] as const
+                ).map(([value, label]) => (
+                  <label key={value} className={styles.segment}>
+                    <input
+                      type="radio"
+                      name="entry-type"
+                      value={value}
+                      checked={form.type === value}
+                      onChange={() => switchType(value)}
+                    />
+                    <span>{label}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ) : null}
+          <TextField
+            label={fr.entry.title}
+            value={form.title}
+            onChange={(e) => set("title", e.target.value)}
+            autoComplete="off"
+            required
+          />
+          {isLogin ? (
+            <>
               <TextField
-                label={fr.entry.password}
-                type="password"
-                value={form.password}
-                onChange={(e) => set("password", e.target.value)}
-                autoComplete="new-password"
+                label={fr.entry.website}
+                value={form.url}
+                onChange={(e) => set("url", e.target.value)}
+                autoComplete="off"
                 spellCheck={false}
                 autoCapitalize="off"
-                aria-describedby={isEdit ? passwordHintId : undefined}
+                inputMode="url"
               />
-              {isEdit ? (
-                <span id={passwordHintId} className={styles.hint}>
-                  {fr.entry.passwordKeepHint}
-                </span>
-              ) : null}
-            </div>
+              <TextField
+                label={fr.entry.username}
+                value={form.username}
+                onChange={(e) => set("username", e.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+                autoCapitalize="off"
+              />
+              <div className={styles.group}>
+                <TextField
+                  label={fr.entry.password}
+                  type="password"
+                  value={form.password}
+                  onChange={(e) => set("password", e.target.value)}
+                  autoComplete="new-password"
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  aria-describedby={isEdit ? passwordHintId : undefined}
+                />
+                {isEdit ? (
+                  <span id={passwordHintId} className={styles.hint}>
+                    {fr.entry.passwordKeepHint}
+                  </span>
+                ) : null}
+              </div>
+              <TextArea
+                label={fr.entry.notes}
+                value={form.notes}
+                onChange={(e) => set("notes", e.target.value)}
+              />
+            </>
+          ) : (
             <TextArea
-              label={fr.entry.notes}
-              value={form.notes}
-              onChange={(e) => set("notes", e.target.value)}
+              label={fr.entry.text}
+              value={form.text}
+              onChange={(e) => set("text", e.target.value)}
             />
-          </>
-        ) : (
-          <TextArea
-            label={fr.entry.text}
-            value={form.text}
-            onChange={(e) => set("text", e.target.value)}
-          />
-        )}
-        <div className={styles.group}>
-          <TextField
-            label={fr.entry.tags}
-            value={form.tags}
-            onChange={(e) => set("tags", e.target.value)}
-            autoComplete="off"
-            aria-describedby={tagsHintId}
-          />
-          <span id={tagsHintId} className={styles.hint}>
-            {fr.entry.tagsHint}
-          </span>
+          )}
+          <div className={styles.group}>
+            <TextField
+              label={fr.entry.tags}
+              value={form.tags}
+              onChange={(e) => set("tags", e.target.value)}
+              autoComplete="off"
+              aria-describedby={tagsHintId}
+            />
+            <span id={tagsHintId} className={styles.hint}>
+              {fr.entry.tagsHint}
+            </span>
+          </div>
+          <label className={styles.check}>
+            <input
+              type="checkbox"
+              checked={form.favorite}
+              onChange={(e) => set("favorite", e.target.checked)}
+            />
+            {fr.entry.favorite}
+          </label>
         </div>
-        <label className={styles.check}>
-          <input
-            type="checkbox"
-            checked={form.favorite}
-            onChange={(e) => set("favorite", e.target.checked)}
-          />
-          {fr.entry.favorite}
-        </label>
         {error !== null ? (
           <span role="alert" className={styles.error}>
             {error}

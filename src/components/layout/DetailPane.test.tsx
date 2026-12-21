@@ -54,7 +54,7 @@ async function selectTitle(title: string) {
   return entry;
 }
 
-const BANQUE = "Exemple — Banque";
+const BANQUE = "Banque (exemple)";
 
 describe("DetailPane", () => {
   it("shows an empty state when nothing is selected", async () => {
@@ -97,8 +97,8 @@ describe("DetailPane", () => {
     await selectTitle(BANQUE);
     await user.click(await screen.findByRole("button", { name: "Afficher le mot de passe" }));
     expect(await screen.findByText("demo-banque-1")).toBeInTheDocument();
-    await selectTitle("Exemple — Courriel");
-    await screen.findByRole("heading", { name: "Exemple — Courriel" });
+    await selectTitle("Messagerie (exemple)");
+    await screen.findByRole("heading", { name: "Messagerie (exemple)" });
     expect(screen.queryByText("demo-banque-1")).not.toBeInTheDocument();
     expect(screen.queryByText("demo-mail-1")).not.toBeInTheDocument();
     await selectTitle(BANQUE);
@@ -116,8 +116,8 @@ describe("DetailPane", () => {
     renderPane(client);
     await selectTitle(BANQUE);
     await user.click(await screen.findByRole("button", { name: "Afficher le mot de passe" }));
-    await selectTitle("Exemple — Courriel");
-    await screen.findByRole("heading", { name: "Exemple — Courriel" });
+    await selectTitle("Messagerie (exemple)");
+    await screen.findByRole("heading", { name: "Messagerie (exemple)" });
     await act(async () => {
       release("late-secret");
       await Promise.resolve();
@@ -127,7 +127,7 @@ describe("DetailPane", () => {
 
   it("secure_note_shows_text", async () => {
     renderPane(await seededClient());
-    await selectTitle("Exemple — Code du portail");
+    await selectTitle("Portail (exemple)");
     expect(await screen.findByText("Code d’exemple : 1234 (fictif)")).toBeInTheDocument();
     expect(screen.queryByText("Mot de passe")).not.toBeInTheDocument();
   });
@@ -288,5 +288,53 @@ describe("DetailPane hardening", () => {
     await screen.findByRole("dialog");
     act(() => vault().select(null));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+});
+
+describe("DetailPane guards", () => {
+  it("duplicate_runs_once_while_pending_and_disables_actions", async () => {
+    const client = await seededClient();
+    const realDuplicate = client.duplicateEntry;
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const spy = vi.spyOn(client, "duplicateEntry").mockImplementation(async (id) => {
+      await gate;
+      return realDuplicate(id);
+    });
+    renderPane(client);
+    await selectTitle(BANQUE);
+    const button = await screen.findByRole("button", { name: "Dupliquer" });
+    // Two clicks inside one act: the second one lands before React re-renders.
+    act(() => {
+      button.click();
+      button.click();
+    });
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Dupliquer" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Mettre à la corbeille" })).toBeDisabled();
+    await act(async () => {
+      release();
+      await gate;
+    });
+    expect(await screen.findByRole("heading", { name: `${BANQUE} (copie)` })).toBeInTheDocument();
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(vault().entries.filter((e) => e.title === `${BANQUE} (copie)`)).toHaveLength(1);
+  });
+
+  it("login_without_password_shows_a_dash_and_no_reveal_button", async () => {
+    const client = await seededClient();
+    await client.createEntry({
+      title: "Sans secret",
+      favorite: false,
+      tags: [],
+      folder: null,
+      fields: { type: "login", url: "", username: "anon", password: "", notes: "" },
+    });
+    renderPane(client);
+    await selectTitle("Sans secret");
+    await screen.findByRole("heading", { name: "Sans secret" });
+    expect(screen.getByText("Mot de passe")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Afficher le mot de passe" })).toBeNull();
+    expect(screen.queryByText("••••••••••")).toBeNull();
   });
 });

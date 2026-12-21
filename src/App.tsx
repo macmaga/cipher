@@ -12,6 +12,7 @@ import { Lock } from "./screens/Lock";
 import { Main } from "./screens/Main";
 import { Onboarding } from "./screens/Onboarding";
 import { Restore } from "./screens/Restore";
+import { AlertBanner } from "./components/ui/AlertBanner";
 import { VaultProvider, useVault } from "./store/VaultStore";
 import styles from "./App.module.css";
 
@@ -20,7 +21,7 @@ const LOCK_MS = 250;
 const LOCK_S = LOCK_MS / 1000;
 
 function VaultScreens() {
-  const { status, refreshStatus, refreshEntries } = useVault();
+  const { status, refreshStatus } = useVault();
   const reduced = useReducedMotion();
   const [error, setError] = useState<string | null>(null);
 
@@ -39,18 +40,17 @@ function VaultScreens() {
     return () => clearTimeout(id);
   }, [locking]);
 
+  // The error (and its banner) is cleared only once a refresh succeeds.
   const reload = useCallback(() => {
-    refreshStatus().catch((e: unknown) => setError(errorMessage(e)));
+    refreshStatus().then(
+      () => setError(null),
+      (e: unknown) => setError(errorMessage(e)),
+    );
   }, [refreshStatus]);
 
   useEffect(() => {
     reload();
   }, [reload]);
-
-  useEffect(() => {
-    if (status !== "unlocked") return;
-    refreshEntries().catch((e: unknown) => console.error("listing entries failed", e));
-  }, [status, refreshEntries]);
 
   if (status === null) {
     return (
@@ -98,6 +98,15 @@ function VaultScreens() {
         >
           {screen}
         </motion.div>
+      ) : null}
+      {/* A status refresh failed after the first load (unlock, create, restore). */}
+      {error !== null ? (
+        <AlertBanner
+          className={styles.banner}
+          title={fr.app.statusError}
+          message={error}
+          onRetry={reload}
+        />
       ) : null}
     </div>
   );

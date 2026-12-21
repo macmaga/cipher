@@ -1,17 +1,42 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import fr from "../i18n/fr.json";
 import type { EntryDetail } from "../lib/api";
+import { filterEntries, searchEntries } from "../lib/entries";
+import { errorMessage } from "../lib/errors";
 import { DetailPane } from "../components/layout/DetailPane";
 import { ItemList } from "../components/layout/ItemList";
 import { Sidebar } from "../components/layout/Sidebar";
+import { AlertBanner } from "../components/ui/AlertBanner";
 import { EntrySheet, type EntrySheetMode } from "../components/vault/EntrySheet";
 import { useVault } from "../store/VaultStore";
 import styles from "./Main.module.css";
 
 /** Unlocked vault: sidebar | list | detail, plus the create/edit sheet. */
 export function Main() {
-  const { status, refreshEntries, select } = useVault();
+  const { status, filter, query, refreshEntries, select, setFilter, setQuery } = useVault();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<EntrySheetMode>({ kind: "create" });
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  // The error (and its banner) is cleared only once a load succeeds.
+  const loadEntries = useCallback(
+    () =>
+      refreshEntries().then(
+        () => {
+          setLoadError(null);
+          return true;
+        },
+        (e: unknown) => {
+          setLoadError(errorMessage(e));
+          return false;
+        },
+      ),
+    [refreshEntries],
+  );
+
+  useEffect(() => {
+    if (status === "unlocked") void loadEntries();
+  }, [status, loadEntries]);
 
   function openSheet(next: EntrySheetMode) {
     setMode(next);
@@ -19,19 +44,31 @@ export function Main() {
   }
 
   async function onSaved(detail: EntryDetail) {
-    try {
-      await refreshEntries();
-      select(detail.id);
-    } catch (e) {
-      console.error("refresh after save failed", e);
+    if (!(await loadEntries())) return;
+    // The current view could hide what was just saved: show everything instead.
+    const visible = searchEntries(filterEntries([detail], filter), query).length > 0;
+    if (!visible) {
+      setFilter({ kind: "all" });
+      setQuery("");
     }
+    select(detail.id);
   }
 
   return (
-    <div className={styles.main}>
-      <Sidebar />
-      <ItemList onCreate={() => openSheet({ kind: "create" })} />
-      <DetailPane onEdit={(entry) => openSheet({ kind: "edit", entry })} />
+    <div className={styles.shell}>
+      {loadError !== null ? (
+        <AlertBanner
+          className={styles.banner}
+          title={fr.list.loadError}
+          message={loadError}
+          onRetry={() => void loadEntries()}
+        />
+      ) : null}
+      <div className={styles.main}>
+        <Sidebar />
+        <ItemList onCreate={() => openSheet({ kind: "create" })} />
+        <DetailPane onEdit={(entry) => openSheet({ kind: "edit", entry })} />
+      </div>
       {/* Unmounted (not just closed) once locked: the typed form leaves the DOM at once. */}
       {status === "unlocked" ? (
         <EntrySheet

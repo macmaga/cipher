@@ -1,7 +1,21 @@
+/* The fields scroll inside the sheet; the Cancel/Save footer always stays visible. */
 .form {
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
   gap: 12px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  /* Room for the 3 px focus rings, reaching the panel edges so the scrollbar sits there. */
+  margin: -3px -18px 0;
+  padding: 3px 18px 3px;
 }
 
 .group {
@@ -70,13 +84,18 @@
 }
 
 .error {
+  flex: none;
+  margin-top: 10px;
   font-size: var(--font-section);
   color: var(--danger);
 }
 
 .actions {
   display: flex;
+  flex: none;
   justify-content: flex-end;
   gap: 8px;
+  padding-top: 14px;
+  border-top: 0.5px solid var(--separator);
   margin-top: 4px;
 }

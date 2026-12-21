@@ -158,7 +158,7 @@ describe("screens", () => {
     const client = await unlockedSeededClient();
     renderApp(fakeApi(), client);
 
-    await user.click(await screen.findByRole("option", { name: /Exemple — Banque/ }));
+    await user.click(await screen.findByRole("option", { name: /Banque \(exemple\)/ }));
     await user.click(await screen.findByRole("button", { name: "Afficher le mot de passe" }));
     expect(await screen.findByText("demo-banque-1")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Modifier" }));
@@ -171,13 +171,13 @@ describe("screens", () => {
     expect(screen.queryByRole("dialog", { hidden: true })).toBeNull();
     expect(screen.queryByText("demo-banque-1")).toBeNull();
     await waitFor(() => expect(nav(true)).toBeNull());
-    expect(document.body).not.toHaveTextContent("Exemple");
+    expect(document.body).not.toHaveTextContent("(exemple)");
   });
 
   it("lock_keeps_the_blurred_ui_inert_until_the_transition_ends", async () => {
     const user = userEvent.setup();
     renderApp(fakeApi(), await unlockedSeededClient());
-    await screen.findByRole("option", { name: /Exemple — Banque/ });
+    await screen.findByRole("option", { name: /Banque \(exemple\)/ });
 
     await user.click(screen.getByRole("button", { name: "Verrouiller" }));
     await screen.findByRole("heading", { name: "Cipher est verrouillé" });
@@ -186,7 +186,7 @@ describe("screens", () => {
     const hidden = nav(true);
     expect(hidden).not.toBeNull();
     expect(hidden?.closest("[inert]")).not.toBeNull();
-    expect(document.body).not.toHaveTextContent("Exemple");
+    expect(document.body).not.toHaveTextContent("(exemple)");
     await waitFor(() => expect(nav(true)).toBeNull());
   });
 
@@ -212,7 +212,7 @@ describe("screens", () => {
 
     await user.type(await screen.findByLabelText("Mot de passe maître"), MASTER);
     await user.click(screen.getByRole("button", { name: "Déverrouiller" }));
-    expect(await screen.findByRole("option", { name: /Exemple — Banque/ })).toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: /Banque \(exemple\)/ })).toBeInTheDocument();
   });
 
   it("reports_activity_through_the_client", async () => {
@@ -222,5 +222,45 @@ describe("screens", () => {
     await screen.findByRole("heading", { name: "Bienvenue dans Cipher" });
     fireEvent.keyDown(window, { key: "a" });
     expect(spy).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Mirrors the serialized Tauri error shape (a plain object, not an Error).
+const readFailed = { code: "read_failed", message: "Lecture du coffre impossible" };
+
+describe("vault load failures", () => {
+  it("entries_load_failure_shows_an_alert_with_retry", async () => {
+    const user = userEvent.setup();
+    const client = await unlockedSeededClient();
+    vi.spyOn(client, "listEntries").mockRejectedValueOnce(readFailed);
+    renderApp(fakeApi(), client);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Impossible de charger les éléments");
+    expect(alert).toHaveTextContent("Lecture du coffre impossible");
+    await user.click(within(alert).getByRole("button", { name: "Réessayer" }));
+    expect(await screen.findByRole("option", { name: /Banque \(exemple\)/ })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("status_failure_after_unlock_shows_an_alert_with_retry", async () => {
+    const user = userEvent.setup();
+    const client = await unlockedSeededClient();
+    await client.lockVault();
+    const realStatus = client.vaultStatus;
+    vi.spyOn(client, "vaultStatus")
+      .mockImplementationOnce(realStatus)
+      .mockRejectedValueOnce(readFailed)
+      .mockImplementation(realStatus);
+    renderApp(fakeApi(), client);
+
+    await user.type(await screen.findByLabelText("Mot de passe maître"), MASTER);
+    await user.click(screen.getByRole("button", { name: "Déverrouiller" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Impossible de lire l’état du coffre");
+    expect(alert).toHaveTextContent("Lecture du coffre impossible");
+    await user.click(within(alert).getByRole("button", { name: "Réessayer" }));
+    expect(await screen.findByRole("option", { name: /Banque \(exemple\)/ })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

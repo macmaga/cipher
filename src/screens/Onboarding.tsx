@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type FormEvent } from "react";
+import { useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { KeyRound } from "lucide-react";
 import fr from "../i18n/fr.json";
 import { useClient } from "../lib/ClientContext";
@@ -20,7 +20,9 @@ export function Onboarding({ onCreated }: { onCreated: () => void }) {
   const [error, setError] = useState<string | null>(null);
 
   const inFlight = useRef(false);
+  const hintId = useId();
   const score = useMemo(() => passwordScore(password), [password]);
+  const tooWeak = password !== "" && score < MIN_SCORE;
   const mismatch = confirmation !== "" && confirmation !== password;
   const canCreate =
     !pending && score >= MIN_SCORE && password === confirmation && password !== "" && understood;
@@ -66,8 +68,14 @@ export function Onboarding({ onCreated }: { onCreated: () => void }) {
             autoCapitalize="off"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
+            aria-describedby={tooWeak ? hintId : undefined}
           />
           <StrengthMeter score={score} />
+          {tooWeak ? (
+            <p id={hintId} className={styles.hint}>
+              {fr.onboarding.strengthHint}
+            </p>
+          ) : null}
           <TextField
             label={fr.onboarding.confirm}
             type="password"

@@ -1,7 +1,8 @@
 {
   "app": {
     "name": "Cipher",
-    "tauriRequired": "Cipher doit être lancé depuis l’application."
+    "tauriRequired": "Cipher doit être lancé depuis l’application.",
+    "statusError": "Impossible de lire l’état du coffre."
   },
   "window": {
     "close": "Fermer",
@@ -25,7 +26,8 @@
     "mismatch": "Les mots de passe ne correspondent pas.",
     "warning": "Si vous oubliez ce mot de passe, vos données sont perdues. Personne ne peut le récupérer.",
     "understood": "J'ai compris",
-    "create": "Créer le coffre"
+    "create": "Créer le coffre",
+    "strengthHint": "Le niveau « Bon » est le minimum requis : allongez ou variez le mot de passe."
   },
   "lock": {
     "title": "Cipher est verrouillé",
@@ -42,7 +44,8 @@
   },
   "ui": {
     "cancel": "Annuler",
-    "close": "Fermer"
+    "close": "Fermer",
+    "retry": "Réessayer"
   },
   "entry": {
     "createTitle": "Nouvel élément",
@@ -85,6 +88,7 @@
     "noResults": "Aucun résultat",
     "noResultsHint": "Essayez une autre recherche.",
     "trashEmpty": "La corbeille est vide",
+    "loadError": "Impossible de charger les éléments.",
     "untitled": "Sans titre"
   },
   "detail": {
