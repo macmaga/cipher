@@ -3,6 +3,7 @@ import { t } from "../../i18n";
 import type { AppInfo } from "../../lib/api";
 import { useClient } from "../../lib/ClientContext";
 import { errorMessage } from "../../lib/errors";
+import { AppIcon } from "../ui/AppIcon";
 import { Button } from "../ui/Button";
 import { InfoRow, SettingsGroup } from "./controls";
 import styles from "./Section.module.css";
@@ -25,6 +26,7 @@ export function AboutSection() {
 
   return (
     <div className={styles.section}>
+      <AppIcon className={styles.appIcon} />
       <SettingsGroup>
         <InfoRow label={t.app.name}>
           <span className={`${styles.value} ${styles.muted}`}>{info?.name ?? "…"}</span>

@@ -49,3 +49,8 @@
   margin: 0;
   font-size: 12px;
 }
+
+.appIcon {
+  width: 72px;
+  height: 72px;
+}
