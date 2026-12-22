@@ -7,8 +7,6 @@
   border-radius: var(--radius-window);
   /* --frame-border comes from tokens.css (light / dark). */
   box-shadow: inset 0 0 0 1px var(--frame-border);
-  transform-origin: bottom center;
-  opacity: 0;
 }
 
 .frame[data-window-style="opaque"] {

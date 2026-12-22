@@ -1,17 +1,8 @@
-import { useAnimate } from "motion/react";
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useClient } from "../../lib/ClientContext";
 import { useWindowControls } from "../../lib/WindowControlsContext";
 import { currentPlatform, type Platform } from "../../lib/platform";
 import { TitleBar } from "./TitleBar";
-import { windowAnimations, type WindowAnimation } from "./windowAnimations";
 import styles from "./WindowFrame.module.css";
 
 interface WindowFrameProps {
@@ -20,19 +11,11 @@ interface WindowFrameProps {
   children: ReactNode;
 }
 
-const REDUCED_QUERY = "(prefers-reduced-motion: reduce)";
-
-function subscribeReduced(cb: () => void) {
-  if (typeof window.matchMedia !== "function") return () => {};
-  const mql = window.matchMedia(REDUCED_QUERY);
-  mql.addEventListener("change", cb);
-  return () => mql.removeEventListener("change", cb);
-}
-
-function getReduced() {
-  return typeof window.matchMedia === "function" && window.matchMedia(REDUCED_QUERY).matches;
-}
-
+/**
+ * Window chrome around the app. The content is never faded or scaled when the window opens,
+ * minimizes, hides or comes back: that would show the empty page behind it (a white flash with
+ * the light theme). The system animates its windows itself.
+ */
 export function WindowFrame({
   platform = currentPlatform(),
   windowStyle = "opaque",
@@ -40,123 +23,51 @@ export function WindowFrame({
 }: WindowFrameProps) {
   const controls = useWindowControls();
   const client = useClient();
-  const [scope, animate] = useAnimate<HTMLDivElement>();
-  const reduced = useSyncExternalStore(subscribeReduced, getReduced, () => false);
   const [focused, setFocused] = useState(true);
-  const exiting = useRef(false);
-  // Content faded out while the window is minimized or hidden in the tray.
-  const minimized = useRef(false);
-
-  const set = reduced ? windowAnimations.reducedMotion : windowAnimations;
-  const setRef = useRef(set);
-  useEffect(() => {
-    setRef.current = set;
-  }, [set]);
-
-  const play = useCallback(
-    async (name: "open" | "close" | "minimize" | "restore") => {
-      const anim: WindowAnimation = setRef.current[name];
-      await animate(scope.current, anim.keyframes, anim.options);
-    },
-    [animate, scope],
-  );
+  const leaving = useRef(false);
 
   useEffect(() => {
     controls.show().catch((e: unknown) => console.error("show failed", e));
-    void play("open");
-  }, [controls, play]);
-
-  const restore = useCallback(() => {
-    if (!minimized.current) return;
-    minimized.current = false;
-    exiting.current = false;
-    void play("restore");
-  }, [play]);
+  }, [controls]);
 
   useEffect(() => {
     let disposed = false;
     let unlisten: (() => void) | undefined;
     controls
-      .onFocusChanged((isFocused) => {
-        setFocused(isFocused);
-        if (isFocused) restore();
-      })
+      .onFocusChanged(setFocused)
       .then((fn) => {
         if (disposed) fn();
         else unlisten = fn;
       })
       .catch((e: unknown) => console.error("focus subscription failed", e));
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") restore();
-    };
-    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       disposed = true;
       unlisten?.();
-      document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [controls, restore]);
+  }, [controls]);
 
-  async function onClose() {
-    if (exiting.current) return;
-    exiting.current = true;
+  /** One exit at a time: further clicks are ignored until Rust or the system answers. */
+  async function leave(name: string, action: () => Promise<unknown>) {
+    if (leaving.current) return;
+    leaving.current = true;
     try {
-      await play("close");
-      // Content faded out: from now on, a re-show (tray, second launch) restores it, even if it
-      // happens before the command answers.
-      minimized.current = true;
-      // Rust locks the vault and clears the clipboard, then quits or hides the window.
-      const outcome = await client.closeMainWindow();
-      if (outcome === "quit") {
-        // Process ending: stay faded and keep ignoring further clicks.
-        minimized.current = false;
-        exiting.current = true;
-        return;
-      }
-      if (outcome === "hidden") return; // restored on re-show (or already restored)
-      restoreAfterClose();
+      await action();
     } catch (e) {
-      console.error("close failed", e);
-      restoreAfterClose();
-    }
-  }
-
-  /** The window stayed shown: bring the content back unless a re-show already did. */
-  function restoreAfterClose() {
-    if (minimized.current) restore();
-    else exiting.current = false;
-  }
-
-  async function onMinimize() {
-    if (exiting.current) return;
-    exiting.current = true;
-    try {
-      // Lock on minimize is done by Rust for every minimize (button, keyboard, taskbar).
-      await play("minimize");
-      minimized.current = true;
-      await controls.minimize();
-    } catch (e) {
-      console.error("minimize failed", e);
-      minimized.current = false;
-      exiting.current = false;
-      await play("restore");
+      console.error(`${name} failed`, e);
     } finally {
-      exiting.current = false;
+      leaving.current = false;
     }
   }
 
   return (
-    <div
-      ref={scope}
-      className={styles.frame}
-      data-motion={reduced ? "reduced" : "full"}
-      data-window-style={windowStyle}
-    >
+    <div className={styles.frame} data-window-style={windowStyle}>
       <TitleBar
         platform={platform}
         inactive={!focused}
-        onClose={() => void onClose()}
-        onMinimize={() => void onMinimize()}
+        // Rust locks the vault and clears the clipboard, then quits or hides the window.
+        onClose={() => void leave("close", () => client.closeMainWindow())}
+        // Lock on minimize is done by Rust for every minimize (button, keyboard, taskbar).
+        onMinimize={() => void leave("minimize", () => controls.minimize())}
       />
       <div className={styles.content}>{children}</div>
     </div>

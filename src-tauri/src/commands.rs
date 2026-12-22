@@ -98,8 +98,26 @@ pub async fn update_preferences(
     // The tray icon exists only while the red button hides the window.
     let behavior = saved.close_behavior.unwrap_or_default();
     let handle = app.clone();
-    let _ = app.run_on_main_thread(move || crate::tray::sync(&handle, behavior));
-    Ok(saved.to_dto())
+    let dto = saved.to_dto();
+    let _ = app.run_on_main_thread(move || {
+        crate::tray::sync(&handle, behavior);
+        with_window_appearance(&handle, &saved, crate::window::apply_appearance);
+    });
+    Ok(dto)
+}
+
+/// Applies `apply` (see `window.rs`) to the native window (main thread).
+fn with_window_appearance(
+    app: &AppHandle,
+    prefs: &Preferences,
+    apply: fn(&tauri::WebviewWindow, &Preferences, WindowStyle),
+) {
+    if let (Some(window), Some(style)) = (
+        app.get_webview_window("main"),
+        app.try_state::<CurrentWindowStyle>(),
+    ) {
+        apply(&window, prefs, style.0);
+    }
 }
 
 #[tauri::command]
@@ -737,6 +755,13 @@ static MAIN_WINDOW_MINIMIZED: AtomicBool = AtomicBool::new(false);
 /// `Resized` and `Focused(false)`, which every minimize emits. The preference read and the lock
 /// run off the main thread (the session mutex may be held by Argon2).
 pub fn on_main_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
+    if window.label() == "main" && matches!(event, tauri::WindowEvent::ThemeChanged(_)) {
+        // The system switched between light and dark.
+        let app = window.app_handle();
+        let prefs = preferences::load(&preferences::preferences_path(app));
+        with_window_appearance(app, &prefs, crate::window::apply_background);
+        return;
+    }
     if window.label() != "main"
         || !matches!(
             event,

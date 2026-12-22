@@ -132,7 +132,7 @@ pub fn run() {
                 let _ = tray::ensure(app.handle());
             }
 
-            let window = window::create_main_window(app.handle(), style)?;
+            let window = window::create_main_window(app.handle(), &prefs, style)?;
             // Safety net: `show()` is idempotent, so this is harmless when the front already showed it.
             std::thread::spawn(move || {
                 std::thread::sleep(SHOW_FALLBACK_DELAY);

@@ -1,10 +1,55 @@
 //! Creation of the main window according to the chosen window style.
 
-use crate::preferences::WindowStyle;
+use crate::preferences::{Background, Preferences, Theme, WindowStyle};
+use tauri::window::Color;
 use tauri::{AppHandle, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
+/// `--window-bg` of `src/styles/tokens.css` (a test keeps both equal). Painted by the system
+/// behind the page: before it loads, and on the strip a resize uncovers.
+fn window_background(background: Background, dark: bool) -> Color {
+    let (light_value, dark_value) = match background {
+        Background::Default => (0xf5f5f7, 0x1e1e1e),
+        Background::Mist => (0xeef2f6, 0x1c2127),
+        Background::Slate => (0xe8ebee, 0x202429),
+        Background::Sand => (0xf6f1e7, 0x24211c),
+        Background::Forest => (0xedf3ee, 0x1a221c),
+        Background::Dawn => (0xf8efea, 0x261f1c),
+    };
+    let [_, r, g, b] = u32::to_be_bytes(if dark { dark_value } else { light_value });
+    Color(r, g, b, 255)
+}
+
+/// Theme forced on the window (`None`: the system one). Mica and native parts follow it.
+fn native_theme(theme: Theme) -> Option<tauri::Theme> {
+    match theme {
+        Theme::System => None,
+        Theme::Light => Some(tauri::Theme::Light),
+        Theme::Dark => Some(tauri::Theme::Dark),
+    }
+}
+
+/// Gives the native window the theme and the background of the page. Failures only cost looks.
+pub fn apply_appearance(window: &WebviewWindow, prefs: &Preferences, style: WindowStyle) {
+    let _ = window.set_theme(native_theme(prefs.theme.unwrap_or_default()));
+    apply_background(window, prefs, style);
+}
+
+/// The background alone, for the current light or dark theme of the window.
+pub fn apply_background(window: &WebviewWindow, prefs: &Preferences, style: WindowStyle) {
+    // A translucent window shows its effect (Mica): no colour behind the page.
+    if style == WindowStyle::Opaque {
+        let dark = window.theme().is_ok_and(|t| t == tauri::Theme::Dark);
+        let color = window_background(prefs.background.unwrap_or_default(), dark);
+        let _ = window.set_background_color(Some(color));
+    }
+}
+
 /// Builds the (initially hidden) main window; the front-end shows it once mounted.
-pub fn create_main_window(app: &AppHandle, style: WindowStyle) -> tauri::Result<WebviewWindow> {
+pub fn create_main_window(
+    app: &AppHandle,
+    prefs: &Preferences,
+    style: WindowStyle,
+) -> tauri::Result<WebviewWindow> {
     let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
         .title("Cipher")
         .inner_size(1000.0, 650.0)
@@ -22,14 +67,16 @@ pub fn create_main_window(app: &AppHandle, style: WindowStyle) -> tauri::Result<
         .traffic_light_position(tauri::LogicalPosition::new(20.0, 10.0));
 
     let builder = match style {
-        // Dark `--window-bg`: the scheme is unknown before creation; the front repaints once loaded.
-        WindowStyle::Opaque => builder
-            .transparent(false)
-            .background_color(tauri::window::Color(30, 30, 30, 255)),
+        // Hidden until the front is ready: `apply_appearance` below knows the system theme.
+        WindowStyle::Opaque => builder.transparent(false),
         WindowStyle::Transparent => with_translucent_effect(builder.transparent(true)),
     };
 
-    builder.build()
+    let window = builder
+        .theme(native_theme(prefs.theme.unwrap_or_default()))
+        .build()?;
+    apply_appearance(&window, prefs, style);
+    Ok(window)
 }
 
 #[cfg(target_os = "windows")]
@@ -54,4 +101,52 @@ fn with_translucent_effect<'a, M: tauri::Manager<tauri::Wry>>(
     builder: WebviewWindowBuilder<'a, tauri::Wry, M>,
 ) -> WebviewWindowBuilder<'a, tauri::Wry, M> {
     builder
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The value of `--window-bg` in the first rule whose selector is exactly `selector`.
+    fn css_window_bg(selector: &str) -> Color {
+        let css = include_str!("../../src/styles/tokens.css").replace("\r\n", "\n");
+        let rule = css
+            .split_once(&format!("\n{selector} {{"))
+            .unwrap_or_else(|| panic!("{selector}"))
+            .1;
+        let hex = rule.split_once("--window-bg: #").unwrap().1;
+        let part = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).unwrap();
+        Color(part(0), part(2), part(4), 255)
+    }
+
+    #[test]
+    fn native_background_matches_the_stylesheet() {
+        for (background, name) in [
+            (Background::Default, None),
+            (Background::Mist, Some("mist")),
+            (Background::Slate, Some("slate")),
+            (Background::Sand, Some("sand")),
+            (Background::Forest, Some("forest")),
+            (Background::Dawn, Some("dawn")),
+        ] {
+            let tint = name.map_or(String::new(), |n| format!("[data-background=\"{n}\"]"));
+            assert_eq!(
+                window_background(background, false),
+                css_window_bg(&format!(":root{tint}")),
+                "{name:?} light"
+            );
+            assert_eq!(
+                window_background(background, true),
+                css_window_bg(&format!(":root[data-theme=\"dark\"]{tint}")),
+                "{name:?} dark"
+            );
+        }
+    }
+
+    #[test]
+    fn chosen_theme_wins_over_the_system_one() {
+        assert_eq!(native_theme(Theme::Light), Some(tauri::Theme::Light));
+        assert_eq!(native_theme(Theme::Dark), Some(tauri::Theme::Dark));
+        assert_eq!(native_theme(Theme::System), None);
+    }
 }

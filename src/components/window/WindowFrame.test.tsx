@@ -1,6 +1,5 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MotionGlobalConfig } from "motion";
 import { ClientProvider } from "../../lib/ClientContext";
 import type { CloseOutcome } from "../../lib/api";
 import type { ApiClient } from "../../lib/client";
@@ -10,28 +9,9 @@ import type { WindowControls } from "../../lib/window";
 import type { Platform } from "../../lib/platform";
 import { WindowFrame } from "./WindowFrame";
 
-beforeAll(() => {
-  MotionGlobalConfig.skipAnimations = true;
-});
-afterAll(() => {
-  MotionGlobalConfig.skipAnimations = false;
-});
 afterEach(() => {
-  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
-
-function mockReducedMotion(reduce: boolean) {
-  vi.stubGlobal(
-    "matchMedia",
-    vi.fn().mockImplementation((query: string) => ({
-      matches: reduce && query.includes("prefers-reduced-motion"),
-      media: query,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    })),
-  );
-}
 
 function setup(
   opts: {
@@ -97,41 +77,50 @@ describe("WindowFrame", () => {
     await waitFor(() => expect(spies.show).toHaveBeenCalledTimes(1));
   });
 
-  it("close_button_calls_close_main_window", async () => {
-    const { clientSpies, frame, user } = setup();
-    // Let the open animation finish first: under load its last frame could otherwise land after
-    // the close animation and overwrite the faded-out state.
-    await waitFor(() => expect(frame.style.opacity).toBe("1"));
-    await user.click(screen.getByRole("button", { name: "Fermer" }));
-    await waitFor(() => expect(clientSpies.closeMainWindow).toHaveBeenCalledTimes(1));
-    // Quitting: the content stays faded out while the process ends.
-    await waitFor(() => expect(frame.style.opacity).toBe("0"));
-    await act(() => new Promise((r) => setTimeout(r, 50)));
-    expect(frame.style.opacity).toBe("0");
+  // The flash: fading the content before the window leaves shows an empty page behind it.
+  it.each(["Réduire", "Fermer"])("content_stays_drawn_on_%s", async (name) => {
+    const { spies, clientSpies, frame, user } = setup({ closeOutcome: "hidden" });
+    const styles: string[] = [];
+    const observer = new MutationObserver(() => styles.push(frame.style.cssText));
+    observer.observe(frame, { attributes: true, attributeFilter: ["style"] });
+    await user.click(screen.getByRole("button", { name }));
+    const left = name === "Réduire" ? spies.minimize : clientSpies.closeMainWindow;
+    await waitFor(() => expect(left).toHaveBeenCalledTimes(1));
+    observer.disconnect();
+    expect(styles).toEqual([]);
+    expect(frame.style.opacity).toBe("");
   });
 
-  it("restores content when the hidden window is shown again", async () => {
-    const { clientSpies, frame, user, emit } = setup({ closeOutcome: "hidden" });
-    await user.click(screen.getByRole("button", { name: "Fermer" }));
-    await waitFor(() => expect(clientSpies.closeMainWindow).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(frame.style.opacity).toBe("0"));
-    emit(true);
-    await waitFor(() => expect(frame.style.opacity).toBe("1"));
-    await user.click(screen.getByRole("button", { name: "Fermer" }));
+  it("ignores_clicks_while_closing_then_accepts_them_again", async () => {
+    let answer: (o: CloseOutcome) => void = () => {};
+    const { clientSpies, user } = setup();
+    clientSpies.closeMainWindow.mockImplementationOnce(
+      () => new Promise<CloseOutcome>((r) => (answer = r)),
+    );
+    const close = screen.getByRole("button", { name: "Fermer" });
+    await user.click(close);
+    await user.click(close);
+    expect(clientSpies.closeMainWindow).toHaveBeenCalledTimes(1);
+    await act(() => {
+      answer("hidden");
+      return Promise.resolve();
+    });
+    await user.click(close);
     await waitFor(() => expect(clientSpies.closeMainWindow).toHaveBeenCalledTimes(2));
   });
 
-  it("restores content at once when the window could not be hidden", async () => {
-    const { clientSpies, frame, user } = setup({ closeOutcome: "shown" });
-    await user.click(screen.getByRole("button", { name: "Fermer" }));
-    await waitFor(() => expect(clientSpies.closeMainWindow).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(frame.style.opacity).toBe("1"));
-  });
-
-  it("minimizes the window after the minimize animation", async () => {
-    const { spies, user } = setup();
-    await user.click(screen.getByRole("button", { name: "Réduire" }));
-    await waitFor(() => expect(spies.minimize).toHaveBeenCalledTimes(1));
+  it("works_again_after_a_failure", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { spies, clientSpies, user } = setup();
+    spies.minimize.mockRejectedValueOnce(new Error("boom"));
+    clientSpies.closeMainWindow.mockRejectedValueOnce(new Error("boom"));
+    for (const name of ["Réduire", "Fermer"]) {
+      await user.click(screen.getByRole("button", { name }));
+      await user.click(screen.getByRole("button", { name }));
+    }
+    await waitFor(() => expect(consoleError).toHaveBeenCalledTimes(2));
+    expect(spies.minimize).toHaveBeenCalledTimes(2);
+    expect(clientSpies.closeMainWindow).toHaveBeenCalledTimes(2);
   });
 
   it("leaves lock on minimize to Rust (no front lock, no double lock)", async () => {
@@ -140,83 +129,6 @@ describe("WindowFrame", () => {
     await waitFor(() => expect(spies.minimize).toHaveBeenCalledTimes(1));
     expect(clientSpies.lockVault).not.toHaveBeenCalled();
     expect(clientSpies.getPreferences).not.toHaveBeenCalled();
-  });
-
-  it("restores content when the window is shown again before close resolves", async () => {
-    let resolveClose: (o: CloseOutcome) => void = () => {};
-    const { clientSpies, frame, user, emit } = setup();
-    clientSpies.closeMainWindow.mockImplementationOnce(
-      () => new Promise<CloseOutcome>((r) => (resolveClose = r)),
-    );
-    await user.click(screen.getByRole("button", { name: "Fermer" }));
-    await waitFor(() => expect(clientSpies.closeMainWindow).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(frame.style.opacity).toBe("0"));
-    // Re-shown from the tray while the command is still answering.
-    emit(true);
-    await waitFor(() => expect(frame.style.opacity).toBe("1"));
-    await act(() => {
-      resolveClose("hidden");
-      return Promise.resolve();
-    });
-    await new Promise((r) => setTimeout(r, 20));
-    expect(frame.style.opacity).toBe("1");
-    await user.click(screen.getByRole("button", { name: "Fermer" }));
-    await waitFor(() => expect(clientSpies.closeMainWindow).toHaveBeenCalledTimes(2));
-  });
-
-  it("ignores clicks while an exit animation runs", async () => {
-    const { clientSpies, user } = setup();
-    const close = screen.getByRole("button", { name: "Fermer" });
-    await user.click(close);
-    await user.click(close);
-    await waitFor(() => expect(clientSpies.closeMainWindow).toHaveBeenCalledTimes(1));
-    await new Promise((r) => setTimeout(r, 20));
-    expect(clientSpies.closeMainWindow).toHaveBeenCalledTimes(1);
-  });
-
-  it("restores content when the window regains focus after minimize", async () => {
-    const { spies, frame, user, emit } = setup();
-    await user.click(screen.getByRole("button", { name: "Réduire" }));
-    await waitFor(() => expect(spies.minimize).toHaveBeenCalled());
-    await waitFor(() => expect(frame.style.opacity).toBe("0"));
-    emit(true);
-    await waitFor(() => expect(frame.style.opacity).toBe("1"));
-  });
-
-  it("restores content when minimize fails", async () => {
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-    const { spies, frame, user } = setup();
-    spies.minimize.mockRejectedValueOnce(new Error("boom"));
-    await user.click(screen.getByRole("button", { name: "Réduire" }));
-    await waitFor(() => expect(spies.minimize).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(consoleError).toHaveBeenCalled());
-    await waitFor(() => expect(frame.style.opacity).toBe("1"));
-    await user.click(screen.getByRole("button", { name: "Réduire" }));
-    await waitFor(() => expect(spies.minimize).toHaveBeenCalledTimes(2));
-  });
-
-  it("recovers when close fails", async () => {
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-    const { clientSpies, frame, user } = setup();
-    clientSpies.closeMainWindow.mockRejectedValueOnce(new Error("boom"));
-    await user.click(screen.getByRole("button", { name: "Fermer" }));
-    await waitFor(() => expect(clientSpies.closeMainWindow).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(consoleError).toHaveBeenCalled());
-    await waitFor(() => expect(frame.style.opacity).toBe("1"));
-    await user.click(screen.getByRole("button", { name: "Fermer" }));
-    await waitFor(() => expect(clientSpies.closeMainWindow).toHaveBeenCalledTimes(2));
-  });
-
-  it("restores content when the document becomes visible after minimize", async () => {
-    const { spies, frame, user } = setup();
-    await user.click(screen.getByRole("button", { name: "Réduire" }));
-    await waitFor(() => expect(spies.minimize).toHaveBeenCalled());
-    await waitFor(() => expect(frame.style.opacity).toBe("0"));
-    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
-    act(() => {
-      document.dispatchEvent(new Event("visibilitychange"));
-    });
-    await waitFor(() => expect(frame.style.opacity).toBe("1"));
   });
 
   it("marks the frame inactive when the window loses focus", async () => {
@@ -240,18 +152,6 @@ describe("WindowFrame", () => {
       expect(button.tagName).toBe("BUTTON");
       expect(button).not.toHaveAttribute("data-tauri-drag-region");
     }
-  });
-
-  it("uses a fade only when reduced motion is requested", () => {
-    mockReducedMotion(true);
-    const { frame } = setup();
-    expect(frame).toHaveAttribute("data-motion", "reduced");
-  });
-
-  it("uses full motion by default", () => {
-    mockReducedMotion(false);
-    const { frame } = setup();
-    expect(frame).toHaveAttribute("data-motion", "full");
   });
 
   it("does not render HTML window buttons on macOS", () => {
