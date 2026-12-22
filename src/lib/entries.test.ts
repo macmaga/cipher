@@ -64,4 +64,13 @@ describe("entries", () => {
     });
     expect(allTags(list)).toEqual(["finance", "perso"]);
   });
+
+  it("tags_that_differ_by_case_are_one", () => {
+    const list = [
+      make({ id: "1", title: "a", tags: ["Travail"] }),
+      make({ id: "2", title: "b", tags: ["travail"] }),
+    ];
+    expect(allTags(list)).toEqual(["Travail"]);
+    expect(filterEntries(list, { kind: "tag", tag: "Travail" })).toHaveLength(2);
+  });
 });

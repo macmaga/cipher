@@ -20,7 +20,17 @@ import styles from "./Main.module.css";
 
 /** Unlocked vault: sidebar | list | detail, plus the create/edit sheet. */
 export function Main() {
-  const { status, filter, query, refreshEntries, select, setFilter, setQuery, lock } = useVault();
+  const {
+    status,
+    filter,
+    query,
+    refreshEntries,
+    select,
+    setFilter,
+    setQuery,
+    lock,
+    forgetPasswordChanged,
+  } = useVault();
   const [open, setOpen] = useState(false);
   const [generatorOpen, setGeneratorOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -170,7 +180,11 @@ export function Main() {
               searchRef={searchRef}
               listRef={listRef}
             />
-            <DetailPane ref={detailRef} onEdit={(entry) => openSheet({ kind: "edit", entry })} />
+            <DetailPane
+              ref={detailRef}
+              onEdit={(entry) => openSheet({ kind: "edit", entry })}
+              onEntryGone={focusListLater}
+            />
           </div>
           {status === "unlocked" && missing !== null && missing !== dismissed ? (
             <RecoveryBanner
@@ -209,6 +223,7 @@ export function Main() {
             initialSection={settingsSection}
             onClose={() => {
               setSettingsOpen(false);
+              forgetPasswordChanged();
               focusListLater();
             }}
           />

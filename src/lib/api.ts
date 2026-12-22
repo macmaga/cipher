@@ -68,6 +68,7 @@ export type ApiErrorCode =
   | "email_unavailable"
   | "email_link_required"
   | "invalid_file"
+  | "open_failed"
   | "export_failed"
   | "export_in_vault_folder";
 

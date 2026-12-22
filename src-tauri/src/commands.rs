@@ -145,7 +145,7 @@ pub async fn open_vault_folder(app: AppHandle) -> Result<(), SessionError> {
         std::fs::create_dir_all(&dir).map_err(|_| SessionError::ReadFailed)?;
         app.opener()
             .open_path(dir.to_string_lossy(), None::<&str>)
-            .map_err(|_| SessionError::ReadFailed)
+            .map_err(|_| SessionError::OpenFailed)
     })
     .await
     .map_err(|_| SessionError::ReadFailed)?
@@ -161,9 +161,9 @@ pub async fn open_source_page(app: AppHandle) -> Result<(), SessionError> {
     .map_err(|_| SessionError::ReadFailed)?
 }
 
-/// Hands the fixed project URL to `open`; a failure is generic (`ReadFailed`, not an input error).
+/// Hands the fixed project URL to `open`; a failure is generic (`OpenFailed`).
 fn open_source_page_with<E>(open: impl FnOnce(&str) -> Result<(), E>) -> Result<(), SessionError> {
-    open(SOURCE_PAGE_URL).map_err(|_| SessionError::ReadFailed)
+    open(SOURCE_PAGE_URL).map_err(|_| SessionError::OpenFailed)
 }
 
 /// Async (off the main thread) because it waits on the session mutex.
@@ -952,10 +952,10 @@ pub async fn open_entry_url(
     tauri::async_runtime::spawn_blocking(move || {
         app.opener()
             .open_url(url.as_str(), None::<&str>)
-            .map_err(|_| SessionError::InvalidInput)
+            .map_err(|_| SessionError::OpenFailed)
     })
     .await
-    .map_err(|_| SessionError::InvalidInput)?
+    .map_err(|_| SessionError::OpenFailed)?
 }
 
 #[cfg(test)]
@@ -973,7 +973,7 @@ mod tests {
         .unwrap();
         assert_eq!(opened, ["https://github.com/macmaga/cipher"]);
         let err = open_source_page_with(|_| Err::<(), _>("boom")).unwrap_err();
-        assert_eq!(err.code(), "read_failed");
+        assert_eq!(err.code(), "open_failed");
         assert_eq!(SOURCE_PAGE_URL, "https://github.com/macmaga/cipher");
         let url = url::Url::parse(SOURCE_PAGE_URL).unwrap();
         assert_eq!(url.scheme(), "https");

@@ -1,7 +1,19 @@
-import { useEffect, useMemo, useRef, type KeyboardEvent, type ReactNode, type Ref } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { Plus, Search, SearchX, Trash2, Inbox, Wand2 } from "lucide-react";
 import { t } from "../../i18n";
+import type { EntrySummary } from "../../lib/api";
 import { filterEntries, searchEntries, sortEntries, type SortKey } from "../../lib/entries";
 import { currentPlatform } from "../../lib/platform";
 import { ariaShortcut, shortcutLabel } from "../../lib/shortcuts";
@@ -10,8 +22,50 @@ import { EmptyState } from "../ui/EmptyState";
 import { Avatar } from "./Avatar";
 import styles from "./ItemList.module.css";
 
-const STAGGER_S = 0.02;
-const STAGGER_MAX_ITEMS = 20;
+/** Every row has this height (px, see `.row`), so that only the rows in view are drawn. */
+const ROW_HEIGHT = 45;
+/** Rows drawn above and below the visible ones. */
+const OVERSCAN = 8;
+/** Used while the list has no size yet (first render, tests). */
+const DEFAULT_HEIGHT = 800;
+/** The rows slide in one after the other, only when a view appears, not while scrolling. */
+const ENTRANCE_MS = 600;
+
+interface RowProps {
+  entry: EntrySummary;
+  index: number;
+  count: number;
+  selected: boolean;
+  onSelect: (id: string) => void;
+}
+
+const Row = memo(function Row({ entry, index, count, selected, onSelect }: RowProps) {
+  const title = entry.title.trim() === "" ? t.list.untitled : entry.title;
+  return (
+    <li
+      id={`entry-${entry.id}`}
+      role="option"
+      aria-selected={selected}
+      aria-setsize={count}
+      aria-posinset={index + 1}
+      data-title={entry.title}
+      data-selected={selected}
+      className={styles.row}
+      style={{ height: ROW_HEIGHT, animationDelay: `${index * 20}ms` }}
+      onClick={() => onSelect(entry.id)}
+    >
+      <Avatar title={entry.title} />
+      <span className={styles.text}>
+        <span className={styles.truncate} title={title}>
+          {title}
+        </span>
+        {entry.username ? (
+          <span className={`${styles.truncate} ${styles.sub}`}>{entry.username}</span>
+        ) : null}
+      </span>
+    </li>
+  );
+});
 
 interface ItemListProps {
   onCreate: () => void;
@@ -25,24 +79,67 @@ interface ItemListProps {
 
 export function ItemList({ onCreate, onOpenGenerator, searchRef, listRef }: ItemListProps) {
   const platform = currentPlatform();
-  const { entries, filter, query, sort, selectedId, select, setQuery, setSort } = useVault();
-  const reduced = useReducedMotion();
-  const optionRefs = useRef(new Map<string, HTMLElement>());
+  const { entries, loaded, filter, query, sort, selectedId, select, setQuery, setSort } =
+    useVault();
+  const scroller = useRef<HTMLUListElement>(null);
+  const [firstInView, setFirstInView] = useState(0);
+  const [height, setHeight] = useState(DEFAULT_HEIGHT);
 
   const visible = useMemo(
     () => sortEntries(searchEntries(filterEntries(entries, filter), query), sort),
     [entries, filter, query, sort],
   );
 
-  useEffect(() => {
-    if (selectedId) optionRefs.current.get(selectedId)?.scrollIntoView?.({ block: "nearest" });
-  }, [selectedId]);
-
   // A filter or search change can hide the selected entry: fall back to the first visible one.
-  const selectedVisible = selectedId !== null && visible.some((e) => e.id === selectedId);
+  const selectedIndex = visible.findIndex((e) => e.id === selectedId);
+  const selectedVisible = selectedIndex >= 0;
   useEffect(() => {
     if (selectedId !== null && !selectedVisible) select(visible[0]?.id ?? null);
   }, [selectedId, selectedVisible, visible, select]);
+
+  const start = Math.max(0, Math.min(firstInView, visible.length - 1) - OVERSCAN);
+  const end = Math.min(visible.length, firstInView + Math.ceil(height / ROW_HEIGHT) + OVERSCAN);
+
+  const readScroll = useCallback(() => {
+    const list = scroller.current;
+    if (list) setFirstInView(Math.floor(list.scrollTop / ROW_HEIGHT));
+  }, []);
+
+  // Keep the selected row in view. Before the paint: its row may not be drawn yet.
+  useLayoutEffect(() => {
+    const list = scroller.current;
+    if (list === null || selectedIndex < 0) return;
+    const top = selectedIndex * ROW_HEIGHT;
+    const viewport = list.clientHeight || DEFAULT_HEIGHT;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (top + ROW_HEIGHT > list.scrollTop + viewport)
+      list.scrollTop = top + ROW_HEIGHT - viewport;
+    readScroll();
+  }, [selectedIndex, readScroll]);
+
+  const hasRows = visible.length > 0;
+  useImperativeHandle<HTMLUListElement | null, HTMLUListElement | null>(
+    listRef,
+    () => (hasRows ? scroller.current : null),
+    [hasRows],
+  );
+  useEffect(() => {
+    const list = scroller.current;
+    if (!hasRows || list === null || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      setHeight(list.clientHeight || DEFAULT_HEIGHT);
+      readScroll();
+    });
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [hasRows, readScroll]);
+
+  const view = `${loaded} ${filter.kind} ${filter.kind === "tag" ? filter.tag : ""}`;
+  const [enteredView, setEnteredView] = useState<string | null>(null);
+  useEffect(() => {
+    const id = setTimeout(() => setEnteredView(view), ENTRANCE_MS);
+    return () => clearTimeout(id);
+  }, [view]);
 
   function onKeyDown(event: KeyboardEvent<HTMLUListElement>) {
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
@@ -52,7 +149,7 @@ export function ItemList({ onCreate, onOpenGenerator, searchRef, listRef }: Item
       select(visible[event.key === "Home" ? 0 : visible.length - 1].id);
       return;
     }
-    const index = visible.findIndex((e) => e.id === selectedId);
+    const index = selectedIndex;
     const next =
       event.key === "ArrowDown"
         ? Math.min(index + 1, visible.length - 1)
@@ -63,7 +160,7 @@ export function ItemList({ onCreate, onOpenGenerator, searchRef, listRef }: Item
   }
 
   let empty: { icon: ReactNode; title: string; hint?: string } | null = null;
-  if (visible.length === 0) {
+  if (visible.length === 0 && loaded) {
     if (query.trim() !== "") {
       empty = {
         icon: <SearchX size={32} />,
@@ -129,54 +226,38 @@ export function ItemList({ onCreate, onOpenGenerator, searchRef, listRef }: Item
       </div>
       {empty ? (
         <EmptyState icon={empty.icon} title={empty.title} hint={empty.hint} />
+      ) : !hasRows ? (
+        // Nothing loaded yet: an empty message would be wrong.
+        <div className={styles.list} />
       ) : (
         <ul
           className={styles.list}
-          ref={listRef}
+          ref={scroller}
           role="listbox"
           // Copy and trash shortcuts act only from here or the detail, not from the toolbar.
           data-shortcut-scope="entries"
+          data-entering={enteredView !== view}
           tabIndex={0}
           aria-label={t.list.label}
-          aria-activedescendant={selectedVisible ? `entry-${selectedId}` : undefined}
+          // Only a drawn row can be named.
+          aria-activedescendant={
+            selectedIndex >= start && selectedIndex < end ? `entry-${selectedId}` : undefined
+          }
           onKeyDown={onKeyDown}
+          onScroll={readScroll}
         >
-          {visible.map((entry, i) => {
-            const selected = selectedVisible && entry.id === selectedId;
-            const title = entry.title.trim() === "" ? t.list.untitled : entry.title;
-            return (
-              <motion.li
-                key={entry.id}
-                id={`entry-${entry.id}`}
-                role="option"
-                aria-selected={selected}
-                data-title={entry.title}
-                data-selected={selected}
-                className={styles.row}
-                ref={(node: HTMLLIElement | null) => {
-                  if (node) optionRefs.current.set(entry.id, node);
-                  else optionRefs.current.delete(entry.id);
-                }}
-                initial={reduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{
-                  duration: 0.18,
-                  delay: Math.min(i, STAGGER_MAX_ITEMS) * STAGGER_S,
-                }}
-                onClick={() => select(entry.id)}
-              >
-                <Avatar title={entry.title} />
-                <span className={styles.text}>
-                  <span className={styles.truncate} title={title}>
-                    {title}
-                  </span>
-                  {entry.username ? (
-                    <span className={`${styles.truncate} ${styles.sub}`}>{entry.username}</span>
-                  ) : null}
-                </span>
-              </motion.li>
-            );
-          })}
+          <li role="presentation" style={{ height: start * ROW_HEIGHT }} />
+          {visible.slice(start, end).map((entry, i) => (
+            <Row
+              key={entry.id}
+              entry={entry}
+              index={start + i}
+              count={visible.length}
+              selected={entry.id === selectedId}
+              onSelect={select}
+            />
+          ))}
+          <li role="presentation" style={{ height: (visible.length - end) * ROW_HEIGHT }} />
         </ul>
       )}
     </section>

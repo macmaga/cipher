@@ -37,9 +37,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           role="status"
           aria-live="polite"
           aria-atomic="true"
-          className={toast !== null ? styles.toast : styles.idle}
+          className={toast !== null ? styles.region : styles.idle}
         >
-          {toast?.message ?? ""}
+          {toast !== null ? (
+            // Keyed: a second message replays the entrance, so it is seen to be new.
+            <div key={toast.id} className={styles.toast}>
+              {toast.message}
+            </div>
+          ) : null}
         </div>,
         document.body,
       )}

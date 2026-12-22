@@ -80,6 +80,7 @@
     }
   },
   "recoveryBanner": {
+    "label": "Conseil",
     "text": "Ce coffre n’a pas de clé de récupération : un mot de passe oublié ferait perdre vos données.",
     "create": "Créer une clé",
     "later": "Rappeler plus tard"
@@ -180,6 +181,7 @@
     "untitled": "Sans titre"
   },
   "detail": {
+    "label": "Détail de l’élément",
     "none": "Aucun élément sélectionné",
     "noneHint": "Choisissez un élément dans la liste.",
     "website": "Site web",

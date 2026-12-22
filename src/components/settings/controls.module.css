@@ -95,3 +95,12 @@
     transition: none;
   }
 }
+
+@media (forced-colors: active) {
+  .thumb {
+    background: ButtonText;
+  }
+  .switch[data-on="true"] .thumb {
+    background: HighlightText;
+  }
+}

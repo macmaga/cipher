@@ -19,7 +19,7 @@ export function filterEntries(list: EntrySummary[], filter: Filter): EntrySummar
     case "notes":
       return live.filter((e) => e.kind === "secure_note");
     case "tag":
-      return live.filter((e) => e.tags.includes(filter.tag));
+      return live.filter((e) => e.tags.some((tag) => tagKey(tag) === tagKey(filter.tag)));
   }
 }
 
@@ -58,9 +58,15 @@ export function countByFilter(
   };
 }
 
+/** Two tags that differ only by case are the same one, as in the entry sheet. */
+const tagKey = (tag: string) => tag.toLowerCase();
+
 /** Sorted distinct tags of non-trashed entries. */
 export function allTags(list: EntrySummary[]): string[] {
-  const tags = new Set<string>();
-  for (const e of list) if (e.deletedAt === null) e.tags.forEach((t) => tags.add(t));
-  return [...tags].sort(collator().compare);
+  const tags = new Map<string, string>();
+  for (const e of list) {
+    if (e.deletedAt !== null) continue;
+    for (const tag of e.tags) if (!tags.has(tagKey(tag))) tags.set(tagKey(tag), tag);
+  }
+  return [...tags.values()].sort(collator().compare);
 }

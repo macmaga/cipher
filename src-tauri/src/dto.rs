@@ -247,6 +247,8 @@ pub enum SessionError {
     EmailLinkRequired,
     #[error("Fichier illisible ou non pris en charge")]
     InvalidFile,
+    #[error("L'ouverture a échoué. Vérifiez votre navigateur par défaut.")]
+    OpenFailed,
     #[error("Impossible d'écrire le fichier")]
     ExportFailed,
     #[error("Choisissez un autre dossier que celui du coffre")]
@@ -273,6 +275,7 @@ impl SessionError {
             Self::EmailUnavailable => "email_unavailable",
             Self::EmailLinkRequired => "email_link_required",
             Self::InvalidFile => "invalid_file",
+            Self::OpenFailed => "open_failed",
             Self::ExportFailed => "export_failed",
             Self::ExportInVaultFolder => "export_in_vault_folder",
         }
@@ -438,6 +441,7 @@ mod tests {
             (SessionError::EmailUnavailable, "email_unavailable"),
             (SessionError::EmailLinkRequired, "email_link_required"),
             (SessionError::InvalidFile, "invalid_file"),
+            (SessionError::OpenFailed, "open_failed"),
             (SessionError::ExportFailed, "export_failed"),
             (SessionError::ExportInVaultFolder, "export_in_vault_folder"),
         ];

@@ -41,3 +41,13 @@
   font-size: var(--font-section);
   color: var(--text-secondary);
 }
+
+@media (forced-colors: active) {
+  .segment {
+    forced-color-adjust: none;
+    background: GrayText;
+  }
+  .on {
+    background: Highlight;
+  }
+}

@@ -14,7 +14,7 @@ export function RecoveryBanner({
 }) {
   const key = missing === "key";
   return (
-    <div className={styles.banner}>
+    <section className={styles.banner} aria-label={t.recoveryBanner.label}>
       <p className={styles.text}>{key ? t.recoveryBanner.text : t.email.bannerText}</p>
       <Button variant="secondary" onClick={onOpen}>
         {key ? t.recoveryBanner.create : t.email.bannerAction}
@@ -22,6 +22,6 @@ export function RecoveryBanner({
       <Button variant="plain" onClick={onDismiss}>
         {t.recoveryBanner.later}
       </Button>
-    </div>
+    </section>
   );
 }

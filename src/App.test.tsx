@@ -153,7 +153,7 @@ describe("screens", () => {
     await confirmShownKey(user);
 
     expect(await screen.findByRole("navigation", { name: "Navigation du coffre" })).toBeVisible();
-    expect(screen.getByText("Aucun élément")).toBeInTheDocument();
+    expect(await screen.findByText("Aucun élément")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Verrouiller" }));
     await screen.findByRole("heading", { name: "Cipher est verrouillé" });
@@ -325,6 +325,45 @@ describe("vault load failures", () => {
     await user.click(within(alert).getByRole("button", { name: "Réessayer" }));
     expect(await screen.findByRole("option", { name: /Banque \(exemple\)/ })).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("a_failed_load_is_not_an_empty_list", async () => {
+    const client = await unlockedSeededClient();
+    vi.spyOn(client, "listEntries").mockRejectedValueOnce(readFailed);
+    renderApp(fakeApi(), client);
+    await screen.findByRole("alert");
+    expect(screen.queryByText("Aucun élément")).toBeNull();
+  });
+
+  it("first_status_failure_can_be_retried", async () => {
+    const user = userEvent.setup();
+    const client = await unlockedSeededClient();
+    vi.spyOn(client, "vaultStatus").mockRejectedValueOnce(readFailed);
+    renderApp(fakeApi(), client);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Lecture du coffre impossible");
+    await user.click(screen.getByRole("button", { name: "Réessayer" }));
+    expect(await screen.findByRole("option", { name: /Banque \(exemple\)/ })).toBeInTheDocument();
+  });
+
+  it("password_notice_is_forgotten_once_its_success_was_seen", async () => {
+    const user = userEvent.setup();
+    const client = await unlockedSeededClient();
+    const NEW = "Cheval-Lampe-Orage-91?";
+    renderApp(fakeApi(), client);
+    await user.click(await screen.findByRole("button", { name: "Réglages" }));
+    const panel = await screen.findByRole("dialog", { name: "Réglages" });
+    await user.click(within(panel).getByRole("button", { name: "Sécurité" }));
+    await user.type(within(panel).getByLabelText("Mot de passe actuel"), MASTER);
+    await user.type(within(panel).getByLabelText("Nouveau mot de passe"), NEW);
+    await user.type(within(panel).getByLabelText("Confirmer le nouveau mot de passe"), NEW);
+    await user.click(within(panel).getByRole("button", { name: "Changer le mot de passe" }));
+    await within(panel).findByText(/Utilisez-le au prochain/);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await act(() => client.lockVault());
+    await screen.findByRole("heading", { name: "Cipher est verrouillé" });
+    expect(screen.queryByText(/Déverrouillez avec le nouveau/)).toBeNull();
   });
 
   it("status_failure_after_unlock_shows_an_alert_with_retry", async () => {

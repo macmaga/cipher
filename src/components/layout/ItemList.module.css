@@ -116,6 +116,23 @@
   cursor: default;
 }
 
+.list[data-entering="true"] .row {
+  animation: row-in 180ms ease-out backwards;
+}
+
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .list[data-entering="true"] .row {
+    animation: none;
+  }
+}
+
 .row:hover {
   background: color-mix(in srgb, var(--text) 5%, transparent);
 }
@@ -150,5 +167,4 @@
 
 .row[data-selected="true"] .sub {
   color: inherit;
-  opacity: 0.85;
 }

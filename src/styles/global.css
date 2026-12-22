@@ -88,3 +88,43 @@ input::-ms-reveal,
 input::-ms-clear {
   display: none;
 }
+
+/* Catch-all: the components with a moving part also have their own rule. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/*
+ * High contrast (Windows): the system replaces every color and drops shadows, so what only a
+ * background or a shadow showed (selection, switches, focus) is drawn again with its colors.
+ */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 1px;
+  }
+
+  [data-selected="true"],
+  [data-active="true"],
+  [role="tab"][aria-selected="true"],
+  [role="switch"][aria-checked="true"] {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+
+  [data-selected="true"] *,
+  [data-active="true"] * {
+    color: HighlightText !important;
+  }
+
+  [role="dialog"] {
+    border: 1px solid CanvasText;
+  }
+}

@@ -58,11 +58,13 @@ export interface DetailPaneHandle {
 
 interface DetailPaneProps {
   onEdit: (entry: EntryDetail) => void;
+  /** The shown entry left the current view, and its buttons with it: the focus must go elsewhere. */
+  onEntryGone?: () => void;
   /** Imperative API for the global keyboard shortcuts (same code paths as the buttons). */
   ref?: Ref<DetailPaneHandle>;
 }
 
-export function DetailPane({ onEdit, ref }: DetailPaneProps) {
+export function DetailPane({ onEdit, onEntryGone, ref }: DetailPaneProps) {
   const client = useClient();
   const toast = useToast();
   const { entries, selectedId, filter, select, refreshEntries } = useVault();
@@ -143,6 +145,7 @@ export function DetailPane({ onEdit, ref }: DetailPaneProps) {
       await client.trashEntry(detail.id);
       select(null);
       await refreshEntries();
+      onEntryGone?.();
     });
   const restore = () =>
     run(async () => {
@@ -150,6 +153,7 @@ export function DetailPane({ onEdit, ref }: DetailPaneProps) {
       await client.restoreEntry(detail.id);
       select(null);
       await refreshEntries();
+      onEntryGone?.();
     });
   const duplicate = () =>
     run(async () => {
@@ -165,6 +169,7 @@ export function DetailPane({ onEdit, ref }: DetailPaneProps) {
       await client.deleteEntry(detail.id);
       select(null);
       await refreshEntries();
+      onEntryGone?.();
     });
   const emptyTrash = () =>
     run(async () => {
@@ -172,6 +177,7 @@ export function DetailPane({ onEdit, ref }: DetailPaneProps) {
       await client.emptyTrash();
       select(null);
       await refreshEntries();
+      onEntryGone?.();
     });
 
   useImperativeHandle(ref, () => ({
@@ -244,7 +250,12 @@ export function DetailPane({ onEdit, ref }: DetailPaneProps) {
 
   if (selectedId === null || detail === null) {
     return (
-      <section className={styles.pane} data-shortcut-scope="entries" tabIndex={-1}>
+      <section
+        className={styles.pane}
+        aria-label={t.detail.label}
+        data-shortcut-scope="entries"
+        tabIndex={-1}
+      >
         {trashBar}
         {error !== null ? (
           <p role="alert" className={styles.error}>
@@ -269,7 +280,12 @@ export function DetailPane({ onEdit, ref }: DetailPaneProps) {
 
   const trashed = detail.deletedAt !== null;
   return (
-    <section className={styles.pane} data-shortcut-scope="entries" tabIndex={-1}>
+    <section
+      className={styles.pane}
+      aria-label={t.detail.label}
+      data-shortcut-scope="entries"
+      tabIndex={-1}
+    >
       {trashBar}
       <div className={styles.scroll}>
         <header className={styles.header}>

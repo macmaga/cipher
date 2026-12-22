@@ -1,4 +1,4 @@
-import { motion, useReducedMotion } from "motion/react";
+import { motion, MotionConfig, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
 import { RestartBanner } from "./components/window/RestartBanner";
 import { WindowFrame } from "./components/window/WindowFrame";
@@ -13,6 +13,7 @@ import { Main } from "./screens/Main";
 import { Onboarding } from "./screens/Onboarding";
 import { Restore } from "./screens/Restore";
 import { AlertBanner } from "./components/ui/AlertBanner";
+import { Button } from "./components/ui/Button";
 import { VaultProvider, useVault } from "./store/VaultStore";
 import styles from "./App.module.css";
 
@@ -57,9 +58,14 @@ function VaultScreens() {
       <main className={styles.splash} aria-busy={error === null}>
         {t.app.name}
         {error !== null ? (
-          <p role="alert" className={styles.error}>
-            {error}
-          </p>
+          <>
+            <p role="alert" className={styles.error}>
+              {error}
+            </p>
+            <Button variant="secondary" onClick={reload}>
+              {t.ui.retry}
+            </Button>
+          </>
         ) : null}
       </main>
     );
@@ -145,9 +151,12 @@ function AppFrame() {
 
 function App() {
   return (
-    <WindowStyleStateProvider>
-      <AppFrame />
-    </WindowStyleStateProvider>
+    // Slides and zooms are dropped when the system asks for less motion (fades stay).
+    <MotionConfig reducedMotion="user">
+      <WindowStyleStateProvider>
+        <AppFrame />
+      </WindowStyleStateProvider>
+    </MotionConfig>
   );
 }
 

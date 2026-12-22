@@ -43,6 +43,7 @@ const MESSAGES: Record<string, string> = {
   email_unavailable: "Impossible d’envoyer l’email pour le moment",
   email_link_required: "Ouvrez d’abord le lien reçu par email",
   invalid_file: "Fichier illisible ou non pris en charge",
+  open_failed: "L’ouverture a échoué. Vérifiez votre navigateur par défaut.",
   export_failed: "Impossible d’écrire le fichier",
   export_in_vault_folder: "Choisissez un autre dossier que celui du coffre",
 };
@@ -644,7 +645,7 @@ export async function seedDemoEntries(client: ApiClient): Promise<void> {
 
 /**
  * Builds the browser-only demo for a `?demo=` mode: "new" (no vault, onboarding),
- * "locked" (seeded vault behind `password`), anything else unlocked and seeded.
+ * "locked" (seeded vault behind `password`), "big" (5,000 more entries), anything else unlocked and seeded.
  */
 export async function startDemo(
   mode: string | null,
@@ -652,9 +653,16 @@ export async function startDemo(
   delayMs?: number,
 ): Promise<ApiClient> {
   if (mode === "new") return createDemoClient({ delayMs });
-  const client = createDemoClient({ delayMs });
+  const client = createDemoClient({ delayMs: mode === "big" ? 0 : delayMs });
   await client.createVault(password);
   await seedDemoEntries(client);
+  if (mode === "big") {
+    for (let i = 1; i <= 5000; i++) {
+      const title = `Site ${String((i * 7919) % 5000).padStart(4, "0")} (exemple)`;
+      const tags = i % 5 === 0 ? [`lot ${i % 40}`] : [];
+      await client.createEntry(login(title, "https://site.example", `user${i}`, "demo", { tags }));
+    }
+  }
   if (mode === "locked") await client.lockVault();
   return client;
 }

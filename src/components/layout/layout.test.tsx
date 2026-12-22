@@ -233,6 +233,42 @@ describe("ItemList selection follows visibility", () => {
   });
 });
 
+describe("ItemList with thousands of entries", () => {
+  it("draws_only_the_rows_near_the_visible_ones", async () => {
+    const user = userEvent.setup();
+    const client = await seededClient(false);
+    const summary = await client.createEntry({
+      title: "modèle",
+      favorite: false,
+      tags: [],
+      folder: null,
+      fields: { type: "secure_note", text: "" },
+    });
+    const many = Array.from({ length: 5000 }, (_, i) => ({
+      ...summary,
+      id: `e${i}`,
+      title: `Site ${String(i).padStart(4, "0")}`,
+      url: null,
+      username: null,
+    }));
+    vi.spyOn(client, "listEntries").mockResolvedValue(many);
+    renderWith(client, <ItemList onCreate={() => {}} />);
+    expect((await findRows()).length).toBeLessThan(60);
+    expect(rows()[0]).toHaveAttribute("aria-setsize", "5000");
+
+    // The keyboard still reaches the end, and the selected row is really there.
+    screen.getByRole("listbox").focus();
+    await user.keyboard("{End}");
+    const last = screen.getByRole("option", { name: "Site 4999" });
+    expect(last).toHaveAttribute("aria-selected", "true");
+    expect(last).toHaveAttribute("aria-posinset", "5000");
+    expect(screen.getByRole("listbox")).toHaveAttribute("aria-activedescendant", last.id);
+    expect(rows().length).toBeLessThan(60);
+    await user.keyboard("{Home}");
+    expect(titles()[0]).toBe("Site 0000");
+  });
+});
+
 describe("Sidebar lock", () => {
   it("lock_failure_is_handled_and_still_clears_the_ui", async () => {
     const user = userEvent.setup();

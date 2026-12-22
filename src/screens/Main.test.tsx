@@ -49,6 +49,19 @@ function renderMain(client: ApiClient) {
 }
 
 describe("Main", () => {
+  it("focus_returns_to_the_list_after_a_trash", async () => {
+    const user = userEvent.setup();
+    renderMain(await seededClient());
+    await user.click(await screen.findByRole("option", { name: /Banque \(exemple\)/ }));
+    await user.click(await screen.findByRole("button", { name: "Mettre à la corbeille" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Mettre à la corbeille" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("option", { name: /Banque \(exemple\)/ })).toBeNull(),
+    );
+    await waitFor(() => expect(screen.getByRole("listbox")).toHaveFocus());
+  });
+
   it("offers_to_add_an_address_once_the_vault_has_a_key", async () => {
     const user = userEvent.setup();
     const client = await seededClient();

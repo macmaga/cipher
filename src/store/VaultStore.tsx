@@ -15,6 +15,8 @@ import type { Filter, SortKey } from "../lib/entries";
 export interface VaultState {
   status: VaultStatus | null;
   entries: EntrySummary[];
+  /** False until a load succeeds: an empty `entries` then says nothing about the vault. */
+  loaded: boolean;
   selectedId: string | null;
   filter: Filter;
   query: string;
@@ -22,7 +24,7 @@ export interface VaultState {
   /**
    * Set when the master password was changed during this session; shown once on the lock
    * screen (a lock can land right after the change and hide its success message), cleared by
-   * the next unlock.
+   * the next unlock or once the settings, which show the success, are closed.
    */
   passwordChanged: boolean;
 }
@@ -34,12 +36,13 @@ export type VaultAction =
   | { type: "filter"; filter: Filter }
   | { type: "query"; query: string }
   | { type: "sort"; sort: SortKey }
-  | { type: "passwordChanged" }
+  | { type: "passwordChanged"; changed: boolean }
   | { type: "locked" };
 
 export const initialVaultState: VaultState = {
   status: null,
   entries: [],
+  loaded: false,
   selectedId: null,
   filter: { kind: "all" },
   query: "",
@@ -62,6 +65,7 @@ export function vaultReducer(state: VaultState, action: VaultAction): VaultState
       return {
         ...state,
         entries: action.entries,
+        loaded: true,
         selectedId: action.entries.some((e) => e.id === state.selectedId) ? state.selectedId : null,
       };
     case "select":
@@ -73,7 +77,7 @@ export function vaultReducer(state: VaultState, action: VaultAction): VaultState
     case "sort":
       return { ...state, sort: action.sort };
     case "passwordChanged":
-      return { ...state, passwordChanged: true };
+      return { ...state, passwordChanged: action.changed };
     case "locked":
       return {
         ...initialVaultState,
@@ -95,6 +99,8 @@ export interface VaultContextValue extends VaultState {
   handleLocked: () => void;
   /** Records a successful master password change (see `passwordChanged`). */
   markPasswordChanged: () => void;
+  /** Its success message was seen: the lock screen does not repeat it. */
+  forgetPasswordChanged: () => void;
 }
 
 const VaultContext = createContext<VaultContextValue | null>(null);
@@ -132,7 +138,14 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   const setFilter = useCallback((filter: Filter) => dispatch({ type: "filter", filter }), []);
   const setQuery = useCallback((query: string) => dispatch({ type: "query", query }), []);
   const setSort = useCallback((sort: SortKey) => dispatch({ type: "sort", sort }), []);
-  const markPasswordChanged = useCallback(() => dispatch({ type: "passwordChanged" }), []);
+  const markPasswordChanged = useCallback(
+    () => dispatch({ type: "passwordChanged", changed: true }),
+    [],
+  );
+  const forgetPasswordChanged = useCallback(
+    () => dispatch({ type: "passwordChanged", changed: false }),
+    [],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -164,6 +177,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       lock,
       handleLocked,
       markPasswordChanged,
+      forgetPasswordChanged,
     }),
     [
       state,
@@ -176,6 +190,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       lock,
       handleLocked,
       markPasswordChanged,
+      forgetPasswordChanged,
     ],
   );
 
