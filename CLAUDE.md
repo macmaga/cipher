@@ -143,9 +143,10 @@ tronqué/vide/version inconnue = erreur propre.
   revient en arrière si l'enregistrement échoue. `src/styles/palette.test.ts` vérifie sur les
   vraies valeurs de `tokens.css` le contraste ≥ 4,5:1 de toutes les combinaisons accent × fond ×
   thème et l'absence de teinte violette (250°–320°) : le garder vert en ajoutant une couleur.
-  Deux valeurs de la spec en sont exemptées, sur la palette par défaut seulement : le texte blanc
-  sur le bleu par défaut (`#007AFF` clair, `#0A84FF` sombre, ~4,0:1 / ~3,7:1) et
-  `--text-secondary` `#86868b` en clair sur le fond par défaut (`#f5f5f7`, ~3,3:1).
+  Une seule valeur de la spec en est exemptée : `--text-secondary` `#86868b` en clair sur le fond
+  par défaut (`#f5f5f7`, ~3,3:1). Le bleu par défaut est `#0071E3` (foncé à la demande du
+  propriétaire : texte blanc à 4,7:1). `--accent` sert aux aplats, `--accent-text` aux textes et
+  icônes colorés.
 - **Réglages** : `SettingsPanel` (panneau plein cadre dans la fenêtre, fermé au verrouillage) ;
   sections déclarées dans `src/components/settings/sections.ts`.
 - **Dialogues** : `useDialogFocus` (feuilles, confirmations, Réglages) inscrit chaque dialogue

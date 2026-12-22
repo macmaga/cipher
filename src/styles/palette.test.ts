@@ -27,10 +27,9 @@ function ratio(fg: string, bg: string): number {
 
 describe("palette", () => {
   // Rule: every text colour reaches 4.5:1 on its surfaces, for every combination.
-  // Two spec values are binding (PROMPT §5.5, approved by the owner) and are exempt on the
-  // default palette only: light --text-secondary #86868b on #f5f5f7 (~3.3:1), and white text on
-  // the default blue #007AFF / #0A84FF (~4.0:1 / ~3.7:1). Every new background and accent meets
-  // the rule, including --text-secondary (backgrounds override it in light mode).
+  // One spec value is binding (PROMPT §5.5, approved by the owner) and is exempt on the default
+  // palette only: light --text-secondary #86868b on #f5f5f7 (~3.3:1). The spec blue
+  // #007AFF / #0A84FF was darkened at the owner's request so white text on it is readable.
   it("all_accent_background_combinations_meet_contrast", () => {
     const failures: string[] = [];
     const check = (label: string, value: number) => {
@@ -55,12 +54,10 @@ describe("palette", () => {
             const tint = composite(parseColor(tk["--window-bg-translucent"]), backdrop);
             check(`${where} --text on translucent`, contrast(parseColor(tk["--text"]), tint));
           }
-          if (accent !== "blue") {
-            check(`${where} accent text`, ratio(tk["--accent-contrast"], tk["--accent"]));
-            // --accent is also used as a text colour (links, selected labels, icon buttons).
-            for (const surface of ["--bg", "--card"]) {
-              check(`${where} --accent as text on ${surface}`, ratio(tk["--accent"], tk[surface]));
-            }
+          check(`${where} accent text`, ratio(tk["--accent-contrast"], tk["--accent"]));
+          // --accent-text: links, selected labels, icon buttons.
+          for (const surface of ["--bg", "--card"]) {
+            check(`${where} --accent-text on ${surface}`, ratio(tk["--accent-text"], tk[surface]));
           }
           // Tag chips follow the accent (blue included).
           check(`${where} tag text`, ratio(tk["--tag-text"], tk["--tag-bg"]));
@@ -70,19 +67,19 @@ describe("palette", () => {
     expect(failures).toEqual([]);
   });
 
-  it("default_palette_matches_spec", () => {
+  it("default_palette_matches_spec_and_owner_blue", () => {
     const light = tokensFor("system", "blue", "default");
     expect(light["--window-bg"]).toBe("#f5f5f7");
     expect(light["--card"]).toBe("#ffffff");
     expect(light["--text"]).toBe("#1d1d1f");
     expect(light["--text-secondary"]).toBe("#86868b");
-    expect(light["--accent"]).toBe("#007aff");
+    expect(light["--accent"]).toBe("#0071e3");
     const dark = resolveTokens(rules, { attrs: {}, systemDark: true });
     expect(dark["--window-bg"]).toBe("#1e1e1e");
     expect(dark["--card"]).toBe("#2c2c2e");
     expect(dark["--text"]).toBe("#f5f5f7");
     expect(dark["--text-secondary"]).toBe("#98989d");
-    expect(dark["--accent"]).toBe("#0a84ff");
+    expect(dark["--accent"]).toBe("#0071e3");
   });
 
   it("every_accent_and_background_changes_the_palette", () => {

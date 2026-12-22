@@ -122,7 +122,7 @@
   border: 0;
   border-radius: calc(var(--radius-control) - 2px);
   background: transparent;
-  color: var(--accent);
+  color: var(--accent-text);
   cursor: default;
 }
 

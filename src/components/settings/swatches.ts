@@ -6,7 +6,7 @@ import type { AccentChoice, BackgroundChoice } from "../../lib/api";
  * `src/styles/tokens.css`, so they cannot drift.
  */
 export const ACCENT_SWATCHES: Record<AccentChoice, readonly [string, string]> = {
-  blue: ["#007aff", "#0a84ff"],
+  blue: ["#0071e3", "#0071e3"],
   graphite: ["#636368", "#98989d"],
   green: ["#1b7030", "#30d158"],
   orange: ["#a04800", "#ff9f0a"],
