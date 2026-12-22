@@ -34,6 +34,22 @@ const problems = MARKERS.filter(([text, file]) => !readFileSync(file, "utf8").in
   ([text, file]) => `marker "${text}" is no longer in ${file}: update this script`,
 );
 
+// One version everywhere, and the same as the tag that starts a release.
+const version = JSON.parse(readFileSync("package.json", "utf8")).version;
+const versions = {
+  "src-tauri/tauri.conf.json": JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"))
+    .version,
+  "src-tauri/Cargo.toml": /^version = "(.+)"/m.exec(
+    readFileSync("src-tauri/Cargo.toml", "utf8"),
+  )?.[1],
+};
+if (process.env.GITHUB_REF_TYPE === "tag") {
+  versions["the tag"] = process.env.GITHUB_REF_NAME.replace(/^v/, "");
+}
+for (const [where, found] of Object.entries(versions)) {
+  if (found !== version) problems.push(`version ${found} in ${where}, ${version} in package.json`);
+}
+
 const files = [...walk("dist"), ...process.argv.slice(2)];
 for (const file of files) {
   const content = readFileSync(file);
@@ -45,5 +61,26 @@ for (const file of files) {
 if (problems.length > 0) {
   console.error(`Release check failed:\n- ${problems.join("\n- ")}`);
   process.exit(1);
+}
+// Paths of the computer that built it are in the program: only GitHub's own may be published.
+const homes = process.argv
+  .slice(2)
+  .flatMap((file) => [
+    ...new Set(
+      [
+        ...readFileSync(file, "latin1").matchAll(
+          /(?:[A-Z]:\\Users\\|\/Users\/|\/home\/)([\w.-]+)/g,
+        ),
+      ].map((m) => m[1]),
+    ),
+  ]);
+const foreign = homes.filter((name) => !["runneradmin", "runner"].includes(name));
+if (foreign.length > 0) {
+  const text = `the program names a folder of this computer (${foreign.length}): publish the one built by GitHub`;
+  if (process.env.CI) {
+    console.error(`Release check failed:\n- ${text}`);
+    process.exit(1);
+  }
+  console.warn(`Warning: ${text}`);
 }
 console.log(`Release check: ${files.length} files, no test mode and no demo data.`);

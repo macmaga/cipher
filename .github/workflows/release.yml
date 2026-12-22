@@ -1,0 +1,117 @@
+name: Release
+
+# A tag v* builds the installers and prepares a DRAFT release: a person publishes it.
+# Started by hand, it only builds them (kept 7 days), to try them first.
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  build:
+    name: build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            args: --bundles nsis,msi
+            program: src-tauri/target/release/cipher.exe
+            out: src-tauri/target/release/bundle
+          - os: ubuntu-22.04
+            args: --bundles appimage,deb
+            program: src-tauri/target/release/cipher
+            out: src-tauri/target/release/bundle
+          - os: macos-latest
+            args: --bundles dmg --target universal-apple-darwin
+            program: src-tauri/target/universal-apple-darwin/release/cipher
+            out: src-tauri/target/universal-apple-darwin/release/bundle
+    steps:
+      # No cache here: what people install is built from the sources and the lock files only.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 12
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: lts/*
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - name: Install Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm tauri build ${{ matrix.args }} -- --locked
+
+      - name: Check that the program has no test mode
+        run: node scripts/check-release.mjs ${{ matrix.program }}
+
+      - name: Gather the installers
+        shell: bash
+        run: |
+          mkdir installers
+          find "${{ matrix.out }}" -type f \( -name '*-setup.exe' -o -name '*.msi' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' \) -exec cp {} installers/ \;
+          ls -l installers
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: installers-${{ runner.os }}
+          path: installers/*
+          retention-days: 7
+          if-no-files-found: error
+
+  draft:
+    name: draft release
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    # The only job that can write, and it runs no code from the libraries.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: installers-*
+          path: installers
+          merge-multiple: true
+
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          # The part of the changelog about this version.
+          awk -v v="## $version" 'index($0, "## ") == 1 { on = index($0, v) == 1; next } on' CHANGELOG.md > notes.md
+          test -s notes.md
+          cd installers
+          test "$(ls | wc -l)" -eq 5
+          sha256sum * > SHA256SUMS.txt
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "Cipher $version" --notes-file ../notes.md ./*
