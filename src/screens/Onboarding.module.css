@@ -40,6 +40,13 @@
   background: var(--accent);
 }
 
+.appIcon {
+  align-self: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 14px;
+}
+
 .title {
   margin: 0;
   text-align: center;

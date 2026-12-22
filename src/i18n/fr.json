@@ -113,6 +113,17 @@
     "open": "Ouvrir",
     "back": "Retour"
   },
+  "autoBackup": {
+    "offer": "Coffre abîmé ? Ouvrir une sauvegarde",
+    "title": "Ouvrir une sauvegarde automatique",
+    "body": "Si vous êtes sûr de votre mot de passe, le fichier du coffre est peut-être abîmé. Cipher peut rouvrir la dernière sauvegarde automatique. Les tout derniers changements peuvent manquer.",
+    "kept": "Le fichier actuel est mis de côté dans le dossier du coffre, jamais supprimé.",
+    "open": "Ouvrir la sauvegarde",
+    "back": "Retour",
+    "done": "Coffre rouvert",
+    "doneBody": "Cipher a rouvert la sauvegarde du {date}. L’ancien fichier est resté dans le dossier du coffre.",
+    "continue": "Continuer"
+  },
   "restore": {
     "title": "Sauvegarde trouvée",
     "body": "Le coffre principal est introuvable ou illisible, mais une sauvegarde a été trouvée. Vous pouvez la restaurer.",

@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { KeyRound } from "lucide-react";
 import { format, t } from "../i18n";
 import { useClient } from "../lib/ClientContext";
 import { isApiError } from "../lib/api";
 import { errorMessage, retryAfter } from "../lib/errors";
 import { Button } from "../components/ui/Button";
 import { TextField } from "../components/ui/TextField";
+import { AppIcon } from "../components/ui/AppIcon";
+import { AutoBackup } from "./AutoBackup";
 import { ForgotPassword } from "./ForgotPassword";
 import onboarding from "./Onboarding.module.css";
 import styles from "./Lock.module.css";
+
+/** Wrong passwords in a row before the screen offers a backup. */
+const DAMAGE_OFFER_AFTER = 2;
 
 interface LockProps {
   onUnlocked: () => void;
@@ -25,6 +29,8 @@ export function Lock({ onUnlocked, passwordChanged = false }: LockProps) {
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [forgot, setForgot] = useState(false);
   const [reset, setReset] = useState(false);
+  const [refused, setRefused] = useState(0);
+  const [backup, setBackup] = useState(false);
   const lockedAfterReset = useCallback(() => {
     setForgot(false);
     setReset(true);
@@ -63,7 +69,10 @@ export function Lock({ onUnlocked, passwordChanged = false }: LockProps) {
         const wait = retryAfter(err) ?? 0;
         setSecondsLeft(Math.max(1, Math.ceil(wait / 1000)));
       } else {
-        if (isApiError(err) && err.code === "wrong_password") setShake(true);
+        if (isApiError(err) && err.code === "wrong_password") {
+          setShake(true);
+          setRefused((n) => n + 1);
+        }
         setError(errorMessage(err));
       }
     } finally {
@@ -82,6 +91,19 @@ export function Lock({ onUnlocked, passwordChanged = false }: LockProps) {
     );
   }
 
+  if (backup) {
+    return (
+      <AutoBackup
+        onBack={() => setBackup(false)}
+        onDone={() => {
+          setBackup(false);
+          setRefused(0);
+          onUnlocked();
+        }}
+      />
+    );
+  }
+
   return (
     <main className={onboarding.screen}>
       <form
@@ -91,9 +113,7 @@ export function Lock({ onUnlocked, passwordChanged = false }: LockProps) {
         onAnimationEnd={() => setShake(false)}
         onSubmit={(e) => void submit(e)}
       >
-        <div className={onboarding.icon} aria-hidden="true">
-          <KeyRound size={28} strokeWidth={2} />
-        </div>
+        <AppIcon className={onboarding.appIcon} />
         <h1 className={onboarding.title}>{t.lock.title}</h1>
         <p className={onboarding.subtitle}>{t.lock.subtitle}</p>
         {passwordChanged || reset ? (
@@ -150,6 +170,19 @@ export function Lock({ onUnlocked, passwordChanged = false }: LockProps) {
         >
           {t.lock.forgot}
         </Button>
+        {refused >= DAMAGE_OFFER_AFTER ? (
+          <Button
+            variant="plain"
+            className={styles.forgot}
+            onClick={() => {
+              setPassword("");
+              setError(null);
+              setBackup(true);
+            }}
+          >
+            {t.autoBackup.offer}
+          </Button>
+        ) : null}
       </form>
     </main>
   );

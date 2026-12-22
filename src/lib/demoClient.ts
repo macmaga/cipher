@@ -347,6 +347,14 @@ export function createDemoClient(options: DemoOptions = {}): ApiClient {
       })),
     sendVerificationEmail: () => call(() => fail("email_unavailable")),
     sendResetEmail: () => call(() => fail("email_unavailable")),
+    // The demo vault is never damaged.
+    openAutomaticBackup: (password) =>
+      call(() => {
+        if (status !== "locked") fail("invalid_input");
+        verify(password === masterPassword, "wrong_password");
+        status = "unlocked";
+        return null;
+      }),
     // Approximation: the demo has no backups, so this only re-locks an existing vault.
     restoreBackup: () =>
       call(() => {

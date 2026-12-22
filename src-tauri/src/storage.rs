@@ -180,6 +180,28 @@ pub fn archive_vault(dir: &Path, name: &str) -> io::Result<()> {
     Ok(())
 }
 
+/// Replaces a damaged vault with the content of a backup. The damaged file is first copied into the
+/// sub-folder `name`: it is never lost, and there is a vault in place at every moment.
+pub fn replace_damaged_vault(dir: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
+    let target = dir.join(name);
+    // Fails when it already exists: an older copy is never overwritten.
+    fs::create_dir(&target)?;
+    let kept = fs::copy(vault_path(dir), vault_path(&target)).and_then(|_| {
+        OpenOptions::new()
+            .write(true)
+            .open(vault_path(&target))?
+            .sync_all()
+    });
+    if let Err(e) = kept {
+        // Only our own incomplete copy.
+        let _ = fs::remove_file(vault_path(&target));
+        let _ = fs::remove_dir(&target);
+        return Err(e);
+    }
+    sync_dir(Some(&target));
+    write_file_atomic(&vault_path(dir), bytes)
+}
+
 pub fn read_vault(dir: &Path) -> io::Result<Vec<u8>> {
     fs::read(vault_path(dir))
 }
@@ -351,6 +373,23 @@ mod tests {
         assert_eq!(read_vault(&old).unwrap(), b"six");
         assert_eq!(fs::read(backup_path(&old, 1)).unwrap(), b"two");
         assert_eq!(fs::read(backup_path(&old, 2)).unwrap(), b"one");
+    }
+
+    #[test]
+    fn a_damaged_vault_is_kept_aside_when_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        write_vault(dir.path(), b"good").unwrap();
+        write_vault(dir.path(), b"damaged").unwrap();
+        replace_damaged_vault(dir.path(), "damaged-1", b"good").unwrap();
+        assert_eq!(read_vault(dir.path()).unwrap(), b"good");
+        assert_eq!(
+            read_vault(&dir.path().join("damaged-1")).unwrap(),
+            b"damaged"
+        );
+        assert_eq!(fs::read(backup_path(dir.path(), 1)).unwrap(), b"good");
+        // Never over an older one.
+        assert!(replace_damaged_vault(dir.path(), "damaged-1", b"new").is_err());
+        assert_eq!(read_vault(dir.path()).unwrap(), b"good");
     }
 
     #[test]

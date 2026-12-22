@@ -17,6 +17,9 @@ export const s = {
   emptyHint: "Recrée le coffre sans aucun élément.",
   firstRun: "Première connexion",
   firstRunHint: "Supprime le coffre de test : Cipher démarre comme au premier lancement.",
+  damage: "Abîmer le coffre",
+  damageHint:
+    "Change un octet du fichier, comme un disque défaillant. Le bon mot de passe sera refusé : l’écran de verrouillage propose une sauvegarde au bout de deux essais.",
   session: "Verrouillage",
   autoLock: "Verrouillage automatique",
   autoLockHint: "Simule une inactivité trop longue. Le coffre doit être ouvert.",

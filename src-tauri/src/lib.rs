@@ -88,6 +88,7 @@ pub fn run() {
             commands::send_verification_email,
             commands::send_reset_email,
             commands::restore_backup,
+            commands::open_automatic_backup,
             commands::report_activity,
             commands::list_entries,
             commands::get_entry,
@@ -118,6 +119,8 @@ pub fn run() {
             admin_test::admin_first_run,
             #[cfg(feature = "admin-test")]
             admin_test::admin_auto_lock,
+            #[cfg(feature = "admin-test")]
+            admin_test::admin_damage,
             #[cfg(feature = "admin-test")]
             admin_test::admin_errors,
             #[cfg(feature = "admin-test")]

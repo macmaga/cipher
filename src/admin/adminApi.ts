@@ -16,6 +16,7 @@ export type LinkPage = "valid" | "confirmed" | "used" | "expired" | "unknown";
 export const adminApi = {
   reset: (filled: boolean) => invoke<void>("admin_reset", { filled }),
   firstRun: () => invoke<void>("admin_first_run"),
+  damage: () => invoke<void>("admin_damage"),
   autoLock: () => invoke<void>("admin_auto_lock"),
   errors: () => invoke<ApiError[]>("admin_errors"),
   openCredentials: () => invoke<void>("admin_open_credentials"),

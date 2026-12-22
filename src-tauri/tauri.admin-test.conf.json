@@ -24,6 +24,7 @@
             "allow-admin-reset",
             "allow-admin-first-run",
             "allow-admin-auto-lock",
+            "allow-admin-damage",
             "allow-admin-errors",
             "allow-admin-open-credentials",
             "allow-admin-mailbox",

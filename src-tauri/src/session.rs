@@ -276,6 +276,44 @@ impl Session {
         storage::restore_latest_backup(&self.dir).map_err(|_| SessionError::SaveFailed)
     }
 
+    /// Unlocks, or when the vault does not open, opens the latest backup that `password` opens and
+    /// makes it the vault. Only for a user who asked for it: a wrong password and a damaged file
+    /// look the same. Returns when that backup was saved (ms), `None` when none was needed.
+    pub fn open_automatic_backup(
+        &mut self,
+        password: &SecretText,
+        now_millis: i64,
+        now: Instant,
+    ) -> Result<Option<i64>, SessionError> {
+        match self.unlock(password, now) {
+            Ok(()) => return Ok(None),
+            Err(SessionError::WrongPassword) => {}
+            // Among others a vault of a newer Cipher: it is not damaged.
+            Err(e) => return Err(e),
+        }
+        for n in 1..=storage::BACKUP_COUNT {
+            let path = storage::backup_path(&self.dir, n);
+            let Ok(bytes) = std::fs::read(&path) else {
+                continue;
+            };
+            let Ok(vault) = format::unlock(&bytes, password.expose().as_bytes()) else {
+                continue;
+            };
+            let saved = std::fs::metadata(&path)
+                .and_then(|meta| meta.modified())
+                .ok()
+                .and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok())
+                .map_or(now_millis, |age| age.as_millis() as i64);
+            storage::replace_damaged_vault(&self.dir, &format!("damaged-{now_millis}"), &bytes)
+                .map_err(|_| SessionError::SaveFailed)?;
+            self.vault = Some(vault);
+            self.last_activity = now;
+            self.throttle.reset();
+            return Ok(Some(saved));
+        }
+        Err(SessionError::WrongPassword)
+    }
+
     /// Changes the master password. The current password is re-verified (throttled like unlock),
     /// the DEK is rotated, and the backups are re-encrypted under the new password so that none
     /// stays readable with the old one. Backup rewriting is best effort once the vault is written.
@@ -2376,5 +2414,73 @@ mod tests {
         assert!(matches!(s.export_backup(), Err(SessionError::Locked)));
         s.unlock(&pw("correct horse"), now).unwrap();
         assert!(s.export_csv().is_err());
+    }
+
+    fn damage(dir: &std::path::Path) -> Vec<u8> {
+        let mut bytes = storage::read_vault(dir).unwrap();
+        let middle = bytes.len() / 2;
+        bytes[middle] ^= 1;
+        std::fs::write(storage::vault_path(dir), &bytes).unwrap();
+        bytes
+    }
+
+    #[test]
+    fn a_damaged_vault_is_replaced_by_the_backup_its_password_opens() {
+        let dir = TempDir::new().unwrap();
+        let now = Instant::now();
+        let mut s = open_vault(&dir, now);
+        s.create_entry(site_login("a", "pw-a"), 1).unwrap();
+        s.create_entry(site_login("b", "pw-b"), 2).unwrap();
+        s.lock();
+        let damaged = damage(dir.path());
+        // The latest backup is damaged too: the one before it opens.
+        std::fs::write(storage::backup_path(dir.path(), 1), b"CPHR broken").unwrap();
+        assert!(matches!(
+            s.unlock(&pw("correct horse"), now),
+            Err(SessionError::WrongPassword)
+        ));
+
+        let now = now + Duration::from_secs(60);
+        assert!(matches!(
+            s.open_automatic_backup(&pw("wrong one"), 5, now),
+            Err(SessionError::WrongPassword)
+        ));
+        assert_eq!(storage::read_vault(dir.path()).unwrap(), damaged);
+        assert!(matches!(
+            s.open_automatic_backup(&pw("correct horse"), 5, now),
+            Err(SessionError::TooManyAttempts { .. })
+        ));
+
+        let now = now + Duration::from_secs(60);
+        let saved = s.open_automatic_backup(&pw("correct horse"), 5, now);
+        assert!(saved.unwrap().is_some());
+        assert_eq!(s.status(), VaultStatus::Unlocked);
+        assert_eq!(s.list_entries().unwrap().len(), 0);
+        assert_eq!(
+            storage::read_vault(&dir.path().join("damaged-5")).unwrap(),
+            damaged
+        );
+        s.lock();
+        s.unlock(&pw("correct horse"), now).unwrap();
+    }
+
+    #[test]
+    fn a_healthy_vault_is_never_rolled_back() {
+        let dir = TempDir::new().unwrap();
+        let now = Instant::now();
+        let mut s = open_vault(&dir, now);
+        s.create_entry(site_login("a", "pw-a"), 1).unwrap();
+        assert!(
+            s.open_automatic_backup(&pw("correct horse"), 5, now)
+                .is_err()
+        );
+        s.lock();
+        assert_eq!(
+            s.open_automatic_backup(&pw("correct horse"), 5, now)
+                .unwrap(),
+            None
+        );
+        assert_eq!(s.list_entries().unwrap().len(), 1);
+        assert!(!dir.path().join("damaged-5").exists());
     }
 }

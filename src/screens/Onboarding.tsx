@@ -10,6 +10,7 @@ import { TextField } from "../components/ui/TextField";
 import { EmailSetup } from "../components/vault/EmailSetup";
 import { RecoveryKeyPanel } from "../components/vault/RecoveryKeyPanel";
 import { StrengthMeter } from "../components/vault/StrengthMeter";
+import { AppIcon } from "../components/ui/AppIcon";
 import { OpenBackup } from "./OpenBackup";
 import styles from "./Onboarding.module.css";
 
@@ -87,9 +88,7 @@ export function Onboarding({ onCreated }: { onCreated: () => void }) {
   return (
     <main className={styles.screen}>
       <form className={styles.card} onSubmit={(e) => void submit(e)}>
-        <div className={styles.icon} aria-hidden="true">
-          <KeyRound size={28} strokeWidth={2} />
-        </div>
+        <AppIcon className={styles.appIcon} />
         <h1 className={styles.title}>{t.onboarding.title}</h1>
         <p className={styles.subtitle}>{t.onboarding.subtitle}</p>
 

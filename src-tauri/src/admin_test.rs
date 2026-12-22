@@ -96,7 +96,11 @@ fn wipe(session: &mut Session) -> Result<(), SessionError> {
     for entry in fs::read_dir(dir).map_err(|_| SessionError::ReadFailed)? {
         let entry = entry.map_err(|_| SessionError::ReadFailed)?;
         let is_dir = entry.file_type().is_ok_and(|t| t.is_dir());
-        if is_dir && entry.file_name().to_string_lossy().starts_with("archive-") {
+        if is_dir
+            && ["archive-", "damaged-"]
+                .iter()
+                .any(|p| entry.file_name().to_string_lossy().starts_with(p))
+        {
             fs::remove_dir_all(entry.path()).map_err(|_| SessionError::SaveFailed)?;
         }
     }
@@ -353,6 +357,26 @@ pub async fn admin_reset(state: State<'_, SessionState>, filled: bool) -> Result
 #[tauri::command]
 pub async fn admin_first_run(state: State<'_, SessionState>) -> Result<(), SessionError> {
     run(&state, wipe).await
+}
+
+/// Damages the test vault, as a failing disk would, after making its latest backup up to date.
+#[tauri::command]
+pub async fn admin_damage(state: State<'_, SessionState>) -> Result<(), SessionError> {
+    run(&state, damage).await
+}
+
+fn damage(session: &mut Session) -> Result<(), SessionError> {
+    ensure_test_vault(session.dir())?;
+    session.lock();
+    let dir = session.dir();
+    let mut bytes = storage::read_vault(dir).map_err(|_| SessionError::NoVault)?;
+    let write = |path: &Path, bytes: &[u8]| {
+        storage::write_file_atomic(path, bytes).map_err(|_| SessionError::SaveFailed)
+    };
+    write(&storage::backup_path(dir, 1), &bytes)?;
+    let middle = bytes.len() / 2;
+    bytes[middle] ^= 1;
+    write(&storage::vault_path(dir), &bytes)
 }
 
 /// Makes the vault look idle for too long, then runs the real auto-lock check.

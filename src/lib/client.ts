@@ -16,6 +16,7 @@ export interface ApiClient {
   emailStatus: typeof api.emailStatus;
   sendVerificationEmail: typeof api.sendVerificationEmail;
   sendResetEmail: typeof api.sendResetEmail;
+  openAutomaticBackup: typeof api.openAutomaticBackup;
   restoreBackup: typeof api.restoreBackup;
   reportActivity: typeof api.reportActivity;
   listEntries: typeof api.listEntries;
@@ -66,6 +67,7 @@ export const realClient: ApiClient = {
   emailStatus: api.emailStatus,
   sendVerificationEmail: api.sendVerificationEmail,
   sendResetEmail: api.sendResetEmail,
+  openAutomaticBackup: api.openAutomaticBackup,
   restoreBackup: api.restoreBackup,
   reportActivity: api.reportActivity,
   listEntries: api.listEntries,

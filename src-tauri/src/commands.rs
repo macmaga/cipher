@@ -459,6 +459,19 @@ pub async fn restore_backup(state: State<'_, SessionState>) -> Result<(), Sessio
     call(&state.0, Activity::Touch, |s| s.restore_backup()).await
 }
 
+/// For a vault that may be damaged: opens the latest backup that this password opens. Returns when
+/// it was saved, `null` when the vault itself opened.
+#[tauri::command]
+pub async fn open_automatic_backup(
+    state: State<'_, SessionState>,
+    password: SecretText,
+) -> Result<Option<i64>, SessionError> {
+    call(&state.0, Activity::Touch, move |s| {
+        s.open_automatic_backup(&password, now_millis(), Instant::now())
+    })
+    .await
+}
+
 /// Called by the front on user input so the auto-lock timer restarts.
 #[tauri::command]
 pub async fn report_activity(state: State<'_, SessionState>) -> Result<(), SessionError> {

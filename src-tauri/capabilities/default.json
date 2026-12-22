@@ -36,6 +36,7 @@
     "allow-send-verification-email",
     "allow-send-reset-email",
     "allow-restore-backup",
+    "allow-open-automatic-backup",
     "allow-report-activity",
     "allow-list-entries",
     "allow-get-entry",

@@ -142,6 +142,12 @@ export function AdminPanel({ api, restart }: AdminPanelProps) {
             disabled={busy}
             onClick={() => rebuild(api.firstRun)}
           />
+          <Action
+            label={s.damage}
+            hint={s.damageHint}
+            disabled={busy}
+            onClick={() => rebuild(api.damage)}
+          />
 
           <h2 className={styles.heading}>{s.session}</h2>
           <Action label={s.autoLock} hint={s.autoLockHint} disabled={busy} onClick={autoLock} />

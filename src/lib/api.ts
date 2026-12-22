@@ -127,6 +127,9 @@ export const sendVerificationEmail = (address: string, current: string | null) =
   invoke<void>("send_verification_email", { address, current });
 /** Lock screen: emails a reset link to the registered address. */
 export const sendResetEmail = () => invoke<void>("send_reset_email");
+/** For a vault that may be damaged. Returns when the opened backup was saved, null: not needed. */
+export const openAutomaticBackup = (password: string) =>
+  invoke<number | null>("open_automatic_backup", { password });
 export const restoreBackup = () => invoke<void>("restore_backup");
 export const reportActivity = () => invoke<void>("report_activity");
 

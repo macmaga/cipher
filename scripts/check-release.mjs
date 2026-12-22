@@ -10,6 +10,7 @@ const MARKERS = [
   ["admin_reset", "src-tauri/src/admin_test.rs"],
   ["admin_first_run", "src/admin/adminApi.ts"],
   ["admin_auto_lock", "src/admin/adminApi.ts"],
+  ["admin_damage", "src/admin/adminApi.ts"],
   ["admin_open_credentials", "src/admin/adminApi.ts"],
   ["admin_mailbox", "src/admin/adminApi.ts"],
   ["admin_open_link", "src/admin/adminApi.ts"],

@@ -19,6 +19,7 @@ async function setup() {
   const spies = {
     reset: vi.fn().mockResolvedValue(undefined),
     firstRun: vi.fn().mockResolvedValue(undefined),
+    damage: vi.fn().mockResolvedValue(undefined),
     autoLock: vi.fn().mockResolvedValue(undefined),
     errors: vi.fn().mockResolvedValue([
       { code: "wrong_password", message: "Mot de passe incorrect" },
