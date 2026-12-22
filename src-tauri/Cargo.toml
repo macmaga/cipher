@@ -15,6 +15,10 @@ edition = "2024"
 name = "cipher_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+# Developer test mode ("Admin / Test"): never in a release (`compile_error!` in lib.rs).
+admin-test = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

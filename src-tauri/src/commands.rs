@@ -114,10 +114,7 @@ pub fn app_info(app: AppHandle) -> AppInfoDto {
 /// Where the vault lives (the app data directory), shown in the settings.
 #[tauri::command]
 pub fn vault_location(app: AppHandle) -> Result<String, SessionError> {
-    let dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|_| SessionError::ReadFailed)?;
+    let dir = crate::data_dir(&app).map_err(|_| SessionError::ReadFailed)?;
     Ok(dir.display().to_string())
 }
 
@@ -125,10 +122,7 @@ pub fn vault_location(app: AppHandle) -> Result<String, SessionError> {
 #[tauri::command]
 pub async fn open_vault_folder(app: AppHandle) -> Result<(), SessionError> {
     tauri::async_runtime::spawn_blocking(move || {
-        let dir = app
-            .path()
-            .app_data_dir()
-            .map_err(|_| SessionError::ReadFailed)?;
+        let dir = crate::data_dir(&app).map_err(|_| SessionError::ReadFailed)?;
         std::fs::create_dir_all(&dir).map_err(|_| SessionError::ReadFailed)?;
         app.opener()
             .open_path(dir.to_string_lossy(), None::<&str>)
@@ -236,6 +230,25 @@ async fn status_of(session: &Arc<Mutex<Session>>) -> Result<VaultStatus, Session
     call(session, Activity::Passive, |s| Ok(s.status())).await
 }
 
+/// Locks an open vault after inactivity or a system sleep. True when it was locked.
+pub(crate) fn lock_if_due(session: &mut Session, did_sleep: bool, now: Instant) -> bool {
+    let due = session.is_unlocked() && (did_sleep || session.should_auto_lock(now));
+    if due {
+        session.lock();
+    }
+    due
+}
+
+/// After a lock (session mutex released): tells the front first, since the clipboard may be slow
+/// (held by another program), then clears our copy.
+pub(crate) fn announce_lock<B: ClipboardBackend>(
+    app: &AppHandle,
+    clipboard: &Mutex<ClipboardGuard<B>>,
+) {
+    let _ = app.emit(VAULT_LOCKED_EVENT, ());
+    clipboard::clear_on_lock(clipboard);
+}
+
 /// Background thread: every tick, locks an unlocked vault after inactivity or a system sleep,
 /// then clears our clipboard copy (session mutex released first, see the module doc).
 pub fn spawn_auto_lock_watcher<B: ClipboardBackend + 'static>(
@@ -251,21 +264,12 @@ pub fn spawn_auto_lock_watcher<B: ClipboardBackend + 'static>(
             let did_sleep = session::slept(previous_wall, now_wall);
             previous_wall = now_wall;
             let locked = match acquire(&session) {
-                Ok(mut guard) => {
-                    let due = guard.is_unlocked()
-                        && (did_sleep || guard.should_auto_lock(Instant::now()));
-                    if due {
-                        guard.lock();
-                    }
-                    due
-                }
+                Ok(mut guard) => lock_if_due(&mut guard, did_sleep, Instant::now()),
                 // `acquire` already locked the vault after recovering the poison.
                 Err(_) => true,
             };
             if locked {
-                // Tell the front first: the clipboard may be slow (held by another program).
-                let _ = app.emit(VAULT_LOCKED_EVENT, ());
-                clipboard::clear_on_lock(&clipboard);
+                announce_lock(&app, &clipboard);
             }
         }
     });

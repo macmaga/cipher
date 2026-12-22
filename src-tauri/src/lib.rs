@@ -1,3 +1,5 @@
+#[cfg(feature = "admin-test")]
+pub mod admin_test;
 pub mod clipboard;
 pub mod commands;
 pub mod crypto;
@@ -13,15 +15,28 @@ pub mod vault;
 pub mod window;
 pub mod wordlist;
 
+#[cfg(all(feature = "admin-test", not(debug_assertions)))]
+compile_error!("the admin-test feature is for development builds only");
+
 use clipboard::ClipboardState;
 use commands::{SessionState, WINDOW_STATE_FLAGS};
-use session::Session;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tauri::{Manager, RunEvent};
 
 /// If the front-end never shows the window (crash, load failure), Rust shows it after this delay.
 const SHOW_FALLBACK_DELAY: Duration = Duration::from_secs(3);
+
+/// Folder of the vault. The test mode has its own, in the project: it never sees a real vault.
+pub(crate) fn data_dir(app: &tauri::AppHandle) -> tauri::Result<std::path::PathBuf> {
+    #[cfg(feature = "admin-test")]
+    {
+        let _ = app;
+        Ok(admin_test::data_dir())
+    }
+    #[cfg(not(feature = "admin-test"))]
+    app.path().app_data_dir()
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -78,20 +93,33 @@ pub fn run() {
             commands::generate_password,
             commands::copy_entry_field,
             commands::copy_generated,
-            commands::open_entry_url
+            commands::open_entry_url,
+            #[cfg(feature = "admin-test")]
+            admin_test::admin_reset,
+            #[cfg(feature = "admin-test")]
+            admin_test::admin_first_run,
+            #[cfg(feature = "admin-test")]
+            admin_test::admin_auto_lock,
+            #[cfg(feature = "admin-test")]
+            admin_test::admin_errors,
+            #[cfg(feature = "admin-test")]
+            admin_test::admin_open_credentials
         ])
         .setup(|app| {
             let prefs = preferences::load(&preferences::preferences_path(app.handle()));
             let style = prefs.window_style_or_default().effective();
             app.manage(commands::CurrentWindowStyle(style));
 
-            let data_dir = app.path().app_data_dir()?;
-            let session = Arc::new(Mutex::new(Session::new(
-                data_dir,
+            #[cfg(feature = "admin-test")]
+            let session = admin_test::session(prefs.auto_lock_after());
+            #[cfg(not(feature = "admin-test"))]
+            let session = session::Session::new(
+                data_dir(app.handle())?,
                 prefs.auto_lock_after(),
                 crypto::calibrate,
-                Instant::now(),
-            )));
+                std::time::Instant::now(),
+            );
+            let session = Arc::new(Mutex::new(session));
             app.manage(SessionState(Arc::clone(&session)));
             // The real clipboard is only opened on the first copy.
             let clip = ClipboardState::new();

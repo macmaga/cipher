@@ -37,6 +37,7 @@ Prérequis :
 ```sh
 pnpm install
 pnpm tauri dev      # lancer en développement
+pnpm admin          # mode de test : coffre fictif à part, dans .admin-test/
 pnpm tauri build    # produire l'installeur
 ```
 

@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "tsc && vite build && node scripts/check-release.mjs",
     "preview": "vite preview",
     "tauri": "tauri",
+    "admin": "tauri dev --config src-tauri/tauri.admin-test.conf.json",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -15,8 +16,10 @@
     "test": "vitest run",
     "rust:fmt": "cargo fmt --manifest-path src-tauri/Cargo.toml --check",
     "rust:lint": "cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings",
+    "rust:lint:admin": "cargo clippy --manifest-path src-tauri/Cargo.toml --features admin-test --all-targets -- -D warnings",
     "rust:test": "cargo test --manifest-path src-tauri/Cargo.toml",
-    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm rust:fmt && pnpm rust:lint && pnpm rust:test"
+    "rust:test:admin": "cargo test --manifest-path src-tauri/Cargo.toml --features admin-test --lib admin_test",
+    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build && pnpm rust:fmt && pnpm rust:lint && pnpm rust:test && pnpm rust:lint:admin && pnpm rust:test:admin"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.2",

@@ -215,6 +215,30 @@ impl Session {
             && now.saturating_duration_since(self.last_activity) >= self.auto_lock_after
     }
 
+    #[cfg(feature = "admin-test")]
+    pub fn dir(&self) -> &std::path::Path {
+        &self.dir
+    }
+
+    /// Test mode: as if the last activity were one auto-lock delay ago.
+    #[cfg(feature = "admin-test")]
+    pub fn make_idle(&mut self, now: Instant) -> Result<(), SessionError> {
+        self.vault()?;
+        self.last_activity = now
+            .checked_sub(self.auto_lock_after)
+            .ok_or(SessionError::InvalidInput)?;
+        Ok(())
+    }
+
+    /// Test mode: replaces the whole content of the open (test) vault.
+    #[cfg(feature = "admin-test")]
+    pub fn replace_entries(&mut self, data: VaultData) -> Result<(), SessionError> {
+        self.mutate(|vault| {
+            *vault = data;
+            Ok(())
+        })
+    }
+
     /// Restores the latest backup as the live vault; only allowed when the status is `Restorable`.
     pub fn restore_backup(&mut self) -> Result<(), SessionError> {
         if self.status() != VaultStatus::Restorable {

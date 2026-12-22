@@ -1,0 +1,34 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Cipher Test",
+  "identifier": "com.macmaga.cipher.test",
+  "build": {
+    "beforeDevCommand": "pnpm exec vite --mode admin-test --port 1440 --strictPort",
+    "devUrl": "http://localhost:1440",
+    "features": [
+      "admin-test"
+    ]
+  },
+  "app": {
+    "security": {
+      "devCsp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost ws://localhost:1440",
+      "capabilities": [
+        "default",
+        {
+          "identifier": "admin-test",
+          "description": "Test mode commands (development builds only)",
+          "windows": [
+            "main"
+          ],
+          "permissions": [
+            "allow-admin-reset",
+            "allow-admin-first-run",
+            "allow-admin-auto-lock",
+            "allow-admin-errors",
+            "allow-admin-open-credentials"
+          ]
+        }
+      ]
+    }
+  }
+}

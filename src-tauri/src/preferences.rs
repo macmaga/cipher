@@ -310,6 +310,11 @@ pub fn save(path: &Path, prefs: &Preferences) -> std::io::Result<()> {
 }
 
 pub fn preferences_path(app: &AppHandle) -> PathBuf {
+    // The test mode never reads nor writes the real preferences.
+    #[cfg(feature = "admin-test")]
+    if let Ok(dir) = crate::data_dir(app) {
+        return dir.join("preferences.json");
+    }
     app.path()
         .app_config_dir()
         .unwrap_or_else(|_| PathBuf::from("."))

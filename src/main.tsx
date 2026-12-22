@@ -1,5 +1,5 @@
 import { isTauri } from "@tauri-apps/api/core";
-import React from "react";
+import React, { type ReactNode } from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import { t } from "./i18n";
@@ -28,8 +28,21 @@ async function pickClient(): Promise<ApiClient | null> {
     // ?demo=new (onboarding) or ?demo=locked (lock screen); default: unlocked with fake data.
     const mode = new URLSearchParams(window.location.search).get("demo");
     const client = await startDemo(mode, DEMO_PASSWORD);
-    console.info(`Cipher demo mode (fake data). Master password: ${DEMO_PASSWORD}`);
+    // No password in any log, even a fake one.
+    console.info("Cipher demo mode (fake data). Master password: DEMO_PASSWORD in src/main.tsx");
     return client;
+  }
+  return null;
+}
+
+/** Test mode panel (`pnpm admin`): dropped from production builds like the demo above. */
+async function loadAdminPanel(): Promise<ReactNode> {
+  if (import.meta.env.DEV && import.meta.env.MODE === "admin-test" && isTauri()) {
+    const [{ AdminPanel }, { adminApi }] = await Promise.all([
+      import("./admin/AdminPanel"),
+      import("./admin/adminApi"),
+    ]);
+    return <AdminPanel api={adminApi} restart={() => window.location.reload()} />;
   }
   return null;
 }
@@ -45,6 +58,7 @@ void pickClient().then(async (client) => {
     );
     return;
   }
+  const adminPanel = await loadAdminPanel();
   // Theme, accent and background are applied before the first render (no flash).
   await bootstrapPreferences(client, (preferences) => {
     root.render(
@@ -54,6 +68,7 @@ void pickClient().then(async (client) => {
             <WindowControlsProvider controls={createWindowControls()}>
               <WindowStyleApiProvider api={createWindowStyleApi()}>
                 <App />
+                {adminPanel}
               </WindowStyleApiProvider>
             </WindowControlsProvider>
           </PreferencesProvider>

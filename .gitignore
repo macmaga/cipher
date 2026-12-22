@@ -17,6 +17,9 @@ src-tauri/gen/schemas
 *.pem
 .env*
 
+# Test mode vault and its credentials (fake data, this machine only)
+.admin-test/
+
 # Local tooling
 .claude/
 .superpowers/

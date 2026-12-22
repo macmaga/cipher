@@ -18,15 +18,18 @@ propre coffre. Propriétaire : Macmaga (francophone).
 - `pnpm install` — dépendances
 - `pnpm tauri dev` — app en développement
 - `pnpm dev` — **mode démo** : ouvre l'app dans un navigateur avec un faux coffre et des données
-  fictives (`createDemoClient`, mot de passe affiché dans la console). Chargé par `import()`
+  fictives (`createDemoClient`, mot de passe `DEMO_PASSWORD` dans `src/main.tsx`, jamais journalisé). Chargé par `import()`
   seulement si `!isTauri() && import.meta.env.DEV` : **jamais dans le build de production**.
   `?demo=new` démarre sur l'écran de bienvenue, `?demo=locked` sur l'écran de verrouillage
   (vérifier : `pnpm build` puis `grep -rl "(exemple)" dist/` ⇒ rien).
+- `pnpm admin` — **mode de test** (« Admin / Test ») : vraie app, coffre de test dans
+  `.admin-test/` (ignoré par git ; mot de passe et clé dans `identifiants.txt`). Voir plus bas.
 - `pnpm tauri build` — build de production
 - `pnpm test` — tests front (Vitest) ; `pnpm rust:test` — tests Rust
 - `pnpm lint` / `pnpm format` / `pnpm format:check` / `pnpm typecheck` — qualité front
 - `pnpm rust:fmt` (`cargo fmt --check`) / `pnpm rust:lint` (`clippy --all-targets -D warnings`)
-- **`pnpm check`** — tout : lint, format, typecheck, tests front, fmt, clippy, tests Rust.
+- **`pnpm check`** — tout : lint, format, typecheck, tests front, build et contrôle de version
+  finale, fmt, clippy, tests Rust, puis clippy et tests du mode de test.
   Doit passer avant chaque commit et en fin de phase.
 - `cargo clippy` exige que `dist/` existe : lancer `pnpm build` d'abord si besoin.
 
@@ -95,6 +98,21 @@ propre coffre. Propriétaire : Macmaga (francophone).
   avant chaque masquage). Le front n'a plus `core:window:allow-close`. « Verrouiller à la
   réduction » : fait en Rust (`on_main_window_event`, état réduit lu sur `Resized`/`Focused`),
   pour toute réduction (bouton, Win+↓, barre des tâches).
+
+## Mode de test (« Admin / Test »)
+
+- Développement seulement. Rust : fonction Cargo `admin-test` (`src-tauri/src/admin_test.rs`),
+  refusée par `compile_error!` hors `debug_assertions`. Front : `src/admin/`, chargé par `import()`
+  si `import.meta.env.DEV` et mode Vite `admin-test`. Ses commandes et sa capability ne sont
+  déclarées que dans `tauri.admin-test.conf.json` et sous la fonction Cargo (`build.rs`).
+- `data_dir()` (`lib.rs`) donne le dossier du coffre et des préférences : en mode de test, toujours
+  `<projet>/.admin-test`. `ensure_test_vault` refuse tout autre dossier. Aucune commande n'ouvre un
+  coffre ni ne renvoie de secret : après « Remplir » ou « Vider », il est verrouillé.
+- `scripts/check-release.mjs` (lancé par `pnpm build`, donc par `pnpm tauri build` et la CI) échoue si
+  une trace du mode de test ou de la démo est dans `dist/` ; avec un chemin, il lit aussi un
+  programme compilé. Ajouter un marqueur pour chaque nouvelle commande de test.
+- Exception i18n : textes dans `src/admin/strings.ts`, car `fr.json` part dans la version finale.
+- Lien email valide / expiré / utilisé : **simulation d'écran**, l'envoi d'emails n'existe pas encore.
 
 ## Règles de sécurité NON NÉGOCIABLES
 

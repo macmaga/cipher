@@ -1,5 +1,6 @@
 dist
 coverage
+.admin-test
 src-tauri
 pnpm-lock.yaml
 .claude

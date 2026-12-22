@@ -1,0 +1,135 @@
+/* Centered in the title bar, on purpose always visible: this is not a normal Cipher window. */
+.badge {
+  position: fixed;
+  z-index: 1000;
+  top: 6px;
+  left: 50%;
+  height: 20px;
+  padding: 0 10px;
+  transform: translateX(-50%);
+  border: none;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  color: #1d1d1f;
+  background: #ffcc00;
+  cursor: default;
+}
+
+.badge:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.panel {
+  position: fixed;
+  z-index: 999;
+  top: calc(var(--titlebar-height) + 6px);
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 520px;
+  max-width: calc(100% - 24px);
+  max-height: calc(100% - var(--titlebar-height) - 18px);
+  padding: 16px;
+  overflow-y: auto;
+  transform: translateX(-50%);
+  border: 0.5px solid var(--separator);
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--card);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+
+.panel:focus {
+  outline: none;
+}
+
+/* Everything keeps its size: the panel scrolls. */
+.panel > * {
+  flex: none;
+}
+
+.heading {
+  margin: 8px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.action {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.action button {
+  flex: none;
+  width: 176px;
+  padding: 0 8px;
+}
+
+.error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.errors {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.errors li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.errors code {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.cover {
+  position: fixed;
+  z-index: 900;
+  inset: var(--titlebar-height) 0 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--window-bg);
+}
+
+.simulated {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
