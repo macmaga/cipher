@@ -19,7 +19,7 @@ pub fn create_main_window(app: &AppHandle, style: WindowStyle) -> tauri::Result<
     let builder = builder
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true)
-        .traffic_light_position(tauri::LogicalPosition::new(20.0, 20.0));
+        .traffic_light_position(tauri::LogicalPosition::new(20.0, 10.0));
 
     let builder = match style {
         // Dark `--window-bg`: the scheme is unknown before creation; the front repaints once loaded.

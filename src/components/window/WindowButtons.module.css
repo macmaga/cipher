@@ -1,0 +1,58 @@
+.group {
+  display: flex;
+  flex: none;
+  align-self: stretch;
+}
+
+/* Never part of the drag region: only elements with data-tauri-drag-region are. */
+.button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  color: var(--text);
+  background: transparent;
+  cursor: default;
+  transition: background-color 100ms ease-out;
+}
+
+.button svg {
+  pointer-events: none;
+}
+
+.button:hover {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+.button:active {
+  background: color-mix(in srgb, var(--text) 18%, transparent);
+}
+
+.button:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+/* Inactive window: dimmed symbols, back to normal under the pointer. */
+.group[data-inactive] .button:not(:hover) {
+  color: var(--text-secondary);
+}
+
+.close:hover {
+  color: #ffffff;
+  background: var(--caption-close);
+}
+
+.close:active {
+  color: #ffffff;
+  background: var(--caption-close-active);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button {
+    transition: none;
+  }
+}

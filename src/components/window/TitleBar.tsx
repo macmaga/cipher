@@ -1,5 +1,5 @@
 import type { Platform } from "../../lib/platform";
-import { TrafficLights } from "./TrafficLights";
+import { WindowButtons } from "./WindowButtons";
 import styles from "./TitleBar.module.css";
 
 interface TitleBarProps {
@@ -14,12 +14,11 @@ interface TitleBarProps {
 export function TitleBar({ platform, inactive, onClose, onMinimize }: TitleBarProps) {
   return (
     <div className={styles.bar} data-tauri-drag-region>
-      {platform === "macos" ? (
-        <div className={styles.nativeSpacer} data-tauri-drag-region />
-      ) : (
-        <TrafficLights inactive={inactive} onClose={onClose} onMinimize={onMinimize} />
-      )}
       <div className={styles.drag} data-tauri-drag-region />
+      {/* macOS draws its own buttons over the left of the bar. */}
+      {platform === "macos" ? null : (
+        <WindowButtons inactive={inactive} onClose={onClose} onMinimize={onMinimize} />
+      )}
     </div>
   );
 }

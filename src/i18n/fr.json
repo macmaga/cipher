@@ -10,7 +10,8 @@
   "window": {
     "close": "Fermer",
     "minimize": "Réduire",
-    "maximize": "Agrandir"
+    "maximize": "Agrandir",
+    "restore": "Restaurer"
   },
   "windowStyle": {
     "restartToApply": "Redémarrer pour appliquer",

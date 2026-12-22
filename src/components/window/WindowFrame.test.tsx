@@ -59,9 +59,11 @@ function setup(
   const spies = {
     minimize: vi.fn().mockResolvedValue(undefined),
     toggleMaximize: vi.fn().mockResolvedValue(undefined),
+    isMaximized: vi.fn().mockResolvedValue(false),
     isFullscreen: vi.fn().mockResolvedValue(false),
     setFullscreen: vi.fn().mockResolvedValue(undefined),
     show: vi.fn().mockResolvedValue(undefined),
+    onResized: vi.fn().mockResolvedValue(() => {}),
     onFocusChanged: vi.fn().mockImplementation((cb: (focused: boolean) => void) => {
       emitFocus = cb;
       return Promise.resolve(() => {});
@@ -232,7 +234,7 @@ describe("WindowFrame", () => {
     expect(bar.querySelector("div[data-tauri-drag-region]")).not.toBeNull();
   });
 
-  it("traffic lights are not drag regions", () => {
+  it("window buttons are not drag regions", () => {
     setup();
     for (const button of screen.getAllByRole("button")) {
       expect(button.tagName).toBe("BUTTON");
@@ -252,7 +254,7 @@ describe("WindowFrame", () => {
     expect(frame).toHaveAttribute("data-motion", "full");
   });
 
-  it("does not render HTML traffic lights on macOS", () => {
+  it("does not render HTML window buttons on macOS", () => {
     setup({ platform: "macos" });
     expect(screen.queryByRole("button", { name: "Fermer" })).toBeNull();
   });

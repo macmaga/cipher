@@ -70,7 +70,7 @@ propre coffre. Propriétaire : Macmaga (francophone).
   puis délai de verrouillage appliqué à chaud ; le style de fenêtre passe par `set_window_style`
   et `restart_app`), `app_info` (nom, version), `vault_location`, `open_vault_folder` et
   `open_source_page` (chemin / URL `https://github.com/macmaga/cipher` fixés en Rust, aucune
-  permission `opener:*` pour le JS), `close_main_window` (bouton rouge).
+  permission `opener:*` pour le JS), `close_main_window` (bouton fermer).
 - `recovery` : clé de récupération (160 bits, base32 de Crockford, 8 groupes de 4). Le format de
   coffre **v2** (`format.rs`) enveloppe la DEK une seconde fois avec elle ; sans clé, le fichier
   reste en v1, toujours lisible. Tout changement de DEK (mot de passe maître, réinitialisation,
@@ -85,7 +85,10 @@ propre coffre. Propriétaire : Macmaga (francophone).
   retours à la ligne et tirets de toute sorte sont ignorés (`is_noise`).
   Front : `RecoveryKeyPanel`, `ForgotPassword`, `RecoveryCard` (Réglages › Sécurité),
   `RecoveryBanner` (coffre sans clé). `tests/fixtures/vault-v1.bin` : coffre de **test**.
-- Bouton rouge : commande `close_main_window` (verrouille, vide le presse-papiers, puis quitte ou
+- Barre de titre : 32 px (`--titlebar-height`), boutons style Windows à droite (`WindowButtons`,
+  l’icône « Restaurer » suit `onResized`) ; macOS garde ses boutons natifs. Les feuilles s’ouvrent
+  sous la barre, qui reste déplaçable. Déplacement et double-clic : `data-tauri-drag-region`.
+- Bouton fermer : commande `close_main_window` (verrouille, vide le presse-papiers, puis quitte ou
   masque selon `close_behavior`, renvoie `quit|hidden|shown`). `tray` : icône de zone de
   notification (« Afficher Cipher », « Verrouiller », « Quitter »), présente seulement si
   `close_behavior = hide` (créée au démarrage, synchronisée par `update_preferences`, assurée

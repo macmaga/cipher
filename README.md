@@ -16,7 +16,7 @@ les données.
 - Générateur de mots de passe aléatoires et de phrases de passe, avec estimation de l'entropie.
 - Testeur de robustesse d'un mot de passe, calculé hors ligne : rien n'est envoyé ni enregistré.
 - Réglages : délai de verrouillage automatique et d'effacement du presse-papiers, verrouillage à la
-  réduction, bouton rouge qui quitte ou masque Cipher dans la zone de notification, changement du
+  réduction, bouton fermer qui quitte ou masque Cipher dans la zone de notification, changement du
   mot de passe maître, emplacement du coffre.
 - Apparence : thème clair, sombre ou celui du système, fonds et couleurs d'accent au choix
   (contraste lisible garanti), fenêtre transparente ou opaque.

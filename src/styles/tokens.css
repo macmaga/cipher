@@ -16,15 +16,9 @@
   --window-border: rgba(0, 0, 0, 0.15);
   --text: #1d1d1f;
   --radius-window: 10px;
-  --titlebar-height: 52px;
-  --light-close: #ff5f57;
-  --light-minimize: #febc2e;
-  --light-maximize: #28c840;
-  --light-close-border: #e0443e;
-  --light-minimize-border: #dea123;
-  --light-maximize-border: #1aab29;
-  --light-inactive: #dddddd;
-  --light-inactive-border: #c4c4c4;
+  --titlebar-height: 32px;
+  --caption-close: #c42b1c;
+  --caption-close-active: #b3271a;
   --focus-ring: rgba(0, 122, 255, 0.35);
 
   /* Phase 5 design tokens (light) */
@@ -79,8 +73,6 @@
   --window-bg-translucent: rgba(30, 30, 30, 0.72);
   --window-border: rgba(255, 255, 255, 0.15);
   --text: #f5f5f7;
-  --light-inactive: #4d4d4d;
-  --light-inactive-border: #5c5c5c;
   --focus-ring: rgba(10, 132, 255, 0.35);
 
   --bg: #1e1e1e;
@@ -120,8 +112,6 @@
     --window-bg-translucent: rgba(30, 30, 30, 0.72);
     --window-border: rgba(255, 255, 255, 0.15);
     --text: #f5f5f7;
-    --light-inactive: #4d4d4d;
-    --light-inactive-border: #5c5c5c;
     --focus-ring: rgba(10, 132, 255, 0.35);
 
     --bg: #1e1e1e;
