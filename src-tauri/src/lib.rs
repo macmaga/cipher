@@ -5,6 +5,7 @@ pub mod dto;
 pub mod format;
 pub mod generator;
 pub mod preferences;
+pub mod recovery;
 pub mod session;
 pub mod storage;
 pub mod tray;
@@ -56,6 +57,11 @@ pub fn run() {
             commands::unlock_vault,
             commands::lock_vault,
             commands::change_master_password,
+            commands::has_recovery_key,
+            commands::begin_recovery_key,
+            commands::confirm_recovery_key,
+            commands::recover_vault,
+            commands::archive_vault,
             commands::restore_backup,
             commands::report_activity,
             commands::list_entries,

@@ -145,6 +145,21 @@ pub fn remove_backup(dir: &Path, n: usize) -> io::Result<()> {
     }
 }
 
+/// Moves the vault and its backups into the sub-folder `name`. The live vault goes last, so an
+/// interruption leaves the vault in place and the operation can be run again.
+pub fn archive_vault(dir: &Path, name: &str) -> io::Result<()> {
+    let target = dir.join(name);
+    // Fails when it already exists: an older archive is never overwritten.
+    fs::create_dir(&target)?;
+    for n in 1..=BACKUP_COUNT {
+        rename_if_exists(&backup_path(dir, n), &backup_path(&target, n))?;
+    }
+    fs::rename(vault_path(dir), vault_path(&target))?;
+    sync_dir(Some(&target));
+    sync_dir(Some(dir));
+    Ok(())
+}
+
 pub fn read_vault(dir: &Path) -> io::Result<Vec<u8>> {
     fs::read(vault_path(dir))
 }
@@ -302,5 +317,30 @@ mod tests {
         assert!(!vault_exists(d.path()));
         write_vault(d.path(), b"a").unwrap();
         assert!(vault_exists(d.path()));
+    }
+
+    #[test]
+    fn archive_moves_everything_and_deletes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        for b in [b"one", b"two", b"six"] {
+            write_vault(dir.path(), b).unwrap();
+        }
+        archive_vault(dir.path(), "archive-1").unwrap();
+        assert!(!vault_exists(dir.path()) && !any_backup_exists(dir.path()));
+        let old = dir.path().join("archive-1");
+        assert_eq!(read_vault(&old).unwrap(), b"six");
+        assert_eq!(fs::read(backup_path(&old, 1)).unwrap(), b"two");
+        assert_eq!(fs::read(backup_path(&old, 2)).unwrap(), b"one");
+    }
+
+    #[test]
+    fn archive_never_overwrites_an_existing_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        write_vault(dir.path(), b"one").unwrap();
+        archive_vault(dir.path(), "archive-1").unwrap();
+        write_vault(dir.path(), b"two").unwrap();
+        assert!(archive_vault(dir.path(), "archive-1").is_err());
+        assert_eq!(read_vault(dir.path()).unwrap(), b"two");
+        assert_eq!(read_vault(&dir.path().join("archive-1")).unwrap(), b"one");
     }
 }

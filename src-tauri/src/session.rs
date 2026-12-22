@@ -8,6 +8,7 @@ use crate::dto::{
     EntryDetail, EntryFieldsInput, EntryInput, EntrySummary, SessionError, VaultStatus,
 };
 use crate::format::{self, UnlockedVault};
+use crate::recovery::RecoveryKey;
 use crate::storage;
 use crate::vault::{Entry, EntryKind, SecretText, VaultData};
 use std::path::PathBuf;
@@ -108,6 +109,11 @@ pub struct Session {
     vault: Option<UnlockedVault>,
     last_activity: Instant,
     throttle: Throttle,
+    /// Recovery key shown to the user, active only once they typed its end back.
+    pending_recovery: Option<RecoveryKey>,
+    /// The master password was just set (creation, change, recovery): a recovery key may be made
+    /// without asking for it again. Cleared by a confirmation or a lock.
+    recovery_grant: bool,
 }
 
 impl Session {
@@ -119,6 +125,8 @@ impl Session {
             vault: None,
             last_activity: now,
             throttle: Throttle::default(),
+            pending_recovery: None,
+            recovery_grant: false,
         }
     }
 
@@ -152,6 +160,7 @@ impl Session {
         let bytes = vault.to_bytes().map_err(|_| SessionError::SaveFailed)?;
         storage::write_vault(&self.dir, &bytes).map_err(|_| SessionError::SaveFailed)?;
         self.vault = Some(vault);
+        self.recovery_grant = true;
         self.last_activity = now;
         Ok(())
     }
@@ -185,8 +194,11 @@ impl Session {
     }
 
     /// Drops the in-memory vault (its secret fields are zeroized on drop). Throttle state is kept.
+    /// A recovery key not confirmed yet is forgotten.
     pub fn lock(&mut self) {
         self.vault = None;
+        self.pending_recovery = None;
+        self.recovery_grant = false;
     }
 
     pub fn touch(&mut self, now: Instant) {
@@ -220,45 +232,161 @@ impl Session {
         next: &SecretText,
         now: Instant,
     ) -> Result<(), SessionError> {
-        let vault = self.vault.as_ref().ok_or(SessionError::Locked)?;
+        self.vault()?;
         // Free check first: a too-short `next` costs no Argon2 run and is not a failed attempt.
         if next.expose().chars().count() < MIN_PASSWORD_CHARS {
             return Err(SessionError::PasswordTooShort);
         }
+        self.verify_current(current, now)?;
+        let mut updated = self.vault()?.clone();
+        updated.change_password(next.expose().as_bytes(), (self.kdf)())?;
+        let old_password = current.expose().as_bytes();
+        self.save_with_new_keys(&updated, |old| updated.reencrypt_backup(old, old_password))?;
+        self.vault = Some(updated);
+        self.pending_recovery = None;
+        self.recovery_grant = true;
+        self.last_activity = now;
+        Ok(())
+    }
+
+    /// Throttled check of the master password while unlocked.
+    fn verify_current(&mut self, current: &SecretText, now: Instant) -> Result<(), SessionError> {
         self.throttle.check(now)?;
         let kdf_started = Instant::now();
-        if !vault.verify_password(current.expose().as_bytes()) {
+        if !self.vault()?.verify_password(current.expose().as_bytes()) {
             // The delay starts when the attempt ends, not before Argon2 ran.
             self.throttle.record_failure(after(now, kdf_started));
             return Err(SessionError::WrongPassword);
         }
         self.throttle.reset();
-        let mut updated = vault.clone();
-        updated.change_password(next.expose().as_bytes(), (self.kdf)())?;
+        Ok(())
+    }
+
+    /// Writes `updated`, whose keys changed, then rewrites every backup with `reencrypt` so none
+    /// stays readable with a retired password or recovery key. A backup that cannot be rewritten
+    /// is removed. Best effort once the vault itself is written.
+    fn save_with_new_keys(
+        &self,
+        updated: &UnlockedVault,
+        reencrypt: impl Fn(&[u8]) -> Result<Vec<u8>, format::VaultError>,
+    ) -> Result<(), SessionError> {
         let bytes = updated.to_bytes().map_err(|_| SessionError::SaveFailed)?;
         storage::write_vault(&self.dir, &bytes).map_err(|_| SessionError::SaveFailed)?;
-        // `write_vault` rotated the backups: bak1 now holds the previous vault (old password).
+        // `write_vault` rotated the backups: bak1 now holds the previous vault (old keys).
         for n in 1..=storage::BACKUP_COUNT {
             let path = storage::backup_path(&self.dir, n);
             if !path.exists() {
                 continue;
             }
-            let rewritten = std::fs::read(&path).ok().and_then(|old| {
-                updated
-                    .reencrypt_backup(&old, current.expose().as_bytes())
-                    .ok()
-            });
-            let ok = match rewritten {
-                Some(new_bytes) => storage::write_file_atomic(&path, &new_bytes).is_ok(),
-                None => false,
-            };
-            if !ok {
-                // Never leave a backup readable with the old password.
+            let rewritten = std::fs::read(&path)
+                .ok()
+                .and_then(|old| reencrypt(&old).ok())
+                .is_some_and(|new| storage::write_file_atomic(&path, &new).is_ok());
+            if !rewritten {
                 let _ = storage::remove_backup(&self.dir, n);
             }
         }
-        self.vault = Some(updated);
+        Ok(())
+    }
+
+    /// Whether the unlocked vault has a recovery key.
+    pub fn has_recovery_key(&self) -> Result<bool, SessionError> {
+        Ok(self.vault()?.has_recovery_key())
+    }
+
+    /// Whether the vault file says it has a recovery key (lock screen).
+    pub fn recovery_available(&self) -> bool {
+        storage::read_vault(&self.dir).is_ok_and(|bytes| format::file_has_recovery_key(&bytes))
+    }
+
+    /// Makes a new recovery key and returns its text, to show once. Nothing is saved until
+    /// `confirm_recovery_key`; the previous key, if any, keeps working until then. `current` may
+    /// be omitted only right after the master password was set.
+    pub fn begin_recovery_key(
+        &mut self,
+        current: Option<&SecretText>,
+        now: Instant,
+    ) -> Result<SecretText, SessionError> {
+        self.vault()?;
+        if !self.recovery_grant {
+            self.verify_current(current.ok_or(SessionError::WrongPassword)?, now)?;
+        }
+        let key = RecoveryKey::generate();
+        let text = key.to_text();
+        self.pending_recovery = Some(key);
         self.last_activity = now;
+        Ok(text)
+    }
+
+    /// Activates the pending recovery key once the user typed its last two groups back.
+    pub fn confirm_recovery_key(
+        &mut self,
+        typed: &SecretText,
+        now: Instant,
+    ) -> Result<(), SessionError> {
+        let previous = self.vault()?;
+        let key = self
+            .pending_recovery
+            .as_ref()
+            .filter(|key| key.check_matches(typed.expose()))
+            .ok_or(SessionError::InvalidInput)?;
+        let mut updated = previous.clone();
+        updated.set_recovery_key(key, previous.kdf_params())?;
+        self.save_with_new_keys(&updated, |old| updated.reencrypt_backup_of(old, previous))?;
+        self.vault = Some(updated);
+        self.pending_recovery = None;
+        self.recovery_grant = false;
+        self.last_activity = now;
+        Ok(())
+    }
+
+    /// Lock screen: opens the vault with its recovery key and sets a new master password. The key
+    /// is retired. Throttled like `unlock`; any failure leaves the files untouched.
+    pub fn recover(
+        &mut self,
+        key: &SecretText,
+        next: &SecretText,
+        now: Instant,
+    ) -> Result<(), SessionError> {
+        if self.status() != VaultStatus::Locked {
+            return Err(SessionError::InvalidInput);
+        }
+        if next.expose().chars().count() < MIN_PASSWORD_CHARS {
+            return Err(SessionError::PasswordTooShort);
+        }
+        // Not a well-formed key: refused for free, and not counted as an attempt.
+        let key = RecoveryKey::parse(key.expose()).ok_or(SessionError::WrongRecoveryKey)?;
+        self.throttle.check(now)?;
+        let bytes = storage::read_vault(&self.dir).map_err(|_| SessionError::ReadFailed)?;
+        let kdf_started = Instant::now();
+        let password = next.expose().as_bytes();
+        let vault = match format::recover(&bytes, &key, password, (self.kdf)()) {
+            Ok(vault) => vault,
+            Err(format::VaultError::WrongPasswordOrCorrupted) => {
+                self.throttle.record_failure(after(now, kdf_started));
+                return Err(SessionError::WrongRecoveryKey);
+            }
+            Err(e) => return Err(e.into()),
+        };
+        self.save_with_new_keys(&vault, |old| {
+            vault.reencrypt_backup_with_recovery(old, &key)
+        })?;
+        self.throttle.reset();
+        self.vault = Some(vault);
+        self.recovery_grant = true;
+        self.last_activity = now;
+        Ok(())
+    }
+
+    /// Lock screen, no password and no key: moves the vault and its backups aside (never deleted)
+    /// so that an empty one can be created.
+    pub fn archive_vault(&mut self, now_millis: i64) -> Result<(), SessionError> {
+        if self.status() != VaultStatus::Locked {
+            return Err(SessionError::InvalidInput);
+        }
+        storage::archive_vault(&self.dir, &format!("archive-{now_millis}"))
+            .map_err(|_| SessionError::SaveFailed)?;
+        self.throttle.reset();
         Ok(())
     }
 
@@ -1311,5 +1439,211 @@ mod tests {
             s.restore_entry(Uuid::new_v4()),
             Err(SessionError::NotFound)
         ));
+    }
+
+    // --- Recovery key ---
+
+    fn last_groups(key: &SecretText) -> SecretText {
+        pw(key.expose().get(30..).unwrap())
+    }
+
+    fn add_note(s: &mut Session, title: &str) {
+        let input = EntryInput {
+            title: title.into(),
+            favorite: false,
+            tags: vec![],
+            folder: None,
+            fields: EntryFieldsInput::SecureNote { text: pw("text") },
+        };
+        s.create_entry(input, 1).unwrap();
+    }
+
+    /// Unlocked vault "correct horse" with one note and a confirmed recovery key.
+    fn with_key(dir: &TempDir, now: Instant) -> (Session, SecretText) {
+        let mut s = new_session(dir, now);
+        s.create(&pw("correct horse"), now).unwrap();
+        let key = s.begin_recovery_key(None, now).unwrap();
+        s.confirm_recovery_key(&last_groups(&key), now).unwrap();
+        add_note(&mut s, "Note 1");
+        (s, key)
+    }
+
+    #[test]
+    fn a_new_vault_gets_its_key_without_asking_the_password_again() {
+        let dir = TempDir::new().unwrap();
+        let now = Instant::now();
+        let mut s = new_session(&dir, now);
+        s.create(&pw("correct horse"), now).unwrap();
+        assert!(!s.has_recovery_key().unwrap());
+        let key = s.begin_recovery_key(None, now).unwrap();
+        // Not active before the confirmation.
+        assert!(!s.has_recovery_key().unwrap() && !s.recovery_available());
+        assert!(matches!(
+            s.confirm_recovery_key(&pw("0000-0000"), now),
+            Err(SessionError::InvalidInput)
+        ));
+        s.confirm_recovery_key(&last_groups(&key), now).unwrap();
+        assert!(s.has_recovery_key().unwrap() && s.recovery_available());
+        // The grant is used up.
+        assert!(s.begin_recovery_key(None, now).is_err());
+        assert!(s.confirm_recovery_key(&last_groups(&key), now).is_err());
+    }
+
+    #[test]
+    fn existing_vault_needs_the_password_to_add_a_key() {
+        let dir = TempDir::new().unwrap();
+        let now = Instant::now();
+        let mut s = created(&dir, now);
+        assert!(matches!(
+            s.begin_recovery_key(Some(&pw("correct horse")), now),
+            Err(SessionError::Locked)
+        ));
+        s.unlock(&pw("correct horse"), now).unwrap();
+        assert!(matches!(
+            s.begin_recovery_key(None, now),
+            Err(SessionError::WrongPassword)
+        ));
+        assert!(matches!(
+            s.begin_recovery_key(Some(&pw("wrong horse")), now),
+            Err(SessionError::WrongPassword)
+        ));
+        let later = now + Duration::from_secs(60);
+        let key = s
+            .begin_recovery_key(Some(&pw("correct horse")), later)
+            .unwrap();
+        s.confirm_recovery_key(&last_groups(&key), later).unwrap();
+        assert!(s.has_recovery_key().unwrap());
+    }
+
+    #[test]
+    fn locking_forgets_the_pending_key_and_the_grant() {
+        let dir = TempDir::new().unwrap();
+        let now = Instant::now();
+        let mut s = new_session(&dir, now);
+        s.create(&pw("correct horse"), now).unwrap();
+        let key = s.begin_recovery_key(None, now).unwrap();
+        s.lock();
+        s.unlock(&pw("correct horse"), now).unwrap();
+        assert!(s.confirm_recovery_key(&last_groups(&key), now).is_err());
+        assert!(s.begin_recovery_key(None, now).is_err());
+        assert!(!s.has_recovery_key().unwrap());
+    }
+
+    #[test]
+    fn recover_keeps_the_data_and_replaces_both_secrets() {
+        let dir = TempDir::new().unwrap();
+        let now = Instant::now();
+        let (mut s, key) = with_key(&dir, now);
+        s.lock();
+        s.recover(&key, &pw("brand new pass"), now).unwrap();
+        assert_eq!(s.list_entries().unwrap().len(), 1);
+        // The used key is retired; a new one can be made at once, without the password.
+        assert!(!s.has_recovery_key().unwrap());
+        let next = s.begin_recovery_key(None, now).unwrap();
+        s.confirm_recovery_key(&last_groups(&next), now).unwrap();
+        s.lock();
+        assert!(s.unlock(&pw("correct horse"), now).is_err());
+        let later = now + Duration::from_secs(60);
+        assert!(matches!(
+            s.recover(&key, &pw("another pass"), later),
+            Err(SessionError::WrongRecoveryKey)
+        ));
+        let later = later + Duration::from_secs(60);
+        s.unlock(&pw("brand new pass"), later).unwrap();
+        assert_eq!(s.list_entries().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn recover_failures_are_throttled_and_change_nothing() {
+        let dir = TempDir::new().unwrap();
+        let now = Instant::now();
+        let (mut s, key) = with_key(&dir, now);
+        let next = pw("brand new pass");
+        // Only on the lock screen.
+        assert!(matches!(
+            s.recover(&key, &next, now),
+            Err(SessionError::InvalidInput)
+        ));
+        s.lock();
+        let before = std::fs::read(storage::vault_path(dir.path())).unwrap();
+        assert!(matches!(
+            s.recover(&key, &pw("short"), now),
+            Err(SessionError::PasswordTooShort)
+        ));
+        // A key that is not even well formed is not an attempt.
+        assert!(matches!(
+            s.recover(&pw("not a key"), &next, now),
+            Err(SessionError::WrongRecoveryKey)
+        ));
+        let other = RecoveryKey::generate().to_text();
+        assert!(matches!(
+            s.recover(&other, &next, now),
+            Err(SessionError::WrongRecoveryKey)
+        ));
+        assert!(matches!(
+            s.recover(&key, &next, now),
+            Err(SessionError::TooManyAttempts { .. })
+        ));
+        assert_eq!(
+            std::fs::read(storage::vault_path(dir.path())).unwrap(),
+            before
+        );
+        s.recover(&key, &next, now + Duration::from_secs(60))
+            .unwrap();
+    }
+
+    #[test]
+    fn no_file_opens_with_retired_secrets() {
+        let dir = TempDir::new().unwrap();
+        let now = Instant::now();
+        let (mut s, key) = with_key(&dir, now);
+        add_note(&mut s, "Note 2");
+        add_note(&mut s, "Note 3");
+        s.lock();
+        s.recover(&key, &pw("brand new pass"), now).unwrap();
+        let next = s.begin_recovery_key(None, now).unwrap();
+        s.confirm_recovery_key(&last_groups(&next), now).unwrap();
+        let old_key = RecoveryKey::parse(key.expose()).unwrap();
+        let new_key = RecoveryKey::parse(next.expose()).unwrap();
+        for n in 1..=storage::BACKUP_COUNT {
+            let bytes = std::fs::read(storage::backup_path(dir.path(), n)).unwrap();
+            assert!(format::unlock(&bytes, b"correct horse").is_err(), "bak{n}");
+            assert!(format::unlock(&bytes, b"brand new pass").is_ok(), "bak{n}");
+            assert!(format::recover(&bytes, &old_key, b"x", kdf()).is_err());
+            assert!(format::recover(&bytes, &new_key, b"x", kdf()).is_ok());
+        }
+    }
+
+    #[test]
+    fn changing_the_password_asks_for_a_new_key() {
+        let dir = TempDir::new().unwrap();
+        let now = Instant::now();
+        let (mut s, key) = with_key(&dir, now);
+        s.change_master_password(&pw("correct horse"), &pw("brand new pass"), now)
+            .unwrap();
+        assert!(!s.has_recovery_key().unwrap());
+        let next = s.begin_recovery_key(None, now).unwrap();
+        s.confirm_recovery_key(&last_groups(&next), now).unwrap();
+        s.lock();
+        assert!(s.recover(&key, &pw("another pass"), now).is_err());
+    }
+
+    #[test]
+    fn archiving_makes_room_for_an_empty_vault() {
+        let dir = TempDir::new().unwrap();
+        let now = Instant::now();
+        let (mut s, _) = with_key(&dir, now);
+        assert!(matches!(
+            s.archive_vault(42),
+            Err(SessionError::InvalidInput)
+        ));
+        s.lock();
+        s.archive_vault(42).unwrap();
+        assert_eq!(s.status(), VaultStatus::NoVault);
+        // The old vault is kept aside and still opens with its password.
+        let old = std::fs::read(dir.path().join("archive-42").join("vault.cipher")).unwrap();
+        assert!(format::unlock(&old, b"correct horse").is_ok());
+        s.create(&pw("empty vault"), now).unwrap();
+        assert!(s.list_entries().unwrap().is_empty());
     }
 }

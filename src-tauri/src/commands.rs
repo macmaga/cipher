@@ -349,6 +349,60 @@ pub async fn change_master_password(
     .await
 }
 
+/// Unlocked: whether the vault has a recovery key. Locked: whether its file says so.
+#[tauri::command]
+pub async fn has_recovery_key(state: State<'_, SessionState>) -> Result<bool, SessionError> {
+    call(&state.0, Activity::Passive, |s| {
+        Ok(s.has_recovery_key()
+            .unwrap_or_else(|_| s.recovery_available()))
+    })
+    .await
+}
+
+/// Returns the new key, to display once. See `Session::begin_recovery_key`.
+#[tauri::command]
+pub async fn begin_recovery_key(
+    state: State<'_, SessionState>,
+    current: Option<SecretText>,
+) -> Result<SecretText, SessionError> {
+    call(&state.0, Activity::Passive, move |s| {
+        s.begin_recovery_key(current.as_ref(), Instant::now())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn confirm_recovery_key(
+    state: State<'_, SessionState>,
+    typed: SecretText,
+) -> Result<(), SessionError> {
+    call(&state.0, Activity::Passive, move |s| {
+        s.confirm_recovery_key(&typed, Instant::now())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn recover_vault(
+    state: State<'_, SessionState>,
+    key: SecretText,
+    next: SecretText,
+) -> Result<(), SessionError> {
+    call(&state.0, Activity::Passive, move |s| {
+        s.recover(&key, &next, Instant::now())
+    })
+    .await
+}
+
+/// The front asks for a double confirmation first. Files are moved aside, not deleted.
+#[tauri::command]
+pub async fn archive_vault(state: State<'_, SessionState>) -> Result<(), SessionError> {
+    call(&state.0, Activity::Passive, |s| {
+        s.archive_vault(now_millis())
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn restore_backup(state: State<'_, SessionState>) -> Result<(), SessionError> {
     call(&state.0, Activity::Touch, |s| s.restore_backup()).await

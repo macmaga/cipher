@@ -200,6 +200,8 @@ pub enum SessionError {
     Locked,
     #[error("Mot de passe incorrect ou coffre endommagé")]
     WrongPassword,
+    #[error("Clé de récupération incorrecte ou coffre endommagé")]
+    WrongRecoveryKey,
     #[error("Trop de tentatives, réessayez dans un instant")]
     TooManyAttempts { retry_after_ms: u64 },
     #[error("Version de coffre non prise en charge")]
@@ -225,6 +227,7 @@ impl SessionError {
             Self::AlreadyExists => "already_exists",
             Self::Locked => "locked",
             Self::WrongPassword => "wrong_password",
+            Self::WrongRecoveryKey => "wrong_recovery_key",
             Self::TooManyAttempts { .. } => "too_many_attempts",
             Self::UnsupportedVersion => "unsupported_version",
             Self::PasswordTooShort => "password_too_short",
@@ -382,6 +385,7 @@ mod tests {
         assert_eq!(v["retryAfterMs"], 1500);
         let codes = [
             (SessionError::NoVault, "no_vault"),
+            (SessionError::WrongRecoveryKey, "wrong_recovery_key"),
             (SessionError::AlreadyExists, "already_exists"),
             (SessionError::Locked, "locked"),
             (SessionError::UnsupportedVersion, "unsupported_version"),
