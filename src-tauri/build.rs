@@ -21,6 +21,7 @@ const COMMANDS: &[&str] = &[
     "has_recovery_key",
     "begin_recovery_key",
     "confirm_recovery_key",
+    "copy_recovery_key",
     "recover_vault",
     "archive_vault",
     "restore_backup",

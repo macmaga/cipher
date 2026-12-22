@@ -133,7 +133,7 @@ async function unlockedSeededClient(): Promise<ApiClient> {
 async function confirmShownKey(user: ReturnType<typeof userEvent.setup>): Promise<string> {
   const key = (await screen.findByTestId("recovery-key")).textContent;
   await user.click(screen.getByRole("button", { name: "Je l’ai notée" }));
-  await user.type(screen.getByLabelText("8 derniers caractères"), key.slice(-9));
+  await user.type(screen.getByLabelText(/8 derniers caractères/), key.slice(-9));
   await user.click(screen.getByRole("button", { name: "Terminer" }));
   return key;
 }
@@ -372,6 +372,22 @@ describe("recovery key", () => {
     expect(await screen.findByRole("option", { name: /Banque \(exemple\)/ })).toBeInTheDocument();
     await client.lockVault();
     await client.unlockVault(NEW);
+  });
+
+  it("reset_accepts_a_pasted_key_with_noise", async () => {
+    const user = userEvent.setup();
+    const client = await unlockedSeededClient();
+    const key = await client.beginRecoveryKey(null);
+    await client.confirmRecoveryKey(key);
+    await client.lockVault();
+    renderApp(fakeApi(), client);
+    await user.click(await screen.findByRole("button", { name: "Mot de passe oublié ?" }));
+    await user.click(await screen.findByLabelText("Clé de récupération"));
+    await user.paste(`  ${key.replace(/-/g, " \u2013 ")}\r\n`);
+    await user.type(screen.getByLabelText("Nouveau mot de passe"), NEW);
+    await user.type(screen.getByLabelText("Confirmer le nouveau mot de passe"), NEW);
+    await user.click(screen.getByRole("button", { name: "Réinitialiser le mot de passe" }));
+    expect(await screen.findByTestId("recovery-key")).toBeInTheDocument();
   });
 
   it("lock_during_the_new_key_step_returns_to_the_lock_screen", async () => {

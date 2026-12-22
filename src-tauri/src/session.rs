@@ -324,6 +324,13 @@ impl Session {
         Ok(text)
     }
 
+    /// The recovery key on screen (made, not confirmed yet), so that Rust can copy it.
+    pub fn pending_recovery_text(&self) -> Result<SecretText, SessionError> {
+        self.vault()?;
+        let key = self.pending_recovery.as_ref();
+        Ok(key.ok_or(SessionError::InvalidInput)?.to_text())
+    }
+
     /// Activates the pending recovery key once the user typed its last two groups back.
     pub fn confirm_recovery_key(
         &mut self,

@@ -60,6 +60,7 @@ pub fn run() {
             commands::has_recovery_key,
             commands::begin_recovery_key,
             commands::confirm_recovery_key,
+            commands::copy_recovery_key,
             commands::recover_vault,
             commands::archive_vault,
             commands::restore_backup,

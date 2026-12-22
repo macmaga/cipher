@@ -9,7 +9,7 @@
 //! locks the mutex from the main thread, once, as the process ends.
 //!
 //! Clipboard (phase 6): its mutex is separate. Lock order is session first, then clipboard. Only
-//! `copy_entry_field` holds both: it keeps the session mutex during the clipboard write on
+//! `copy_entry_field` and `copy_recovery_key` hold both: they keep the session mutex during the clipboard write on
 //! purpose, so the copy is atomic with respect to a lock (a lock cannot slip between reading the
 //! secret and writing it); the hold is bounded by arboard's own open retries. Lock points release
 //! the session mutex, emit `vault-locked`, then take the clipboard one; nothing ever takes the
@@ -612,6 +612,32 @@ pub async fn copy_entry_field(
     copy_entry_field_with(&state.0, &clip.0, id, field, delay).await
 }
 
+/// How long a copied recovery key stays in the clipboard, whatever the preference says.
+const RECOVERY_KEY_CLEAR: Duration = Duration::from_secs(60);
+
+/// Same lock order and atomicity as `copy_entry_field_with`.
+async fn copy_recovery_key_with<B: ClipboardBackend + 'static>(
+    session: &Arc<Mutex<Session>>,
+    clip: &Arc<Mutex<ClipboardGuard<B>>>,
+) -> Result<CopyResult, SessionError> {
+    let clip = Arc::clone(clip);
+    call(session, Activity::Touch, move |s| {
+        let text = s.pending_recovery_text()?;
+        clipboard::acquire(&clip).copy(text.expose(), RECOVERY_KEY_CLEAR, Instant::now())?;
+        Ok(copy_result(RECOVERY_KEY_CLEAR))
+    })
+    .await
+}
+
+/// Copies the recovery key on screen. Rust uses its own copy: nothing comes from the front.
+#[tauri::command]
+pub async fn copy_recovery_key(
+    state: State<'_, SessionState>,
+    clip: State<'_, ClipboardState>,
+) -> Result<CopyResult, SessionError> {
+    copy_recovery_key_with(&state.0, &clip.0).await
+}
+
 /// Counts the copy as activity first (session mutex released), then writes to the clipboard
 /// (clipboard mutex only): the lock order session, then clipboard, is never inverted.
 async fn copy_generated_with<B: ClipboardBackend + 'static>(
@@ -1031,6 +1057,55 @@ mod tests {
             tauri::async_runtime::block_on(read_entry_url(&session, note)),
             Err(SessionError::InvalidInput)
         ));
+    }
+
+    #[test]
+    fn copy_recovery_key_writes_the_key_on_screen_for_60_seconds() {
+        let (_dir, shared, _, _) = session_with_entries();
+        let clip = fake_clipboard();
+        let copy = || tauri::async_runtime::block_on(copy_recovery_key_with(&shared, &clip));
+        // No key on screen: nothing to copy.
+        assert!(matches!(copy(), Err(SessionError::InvalidInput)));
+        let key = {
+            let mut s = acquire(&shared).unwrap();
+            s.lock();
+            assert!(matches!(
+                s.pending_recovery_text(),
+                Err(SessionError::Locked)
+            ));
+            s.unlock(&SecretText::new("correct horse battery"), Instant::now())
+                .unwrap();
+            s.begin_recovery_key(
+                Some(&SecretText::new("correct horse battery")),
+                Instant::now(),
+            )
+            .unwrap()
+        };
+        let before = Instant::now();
+        assert_eq!(copy().unwrap().clear_after_seconds, 60);
+        let mut guard = clipboard::acquire(&clip);
+        assert_eq!(guard.backend_mut().content.as_deref(), Some(key.expose()));
+        assert!(!guard.clear_due(before + Duration::from_secs(59)));
+        assert!(guard.clear_due(Instant::now() + Duration::from_secs(60)));
+        assert_eq!(guard.backend_mut().content, None);
+    }
+
+    #[test]
+    fn something_copied_after_the_key_is_left_alone() {
+        let (_dir, shared, _, _) = session_with_entries();
+        let clip = fake_clipboard();
+        acquire(&shared)
+            .unwrap()
+            .begin_recovery_key(None, Instant::now())
+            .unwrap();
+        tauri::async_runtime::block_on(copy_recovery_key_with(&shared, &clip)).unwrap();
+        let mut guard = clipboard::acquire(&clip);
+        guard.backend_mut().content = Some("something else".into());
+        assert!(!guard.clear_due(Instant::now() + Duration::from_secs(61)));
+        assert_eq!(
+            guard.backend_mut().content.as_deref(),
+            Some("something else")
+        );
     }
 
     #[test]

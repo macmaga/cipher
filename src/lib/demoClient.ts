@@ -107,9 +107,13 @@ const demoKey = () =>
   Array.from({ length: 8 }, () =>
     Array.from({ length: 4 }, () => pick(KEY_ALPHABET)).join(""),
   ).join("-");
-/** Same tolerance as Rust: case, spaces, dashes, O/0, I/L/1. */
+/** Same tolerance as Rust: case, spaces, line breaks, any dash, zero-width marks, O/0, I/L/1. */
 const normalizeKey = (text: string) =>
-  text.replace(/[\s-]/g, "").toUpperCase().replace(/O/g, "0").replace(/[IL]/g, "1");
+  text
+    .replace(/[\s\p{Cc}\p{Cf}\p{Pd}\u2212]/gu, "")
+    .toUpperCase()
+    .replace(/O/g, "0")
+    .replace(/[IL]/g, "1");
 
 function fail(code: ApiErrorCode, retryAfterMs?: number): never {
   const err: ApiError = { code, message: MESSAGES[code] ?? "Une erreur est survenue" };
@@ -286,11 +290,20 @@ export function createDemoClient(options: DemoOptions = {}): ApiClient {
     confirmRecoveryKey: (typed) =>
       call(() => {
         requireUnlocked();
-        if (pendingKey === null || normalizeKey(typed) !== normalizeKey(pendingKey).slice(-8)) {
+        const whole = normalizeKey(pendingKey ?? "");
+        const given = normalizeKey(typed);
+        if (pendingKey === null || (given !== whole && given !== whole.slice(-8))) {
           fail("invalid_input");
         }
         recoveryKey = pendingKey;
         pendingKey = null;
+      }),
+    // Simulated: nothing is written to the real clipboard.
+    copyRecoveryKey: () =>
+      call(() => {
+        requireUnlocked();
+        if (pendingKey === null) fail("invalid_input");
+        return { clearAfterSeconds: 60 };
       }),
     recoverVault: (key, next) =>
       call(() => {

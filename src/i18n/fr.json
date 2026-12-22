@@ -44,15 +44,18 @@
   },
   "recoveryKey": {
     "title": "Votre clé de récupération",
-    "body": "Notez-la sur papier et gardez-la en lieu sûr. Elle ne sera plus jamais affichée, et ne marchera qu’après la vérification de l’étape suivante.",
+    "body": "Notez-la et gardez-la en lieu sûr. Elle ne sera plus jamais affichée, et ne marchera qu’après la vérification de l’étape suivante.",
     "keyLabel": "Clé de récupération",
     "warning": "Avec cette clé et votre fichier de coffre, n’importe qui peut lire vos données. Ne la gardez pas à côté de l’ordinateur.",
     "written": "Je l’ai notée",
-    "checkBody": "Pour vérifier, recopiez les 8 derniers caractères de la clé depuis votre papier.",
-    "checkLabel": "8 derniers caractères",
+    "checkBody": "Pour vérifier, tapez les 8 derniers caractères de la clé, ou collez-la en entier.",
+    "checkLabel": "8 derniers caractères, ou clé entière",
     "confirm": "Terminer",
     "showAgain": "Revoir la clé",
-    "mismatch": "Ces caractères ne correspondent pas à la fin de la clé."
+    "mismatch": "Ces caractères ne correspondent pas à la fin de la clé.",
+    "copy": "Copier",
+    "copied": "Copié",
+    "copyNotice": "Clé copiée. Cipher l’efface du presse-papiers dans {seconds} s, ou dès que le coffre se verrouille."
   },
   "forgot": {
     "title": "Mot de passe oublié",

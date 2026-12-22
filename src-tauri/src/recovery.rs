@@ -62,7 +62,7 @@ impl RecoveryKey {
         out
     }
 
-    /// Reads a typed key: case, spaces and dashes are ignored, `O` reads as 0, `I`/`L` as 1.
+    /// Reads a typed or pasted key: case and separators (see `is_noise`) are ignored, `O` reads as 0, `I`/`L` as 1.
     pub fn parse(text: &str) -> Option<Self> {
         let symbols = normalize(text, TEXT_LEN)?;
         let mut key = Zeroizing::new([0u8; RECOVERY_KEY_LEN]);
@@ -79,9 +79,12 @@ impl RecoveryKey {
         Some(Self(key))
     }
 
-    /// True when `typed` is the last two groups of this key.
+    /// True when `typed` is the last two groups of this key, or the whole key (pasted).
     pub fn check_matches(&self, typed: &str) -> bool {
         use subtle::ConstantTimeEq;
+        if let Some(whole) = Self::parse(typed) {
+            return bool::from(whole.as_bytes().ct_eq(self.as_bytes()));
+        }
         let symbols = self.symbols();
         match (
             normalize(typed, CHECK_LEN),
@@ -93,10 +96,19 @@ impl RecoveryKey {
     }
 }
 
+/// Characters a copy-paste may add around or between the groups: spaces, line breaks, any kind of
+/// dash (word processors replace them), zero-width marks.
+fn is_noise(c: char) -> bool {
+    c.is_whitespace()
+        || c.is_control()
+        || matches!(c, '-' | '\u{ad}' | '\u{2010}'..='\u{2015}' | '\u{2212}')
+        || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2060}' | '\u{feff}')
+}
+
 /// Exactly `len` alphabet characters from what the user typed, or `None`.
 fn normalize(text: &str, len: usize) -> Option<Zeroizing<Vec<u8>>> {
     let mut out = Zeroizing::new(Vec::with_capacity(len));
-    for c in text.chars().filter(|c| !c.is_whitespace() && *c != '-') {
+    for c in text.chars().filter(|c| !is_noise(*c)) {
         let symbol = match c.to_ascii_uppercase() {
             'O' => b'0',
             'I' | 'L' => b'1',
@@ -196,5 +208,33 @@ mod tests {
         let a = RecoveryKey::generate();
         assert_ne!(a.as_bytes(), RecoveryKey::generate().as_bytes());
         assert_eq!(format!("{a:?}"), "RecoveryKey(***)");
+    }
+
+    #[test]
+    fn pasted_key_survives_the_noise_around_it() {
+        let k = RecoveryKey::generate();
+        let text = k.to_text();
+        let text = text.expose();
+        let noisy = [
+            format!("  {text}\r\n"),
+            format!("\n{}\n", text.replace('-', " ")),
+            text.replace('-', ""),
+            text.replace('-', "\u{2011}"),
+            text.replace('-', " \u{2013} "),
+            format!("\u{feff}{}\u{200b}", text.replace('-', "\u{a0}")),
+            text.replacen('-', "\r\n", 4),
+        ];
+        for typed in &noisy {
+            let back = RecoveryKey::parse(typed).expect("noise is ignored");
+            assert_eq!(back.as_bytes(), k.as_bytes());
+        }
+    }
+
+    #[test]
+    fn check_also_accepts_the_whole_key() {
+        let k = RecoveryKey::generate();
+        assert!(k.check_matches(k.to_text().expose()));
+        assert!(k.check_matches(&format!("{}\r\n", k.to_text().expose())));
+        assert!(!k.check_matches(RecoveryKey::generate().to_text().expose()));
     }
 }

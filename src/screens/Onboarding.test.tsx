@@ -74,7 +74,7 @@ describe("Onboarding", () => {
     expect(spy).toHaveBeenCalledWith(STRONG);
     expect(onCreated).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Je l’ai notée" }));
-    await user.type(screen.getByLabelText("8 derniers caractères"), key.slice(-9));
+    await user.type(screen.getByLabelText(/8 derniers caractères/), key.slice(-9));
     await user.click(screen.getByRole("button", { name: "Terminer" }));
     await vi.waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
     expect(await client.hasRecoveryKey()).toBe(true);

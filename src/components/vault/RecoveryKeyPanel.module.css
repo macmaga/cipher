@@ -26,11 +26,10 @@
   line-height: 1.7;
   letter-spacing: 0.04em;
   text-align: center;
+  flex: 1;
+  min-width: 0;
   max-width: 24ch;
-  width: 100%;
-  box-sizing: border-box;
-  align-self: center;
-  /* The native copy would reach the clipboard history: the key is to be written down. */
+  /* The native copy would reach the clipboard history: the button copies through Rust. */
   user-select: none;
 }
 
@@ -39,4 +38,28 @@
   font-size: 12px;
   line-height: 1.4;
   color: var(--text-secondary);
+}
+
+.keyRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.copy {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  /* Same width for both labels: the key does not move. */
+  min-width: 92px;
+  padding: 0 10px;
+}
+
+.error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--danger);
 }

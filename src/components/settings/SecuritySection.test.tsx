@@ -54,7 +54,7 @@ describe("recovery key", () => {
     await user.click(screen.getByRole("button", { name: "Je l’ai notée" }));
     // Hidden while the user copies the end from their paper.
     expect(screen.queryByTestId("recovery-key")).toBeNull();
-    await user.type(field("8 derniers caractères"), "UUUU-UUUU");
+    await user.type(screen.getByLabelText(/8 derniers caractères/), "UUUU-UUUU");
     await user.click(screen.getByRole("button", { name: "Terminer" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("ne correspondent pas");
     expect(await client.hasRecoveryKey()).toBe(false);

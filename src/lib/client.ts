@@ -10,6 +10,7 @@ export interface ApiClient {
   hasRecoveryKey: typeof api.hasRecoveryKey;
   beginRecoveryKey: typeof api.beginRecoveryKey;
   confirmRecoveryKey: typeof api.confirmRecoveryKey;
+  copyRecoveryKey: typeof api.copyRecoveryKey;
   recoverVault: typeof api.recoverVault;
   archiveVault: typeof api.archiveVault;
   restoreBackup: typeof api.restoreBackup;
@@ -47,6 +48,7 @@ export const realClient: ApiClient = {
   hasRecoveryKey: api.hasRecoveryKey,
   beginRecoveryKey: api.beginRecoveryKey,
   confirmRecoveryKey: api.confirmRecoveryKey,
+  copyRecoveryKey: api.copyRecoveryKey,
   recoverVault: api.recoverVault,
   archiveVault: api.archiveVault,
   restoreBackup: api.restoreBackup,

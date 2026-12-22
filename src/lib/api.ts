@@ -91,9 +91,11 @@ export const hasRecoveryKey = () => invoke<boolean>("has_recovery_key");
  */
 export const beginRecoveryKey = (current: string | null) =>
   invoke<string>("begin_recovery_key", { current });
-/** `typed`: the last two groups of the key just shown. */
+/** `typed`: the last two groups of the key just shown, or the whole key. */
 export const confirmRecoveryKey = (typed: string) =>
   invoke<void>("confirm_recovery_key", { typed });
+/** Rust copies the key it has on screen, out of the clipboard history, and clears it after 60 s. */
+export const copyRecoveryKey = () => invoke<CopyResult>("copy_recovery_key");
 export const recoverVault = (key: string, next: string) =>
   invoke<void>("recover_vault", { key, next });
 /** Moves the locked vault aside (nothing is deleted) so that an empty one can be created. */

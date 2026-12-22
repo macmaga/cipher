@@ -76,11 +76,13 @@ propre coffre. Propriétaire : Macmaga (francophone).
   reste en v1, toujours lisible. Tout changement de DEK (mot de passe maître, réinitialisation,
   remplacement de clé) réécrit les `.bak` et désactive l'ancienne clé. Commandes :
   `has_recovery_key`, `begin_recovery_key` (la clé, montrée une fois, inactive),
-  `confirm_recovery_key` (8 derniers caractères retapés ⇒ active), `recover_vault` (clé + nouveau
+  `confirm_recovery_key` (8 derniers caractères, ou clé entière collée ⇒ active), `recover_vault` (clé + nouveau
   mot de passe, écran de verrouillage, ralentie comme le déverrouillage), `archive_vault` (coffre
   et `.bak` **déplacés** dans `archive-<ms>`, jamais supprimés). `begin_recovery_key(null)` n'est
   accepté qu'une fois, juste après la définition du mot de passe maître ; un mot de passe fourni
-  est toujours vérifié. La clé n'est pas copiable (presse-papiers natif sans formats d'exclusion).
+  est toujours vérifié. Le bouton « Copier » passe par `copy_recovery_key` : Rust copie **sa** clé en attente,
+  effacée après 60 s ou au verrouillage ; la sélection native reste bloquée. À la saisie, espaces,
+  retours à la ligne et tirets de toute sorte sont ignorés (`is_noise`).
   Front : `RecoveryKeyPanel`, `ForgotPassword`, `RecoveryCard` (Réglages › Sécurité),
   `RecoveryBanner` (coffre sans clé). `tests/fixtures/vault-v1.bin` : coffre de **test**.
 - Bouton rouge : commande `close_main_window` (verrouille, vide le presse-papiers, puis quitte ou

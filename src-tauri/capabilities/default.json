@@ -29,6 +29,7 @@
     "allow-has-recovery-key",
     "allow-begin-recovery-key",
     "allow-confirm-recovery-key",
+    "allow-copy-recovery-key",
     "allow-recover-vault",
     "allow-archive-vault",
     "allow-restore-backup",
