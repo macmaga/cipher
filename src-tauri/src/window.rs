@@ -24,6 +24,18 @@ fn window_background(background: Background, dark: bool, style: WindowStyle) -> 
     Color(r, g, b, 255)
 }
 
+/// The pages of the app itself: `tauri://localhost`, `http://tauri.localhost` on Windows, and the
+/// Vite server in development.
+fn is_own_page(url: &tauri::Url) -> bool {
+    match url.host_str() {
+        Some("localhost") => {
+            url.scheme() == "tauri" || (cfg!(debug_assertions) && url.scheme() == "http")
+        }
+        Some("tauri.localhost") => matches!(url.scheme(), "http" | "https"),
+        _ => false,
+    }
+}
+
 /// Theme forced on the window (`None`: the system one). The acrylic effect and native parts follow it.
 fn native_theme(theme: Theme) -> Option<tauri::Theme> {
     match theme {
@@ -71,6 +83,11 @@ pub fn create_main_window(
 ) -> tauri::Result<WebviewWindow> {
     let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
         .title("Cipher")
+        // A link dropped on the window, for instance, must not replace the app by a web page.
+        .on_navigation(is_own_page)
+        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+        // On by default: the web view would keep what is typed in the forms, on the disk.
+        .general_autofill_enabled(false)
         .inner_size(1000.0, 650.0)
         .min_inner_size(760.0, 480.0)
         .visible(false)
@@ -178,5 +195,20 @@ mod tests {
         assert_eq!(native_theme(Theme::Light), Some(tauri::Theme::Light));
         assert_eq!(native_theme(Theme::Dark), Some(tauri::Theme::Dark));
         assert_eq!(native_theme(Theme::System), None);
+    }
+
+    #[test]
+    fn the_window_only_shows_its_own_pages() {
+        for (url, own) in [
+            ("tauri://localhost/index.html", true),
+            ("http://tauri.localhost/", true),
+            ("https://example.com/", false),
+            ("http://tauri.localhost.example.com/", false),
+            ("https://tauri.localhost@example.com/", false),
+            ("file:///C:/x.html", false),
+            ("data:text/html,x", false),
+        ] {
+            assert_eq!(is_own_page(&url.parse().unwrap()), own, "{url}");
+        }
     }
 }
