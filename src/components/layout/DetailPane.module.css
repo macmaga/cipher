@@ -60,8 +60,12 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--warning);
+  color: var(--warning-text);
   font-size: var(--font-section);
+}
+
+.favorite svg {
+  color: var(--warning);
 }
 
 .multiline {
