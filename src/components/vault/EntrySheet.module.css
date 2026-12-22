@@ -87,7 +87,7 @@
   flex: none;
   margin-top: 10px;
   font-size: var(--font-section);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .actions {

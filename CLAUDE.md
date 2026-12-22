@@ -227,7 +227,8 @@ tronqué/vide/version inconnue = erreur propre.
   Aucune exception : le gris secondaire clair est `#636368` (au lieu de `#86868B` dans la spec, foncé
   avec l'accord du propriétaire). Le bleu par défaut est `#0071E3` (foncé à la demande du
   propriétaire : texte blanc à 4,7:1). `--accent` sert aux aplats, `--accent-text` aux textes et
-  icônes colorés ; de même `--warning` (icônes, traits) et `--warning-text` (mots en orange).
+  icônes colorés ; de même `--warning`, `--danger`, `--success*` (icônes, traits,
+  aplats) et `--warning-text`, `--danger-text`, `--success-text` (mots).
 - **Réglages** : `SettingsPanel` (panneau plein cadre dans la fenêtre, fermé au verrouillage) ;
   sections déclarées dans `src/components/settings/sections.ts`.
 - **Dialogues** : `useDialogFocus` (feuilles, confirmations, Réglages) inscrit chaque dialogue

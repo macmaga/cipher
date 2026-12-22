@@ -32,7 +32,7 @@
 
 .error {
   font-size: var(--font-section);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .area {

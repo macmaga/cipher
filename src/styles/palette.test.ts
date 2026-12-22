@@ -52,13 +52,16 @@ describe("palette", () => {
             check(`${where} --text on translucent`, contrast(parseColor(tk["--text"]), tint));
           }
           check(`${where} accent text`, ratio(tk["--accent-contrast"], tk["--accent"]));
-          // --accent-text: links, selected labels, icon buttons. --warning-text: orange words.
-          for (const surface of ["--bg", "--card"]) {
-            check(
-              `${where} --warning-text on ${surface}`,
-              ratio(tk["--warning-text"], tk[surface]),
-            );
-            check(`${where} --accent-text on ${surface}`, ratio(tk["--accent-text"], tk[surface]));
+          // --accent-text: links, selected labels, icon buttons. The others: warnings, errors, successes.
+          for (const name of [
+            "--accent-text",
+            "--warning-text",
+            "--danger-text",
+            "--success-text",
+          ]) {
+            for (const surface of ["--bg", "--card"]) {
+              check(`${where} ${name} on ${surface}`, ratio(tk[name], tk[surface]));
+            }
           }
           // Tag chips follow the accent (blue included).
           check(`${where} tag text`, ratio(tk["--tag-text"], tk["--tag-bg"]));
