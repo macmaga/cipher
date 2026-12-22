@@ -72,7 +72,8 @@ jobs:
         shell: bash
         run: |
           mkdir installers
-          find "${{ matrix.out }}" -type f \( -name '*-setup.exe' -o -name '*.msi' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' \) -exec cp {} installers/ \;
+          # Cipher_*: the folder also holds tools that made them.
+          find "${{ matrix.out }}" -maxdepth 2 -type f -name 'Cipher_*' ! -name '*.app.tar.gz' -exec cp {} installers/ \;
           ls -l installers
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -81,6 +82,64 @@ jobs:
           path: installers/*
           retention-days: 7
           if-no-files-found: error
+
+      # What people will install must start. A picture of the screen is kept to look at.
+      - name: Try it (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $setup = (Get-Item installers/*-setup.exe).FullName
+          Start-Process $setup /S -Wait
+          $app = Start-Process "$env:LOCALAPPDATA/Cipher/cipher.exe" -PassThru
+          Start-Sleep 12
+          if ($app.HasExited) { throw "Cipher stopped: $($app.ExitCode)" }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $picture = New-Object System.Drawing.Bitmap $size.Width, $size.Height
+          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
+          $picture.Save("$PWD/screen.png")
+          Stop-Process $app
+          Start-Sleep 2
+          # Removing Cipher keeps the vault, unless the person asks otherwise.
+          $vault = "$env:APPDATA/com.macmaga.cipher/vault.cipher"
+          New-Item -Force $vault -Value "not a real vault" | Out-Null
+          Start-Process "$env:LOCALAPPDATA/Cipher/uninstall.exe" /S -Wait
+          for ($i = 0; (Test-Path "$env:LOCALAPPDATA/Cipher/cipher.exe") -and $i -lt 30; $i++) { Start-Sleep 1 }
+          if (Test-Path "$env:LOCALAPPDATA/Cipher/cipher.exe") { throw "Cipher is still there" }
+          if (-not (Test-Path $vault)) { throw "The vault was removed" }
+
+      - name: Try it (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y xvfb imagemagick ./installers/*.deb
+          cat > try.sh <<'EOF'
+          cipher & app=$!
+          sleep 15
+          import -window root screen.png
+          kill -0 $app && kill $app
+          EOF
+          xvfb-run -s "-screen 0 1280x800x24" dbus-run-session -- bash -e try.sh
+
+      - name: Try it (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach installers/*.dmg -mountpoint /tmp/cipher -nobrowse -quiet
+          cp -R /tmp/cipher/Cipher.app /Applications/
+          codesign --verify --deep --strict /Applications/Cipher.app
+          lipo -archs /Applications/Cipher.app/Contents/MacOS/cipher
+          open /Applications/Cipher.app
+          sleep 12
+          screencapture -x screen.png || true
+          pgrep -x cipher && pkill -x cipher
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: screen-${{ runner.os }}
+          path: screen.png
+          retention-days: 7
+          if-no-files-found: ignore
 
   draft:
     name: draft release
