@@ -166,6 +166,20 @@ propre coffre. Propriétaire : Macmaga (francophone).
   réseau. Le panneau montre les emails, ouvre leur lien (fausse page web avec « Confirmer »), peut
   faire expirer les liens, simuler une panne et l'avancer de 24 h.
 
+## Publier une version
+
+- `release.yml` : un tag `v*` fabrique les installateurs (Windows, macOS universel, Linux) et prépare une
+  version **en brouillon** ; une personne la publie. Lancé à la main, il les fabrique seulement. Aucun cache ;
+  seule la tâche `draft` peut écrire, sans exécuter le code des bibliothèques.
+- Avant un tag : même version dans `package.json`, `tauri.conf.json` et `Cargo.toml` (vérifié par
+  `check-release.mjs`), une section `## x.y.z` dans `CHANGELOG.md` (elle devient le texte de la version),
+  `node scripts/third-party.mjs` (licences des bibliothèques), et `/security-review`.
+- `src-tauri/installer/` : textes français et question de confirmation du désinstallateur Windows, qui
+  peut effacer le dossier du coffre. À comparer avec ceux de Tauri à chaque mise à jour de sa CLI.
+- Ne jamais publier un programme compilé sur un ordinateur personnel : il contient le chemin de son dossier
+  (`check-release.mjs` le refuse sur GitHub).
+- Pas de mise à jour automatique ni de signature payante (décision du propriétaire pour la 0.1.0).
+
 ## Règles de sécurité NON NÉGOCIABLES
 
 - **Aucune crypto maison** : uniquement des bibliothèques reconnues, paramètres recommandés.
