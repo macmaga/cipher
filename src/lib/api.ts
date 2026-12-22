@@ -66,7 +66,10 @@ export type ApiErrorCode =
   | "clipboard_unavailable"
   | "invalid_email"
   | "email_unavailable"
-  | "email_link_required";
+  | "email_link_required"
+  | "invalid_file"
+  | "export_failed"
+  | "export_in_vault_folder";
 
 export interface ApiError {
   code: ApiErrorCode;
@@ -176,6 +179,38 @@ export const copyEntryField = (id: string, field: CopyField) =>
 export const copyGenerated = (text: string) => invoke<CopyResult>("copy_generated", { text });
 /** Rust reads the entry website, validates it (http/https) and opens it itself. */
 export const openEntryUrl = (id: string) => invoke<void>("open_entry_url", { id });
+
+/** What a CSV file would add. Nothing is written before `importCsv`. */
+export interface CsvPreview {
+  fileName: string;
+  source: "chrome" | "firefox" | "bitwarden";
+  newEntries: number;
+  duplicates: number;
+  /** Line numbers that could not be read. */
+  rejected: number[];
+}
+export interface ImportResult {
+  added: number;
+  /** Left out: the vault has them already. */
+  known: number;
+}
+// Rust opens the file dialogs. A null result means that the user cancelled.
+export const chooseBackup = () => invoke<string | null>("choose_backup");
+/** Adds what the chosen backup has and the vault has not. `password`: the one of the backup. */
+export const importBackup = (password: string) =>
+  invoke<ImportResult>("import_backup", { password });
+/** First launch: the chosen backup becomes the vault, and is open. */
+export const openBackup = (password: string) => invoke<void>("open_backup", { password });
+export const chooseCsv = () => invoke<CsvPreview | null>("choose_csv");
+export const importCsv = () => invoke<ImportResult>("import_csv");
+/** Forgets the chosen file. */
+export const cancelImport = () => invoke<void>("cancel_import");
+/** Opens the folder of the last CSV read. */
+export const openImportFolder = () => invoke<void>("open_import_folder");
+/** Returns the name of the file written. */
+export const exportBackup = () => invoke<string | null>("export_backup");
+/** Every password readable: `password` (master) is checked before the dialog. */
+export const exportCsv = (password: string) => invoke<string | null>("export_csv", { password });
 
 export const getWindowStyle = () => invoke<WindowStyle>("get_window_style");
 export const setWindowStyle = (style: WindowStyle) =>

@@ -32,6 +32,15 @@ export interface ApiClient {
   copyEntryField: typeof api.copyEntryField;
   copyGenerated: typeof api.copyGenerated;
   openEntryUrl: typeof api.openEntryUrl;
+  chooseBackup: typeof api.chooseBackup;
+  importBackup: typeof api.importBackup;
+  openBackup: typeof api.openBackup;
+  chooseCsv: typeof api.chooseCsv;
+  importCsv: typeof api.importCsv;
+  cancelImport: typeof api.cancelImport;
+  openImportFolder: typeof api.openImportFolder;
+  exportBackup: typeof api.exportBackup;
+  exportCsv: typeof api.exportCsv;
   getPreferences: typeof api.getPreferences;
   updatePreferences: typeof api.updatePreferences;
   appInfo: typeof api.appInfo;
@@ -73,6 +82,15 @@ export const realClient: ApiClient = {
   copyEntryField: api.copyEntryField,
   copyGenerated: api.copyGenerated,
   openEntryUrl: api.openEntryUrl,
+  chooseBackup: api.chooseBackup,
+  importBackup: api.importBackup,
+  openBackup: api.openBackup,
+  chooseCsv: api.chooseCsv,
+  importCsv: api.importCsv,
+  cancelImport: api.cancelImport,
+  openImportFolder: api.openImportFolder,
+  exportBackup: api.exportBackup,
+  exportCsv: api.exportCsv,
   getPreferences: api.getPreferences,
   updatePreferences: api.updatePreferences,
   appInfo: api.appInfo,

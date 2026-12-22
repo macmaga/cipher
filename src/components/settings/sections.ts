@@ -5,10 +5,11 @@ import { AppearanceSection } from "./AppearanceSection";
 import { GeneralSection } from "./GeneralSection";
 import { SecuritySection } from "./SecuritySection";
 import { ShortcutsSection } from "./ShortcutsSection";
+import { TransferSection } from "./TransferSection";
 import { VaultSection } from "./VaultSection";
 
 export type SettingsSectionId =
-  "general" | "security" | "appearance" | "vault" | "shortcuts" | "about";
+  "general" | "security" | "appearance" | "vault" | "transfer" | "shortcuts" | "about";
 
 export interface SettingsSectionDef {
   id: SettingsSectionId;
@@ -22,6 +23,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDef[] = [
   { id: "security", label: () => t.settings.sections.security, Component: SecuritySection },
   { id: "appearance", label: () => t.settings.sections.appearance, Component: AppearanceSection },
   { id: "vault", label: () => t.settings.sections.vault, Component: VaultSection },
+  { id: "transfer", label: () => t.settings.sections.transfer, Component: TransferSection },
   { id: "shortcuts", label: () => t.settings.sections.shortcuts, Component: ShortcutsSection },
   { id: "about", label: () => t.settings.sections.about, Component: AboutSection },
 ];

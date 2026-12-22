@@ -90,7 +90,15 @@ describe("SettingsPanel", () => {
     const user = userEvent.setup();
     setup();
     const nav = await screen.findByRole("navigation", { name: "Sections des réglages" });
-    for (const name of ["Général", "Sécurité", "Apparence", "Coffre", "Raccourcis", "À propos"]) {
+    for (const name of [
+      "Général",
+      "Sécurité",
+      "Apparence",
+      "Coffre",
+      "Import et export",
+      "Raccourcis",
+      "À propos",
+    ]) {
       expect(within(nav).getByRole("button", { name })).toBeInTheDocument();
     }
     expect(within(nav).getByRole("button", { name: "Général" })).toHaveAttribute(

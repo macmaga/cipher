@@ -10,6 +10,7 @@ import { TextField } from "../components/ui/TextField";
 import { EmailSetup } from "../components/vault/EmailSetup";
 import { RecoveryKeyPanel } from "../components/vault/RecoveryKeyPanel";
 import { StrengthMeter } from "../components/vault/StrengthMeter";
+import { OpenBackup } from "./OpenBackup";
 import styles from "./Onboarding.module.css";
 
 const MIN_SCORE = 3;
@@ -25,6 +26,7 @@ export function Onboarding({ onCreated }: { onCreated: () => void }) {
   /** Set once the vault exists: the key step replaces the form. */
   const [recoveryKey, setRecoveryKey] = useState<string | null>(null);
   const [keyDone, setKeyDone] = useState(false);
+  const [openingBackup, setOpeningBackup] = useState(false);
 
   const inFlight = useRef(false);
   const hintId = useId();
@@ -60,6 +62,10 @@ export function Onboarding({ onCreated }: { onCreated: () => void }) {
       inFlight.current = false;
       setPending(false);
     }
+  }
+
+  if (openingBackup) {
+    return <OpenBackup onBack={() => setOpeningBackup(false)} onOpened={onCreated} />;
   }
 
   if (keyDone) return <EmailStep onDone={onCreated} />;
@@ -135,6 +141,18 @@ export function Onboarding({ onCreated }: { onCreated: () => void }) {
 
         <Button variant="primary" type="submit" disabled={!canCreate} className={styles.submit}>
           {t.onboarding.create}
+        </Button>
+        <Button
+          variant="plain"
+          disabled={pending}
+          className={styles.submit}
+          onClick={() => {
+            setPassword("");
+            setConfirmation("");
+            setOpeningBackup(true);
+          }}
+        >
+          {t.onboarding.haveBackup}
         </Button>
       </form>
     </main>

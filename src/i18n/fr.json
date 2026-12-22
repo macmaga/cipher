@@ -31,6 +31,7 @@
     "warning": "Si vous oubliez ce mot de passe, seule la clé de récupération affichée à l’étape suivante pourra rouvrir le coffre. Sans elle, vos données sont perdues.",
     "understood": "J'ai compris",
     "create": "Créer le coffre",
+    "haveBackup": "J’ai déjà une sauvegarde",
     "strengthHint": "Le niveau « Bon » est le minimum requis : allongez ou variez le mot de passe."
   },
   "lock": {
@@ -102,6 +103,15 @@
     "none": "Aucune adresse vérifiée.",
     "bannerText": "Ajoutez une adresse email pour pouvoir réinitialiser un mot de passe maître oublié.",
     "bannerAction": "Ajouter une adresse"
+  },
+  "openBackup": {
+    "title": "Ouvrir une sauvegarde",
+    "body": "Choisissez votre fichier de sauvegarde Cipher (.cipher). Il deviendra le coffre de cet ordinateur.",
+    "choose": "Choisir le fichier…",
+    "chosen": "Fichier choisi : {name}",
+    "password": "Mot de passe maître de cette sauvegarde",
+    "open": "Ouvrir",
+    "back": "Retour"
   },
   "restore": {
     "title": "Sauvegarde trouvée",
@@ -282,6 +292,7 @@
       "security": "Sécurité",
       "appearance": "Apparence",
       "vault": "Coffre",
+      "transfer": "Import et export",
       "shortcuts": "Raccourcis",
       "about": "À propos"
     },
@@ -300,6 +311,36 @@
       "location": "Emplacement du coffre",
       "openFolder": "Ouvrir le dossier",
       "loadError": "Impossible de lire l’emplacement du coffre."
+    },
+    "transfer": {
+      "backupTitle": "Sauvegarde chiffrée",
+      "backupHint": "Elle contient tout le coffre. Elle s’ouvre avec le mot de passe maître d’aujourd’hui, ou la clé de récupération d’aujourd’hui, même si vous les changez ensuite.",
+      "backupExport": "Exporter une sauvegarde…",
+      "backupImport": "Importer une sauvegarde…",
+      "exported": "Fichier enregistré : {name}",
+      "backupPassword": "Mot de passe maître de cette sauvegarde",
+      "backupChosen": "{name} : les éléments qui manquent seront ajoutés. Rien ne sera remplacé.",
+      "import": "Importer",
+      "cancel": "Annuler",
+      "imported": "Éléments ajoutés : {added}. Déjà présents : {known}.",
+      "csvTitle": "Importer depuis un autre logiciel",
+      "csvHint": "Exportez d’abord vos mots de passe de Chrome, Firefox ou Bitwarden dans un fichier CSV.",
+      "csvChoose": "Choisir un fichier CSV…",
+      "csvPreview": "{name} ({source}). À ajouter : {added}. Déjà présents : {known}.",
+      "csvRejected": "Lignes illisibles, ignorées : {lines}.",
+      "csvMore": "{lines} et {count} autres",
+      "csvDelete": "Ce fichier CSV contient vos mots de passe en clair. Supprimez-le maintenant, puis videz la corbeille.",
+      "csvFolder": "Ouvrir son dossier",
+      "plainTitle": "Exporter en clair (CSV)",
+      "plainWarning": "N’importe qui pourra lire tous vos mots de passe dans ce fichier. Préférez la sauvegarde chiffrée. N’ouvrez pas ce fichier dans un tableur, et supprimez-le dès que possible.",
+      "plainMissing": "La corbeille, les étiquettes et les anciens mots de passe n’y sont pas.",
+      "plainUnderstood": "Je comprends que ce fichier ne sera pas protégé",
+      "plainPassword": "Mot de passe maître",
+      "plainExport": "Exporter en clair…",
+      "plainConfirmTitle": "Exporter tous vos mots de passe en clair ?",
+      "plainConfirm": "Le fichier ne sera pas chiffré.",
+      "plainConfirmAction": "Exporter en clair",
+      "sources": { "chrome": "Chrome", "firefox": "Firefox", "bitwarden": "Bitwarden" }
     },
     "appearance": {
       "theme": "Thème",

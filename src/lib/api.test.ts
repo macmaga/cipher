@@ -2,6 +2,15 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
   archiveVault,
+  chooseBackup,
+  importBackup,
+  openBackup,
+  chooseCsv,
+  importCsv,
+  cancelImport,
+  openImportFolder,
+  exportBackup,
+  exportCsv,
   emailStatus,
   sendResetEmail,
   sendVerificationEmail,
@@ -89,6 +98,15 @@ const cases: [string, () => Promise<unknown>, string, Record<string, unknown>?][
   ["emptyTrash", () => emptyTrash(), "empty_trash"],
   ["getWindowStyle", () => getWindowStyle(), "get_window_style"],
   ["setWindowStyle", () => setWindowStyle("opaque"), "set_window_style", { style: "opaque" }],
+  ["chooseBackup", () => chooseBackup(), "choose_backup"],
+  ["importBackup", () => importBackup("p"), "import_backup", { password: "p" }],
+  ["openBackup", () => openBackup("p"), "open_backup", { password: "p" }],
+  ["chooseCsv", () => chooseCsv(), "choose_csv"],
+  ["importCsv", () => importCsv(), "import_csv"],
+  ["cancelImport", () => cancelImport(), "cancel_import"],
+  ["openImportFolder", () => openImportFolder(), "open_import_folder"],
+  ["exportBackup", () => exportBackup(), "export_backup"],
+  ["exportCsv", () => exportCsv("p"), "export_csv", { password: "p" }],
   ["restartApp", () => restartApp(), "restart_app"],
 ];
 

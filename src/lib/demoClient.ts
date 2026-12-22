@@ -42,6 +42,9 @@ const MESSAGES: Record<string, string> = {
   invalid_email: "Adresse email invalide",
   email_unavailable: "Impossible d’envoyer l’email pour le moment",
   email_link_required: "Ouvrez d’abord le lien reçu par email",
+  invalid_file: "Fichier illisible ou non pris en charge",
+  export_failed: "Impossible d’écrire le fichier",
+  export_in_vault_folder: "Choisissez un autre dossier que celui du coffre",
 };
 
 const LOWER = "abcdefghijklmnopqrstuvwxyz";
@@ -145,6 +148,7 @@ export function createDemoClient(options: DemoOptions = {}): ApiClient {
   let recoveryKey: string | null = null;
   let pendingKey: string | null = null;
   let recoveryGrant = false;
+  let chosen: "backup" | "csv" | null = null;
   let nextId = 1;
   const entries = new Map<string, Stored>();
   const listeners = new Set<() => void>();
@@ -255,6 +259,7 @@ export function createDemoClient(options: DemoOptions = {}): ApiClient {
     status = "locked";
     pendingKey = null;
     recoveryGrant = false;
+    chosen = null;
     listeners.forEach((cb) => cb());
   }
 
@@ -451,6 +456,77 @@ export function createDemoClient(options: DemoOptions = {}): ApiClient {
         return { clearAfterSeconds: DEMO_CLEAR_SECONDS };
       }),
     // Simulated: nothing is opened.
+    // No file is read nor written: fixed names and contents.
+    chooseBackup: () =>
+      call(() => {
+        if (status !== "unlocked" && status !== "no_vault") fail("locked");
+        chosen = "backup";
+        return "Cipher-sauvegarde.cipher";
+      }),
+    importBackup: (password) =>
+      call(() => {
+        requireUnlocked();
+        if (chosen !== "backup") fail("invalid_input");
+        verify(password === masterPassword, "wrong_password");
+        chosen = null;
+        return { added: 0, known: entries.size };
+      }),
+    openBackup: (password) =>
+      call(() => {
+        if (status !== "no_vault") fail("already_exists");
+        if (chosen !== "backup") fail("invalid_input");
+        verify([...password].length >= MIN_PASSWORD_LENGTH, "wrong_password");
+        chosen = null;
+        masterPassword = password;
+        status = "unlocked";
+      }),
+    chooseCsv: () =>
+      call(() => {
+        requireUnlocked();
+        chosen = "csv";
+        return {
+          fileName: "mots-de-passe.csv",
+          source: "chrome" as const,
+          newEntries: 1,
+          duplicates: 2,
+          rejected: [5],
+        };
+      }),
+    importCsv: () =>
+      call(() => {
+        requireUnlocked();
+        if (chosen !== "csv") fail("invalid_input");
+        chosen = null;
+        const id = `demo-${nextId++}`;
+        const fields = {
+          type: "login" as const,
+          url: "https://importe.example",
+          username: "alice",
+          password: "exemple",
+          notes: "",
+        };
+        entries.set(
+          id,
+          build(id, { title: "Élément importé", favorite: false, tags: [], folder: null, fields }),
+        );
+        return { added: 1, known: 2 };
+      }),
+    cancelImport: () =>
+      call(() => {
+        chosen = null;
+      }),
+    openImportFolder: () => call(() => {}),
+    exportBackup: () =>
+      call(() => {
+        requireUnlocked();
+        return "Cipher-sauvegarde.cipher";
+      }),
+    exportCsv: (password) =>
+      call(() => {
+        requireUnlocked();
+        verify(password === masterPassword, "wrong_password");
+        return "Cipher-export-en-clair.csv";
+      }),
     openEntryUrl: (id) =>
       call(() => {
         requireUnlocked();
