@@ -169,7 +169,8 @@ propre coffre. Propriétaire : Macmaga (francophone).
 ## Publier une version
 
 - `release.yml` : un tag `v*` fabrique les installateurs (Windows, macOS universel, Linux) et prépare une
-  version **en brouillon** ; une personne la publie. Lancé à la main, il les fabrique seulement. Aucun cache ;
+  version **en brouillon** ; une personne la publie. Lancé à la main, il les fabrique seulement. Il installe
+  et ouvre Cipher sur chaque système (image de l’écran gardée 7 jours, `screen-*`). Aucun cache ;
   seule la tâche `draft` peut écrire, sans exécuter le code des bibliothèques.
 - Avant un tag : même version dans `package.json`, `tauri.conf.json` et `Cargo.toml` (vérifié par
   `check-release.mjs`), une section `## x.y.z` dans `CHANGELOG.md` (elle devient le texte de la version),
