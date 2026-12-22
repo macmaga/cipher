@@ -27,9 +27,8 @@ function ratio(fg: string, bg: string): number {
 
 describe("palette", () => {
   // Rule: every text colour reaches 4.5:1 on its surfaces, for every combination.
-  // One spec value is binding (PROMPT §5.5, approved by the owner) and is exempt on the default
-  // palette only: light --text-secondary #86868b on #f5f5f7 (~3.3:1). The spec blue
-  // #007AFF / #0A84FF was darkened at the owner's request so white text on it is readable.
+  // Two spec values (PROMPT §5.5) were darkened with the owner's approval to reach it: the light
+  // secondary grey #86868B, and the blue #007AFF / #0A84FF (white text on it).
   it("all_accent_background_combinations_meet_contrast", () => {
     const failures: string[] = [];
     const check = (label: string, value: number) => {
@@ -42,12 +41,10 @@ describe("palette", () => {
           const where = `${theme}/${accent}/${background}`;
           for (const surface of ["--window-bg", "--bg", "--sidebar-bg", "--card"]) {
             check(`${where} --text on ${surface}`, ratio(tk["--text"], tk[surface]));
-            if (!(background === "default" && theme === "light")) {
-              check(
-                `${where} --text-secondary on ${surface}`,
-                ratio(tk["--text-secondary"], tk[surface]),
-              );
-            }
+            check(
+              `${where} --text-secondary on ${surface}`,
+              ratio(tk["--text-secondary"], tk[surface]),
+            );
           }
           // Transparent window style: the tint sits over an unknown system effect.
           for (const backdrop of [WHITE, BLACK]) {
@@ -67,12 +64,12 @@ describe("palette", () => {
     expect(failures).toEqual([]);
   });
 
-  it("default_palette_matches_spec_and_owner_blue", () => {
+  it("default_palette_matches_spec_and_owner_choices", () => {
     const light = tokensFor("system", "blue", "default");
     expect(light["--window-bg"]).toBe("#f5f5f7");
     expect(light["--card"]).toBe("#ffffff");
     expect(light["--text"]).toBe("#1d1d1f");
-    expect(light["--text-secondary"]).toBe("#86868b");
+    expect(light["--text-secondary"]).toBe("#636368");
     expect(light["--accent"]).toBe("#0071e3");
     const dark = resolveTokens(rules, { attrs: {}, systemDark: true });
     expect(dark["--window-bg"]).toBe("#1e1e1e");
