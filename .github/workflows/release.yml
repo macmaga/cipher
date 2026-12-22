@@ -6,6 +6,7 @@ on:
   push:
     tags:
       - "v*"
+    branches: [phase-11-distribution] # trial, removed before the merge
   workflow_dispatch:
 
 permissions:
