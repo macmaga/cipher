@@ -1360,7 +1360,7 @@ mod tests {
         assert_eq!(u.summary.folder.as_deref(), Some("Work"));
         assert_eq!(u.summary.url.as_deref(), Some("https://other.org"));
         assert_eq!(u.summary.username.as_deref(), Some("alice"));
-        assert_eq!(u.notes.as_deref(), Some("new notes"));
+        assert_eq!(u.notes, Some(SecretText::new("new notes")));
         let got = s.get_entry(id_of(&d)).unwrap();
         assert_eq!(got, u);
     }
@@ -1375,10 +1375,10 @@ mod tests {
             text: SecretText::new("changed"),
         };
         let u = s.update_entry(id_of(&d), input, 4).unwrap();
-        assert_eq!(u.text.as_deref(), Some("changed"));
+        assert_eq!(u.text, Some(SecretText::new("changed")));
         assert_eq!(
-            s.get_entry(id_of(&d)).unwrap().text.as_deref(),
-            Some("changed")
+            s.get_entry(id_of(&d)).unwrap().text,
+            Some(SecretText::new("changed"))
         );
     }
 

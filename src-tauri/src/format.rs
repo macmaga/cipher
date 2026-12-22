@@ -180,7 +180,7 @@ fn unwrap_dek(
         return Err(VaultError::WrongPasswordOrCorrupted);
     }
     // Copy straight into the zeroizing buffer: no intermediate array on the stack.
-    let mut dek: Key = Zeroizing::new([0u8; KEY_LEN]);
+    let mut dek = crypto::empty_key();
     dek.copy_from_slice(&plain);
     Ok(dek)
 }
@@ -228,6 +228,27 @@ pub fn has_keys_of(bytes: &[u8], vault: &UnlockedVault) -> bool {
     parse(bytes).is_ok_and(|file| file.header == vault.header() && file.recovery == vault.recovery)
 }
 
+/// The readable JSON of the vault. Measured first, then written in one buffer of that size: a
+/// buffer that grows would leave unwiped copies behind.
+fn to_json(data: &VaultData) -> Result<Zeroizing<Vec<u8>>, VaultError> {
+    struct Count(usize);
+    impl std::io::Write for Count {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0 += bytes.len();
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let bad = |_| VaultError::WrongPasswordOrCorrupted;
+    let mut size = Count(0);
+    serde_json::to_writer(&mut size, data).map_err(bad)?;
+    let mut json = Zeroizing::new(Vec::with_capacity(size.0));
+    serde_json::to_writer(&mut *json, data).map_err(bad)?;
+    Ok(json)
+}
+
 /// True when the file says it has a recovery key (shown on the lock screen; not authenticated).
 pub fn file_has_recovery_key(bytes: &[u8]) -> Result<bool, VaultError> {
     Ok(parse(bytes)?.recovery.is_some())
@@ -242,9 +263,7 @@ impl UnlockedVault {
         if wrapped_dek.len() != WRAPPED_DEK_LEN {
             return Err(VaultError::WrongPasswordOrCorrupted);
         }
-        let json = Zeroizing::new(
-            serde_json::to_vec(&self.data).map_err(|_| VaultError::WrongPasswordOrCorrupted)?,
-        );
+        let json = to_json(&self.data)?;
         let nonce_data = random_bytes::<NONCE_LEN>();
 
         let mut out = Vec::with_capacity(MIN_FILE_LEN + RECOVERY_LEN + json.len());
@@ -396,7 +415,7 @@ impl UnlockedVault {
 
     #[cfg(test)]
     pub(crate) fn dek_bytes(&self) -> [u8; KEY_LEN] {
-        *self.dek
+        **self.dek
     }
 }
 
@@ -1009,5 +1028,57 @@ mod tests {
                 .len(),
             2
         );
+    }
+
+    /// A buffer that grows leaves unwiped copies of every password behind at each save.
+    #[test]
+    fn the_readable_json_is_written_in_a_buffer_of_the_right_size() {
+        let mut data = VaultData::default();
+        for i in 0..50 {
+            let text = SecretText::new(format!("note \"{i}\" \n é"));
+            data.entries
+                .push(Entry::new("t", EntryKind::SecureNote { text }, 1));
+        }
+        let json = to_json(&data).unwrap();
+        assert_eq!(json.capacity(), json.len());
+        assert_eq!(*json, serde_json::to_vec(&data).unwrap());
+    }
+
+    /// Moving a vault (into the session, out of a function) must not leave its keys on the stack.
+    #[test]
+    fn keys_stay_at_one_address_when_a_vault_moves() {
+        let vault = create_vault(b"correct horse", KdfParams::insecure_for_tests()).unwrap();
+        let before = (vault.dek.as_ptr(), vault.kek.as_ptr());
+        let moved = Some(vault);
+        let vault = moved.as_ref().unwrap();
+        assert_eq!((vault.dek.as_ptr(), vault.kek.as_ptr()), before);
+    }
+
+    #[test]
+    fn a_hostile_vault_file_never_panics_nor_opens() {
+        let mut vault = create_vault(PASSWORD, KdfParams::insecure_for_tests()).unwrap();
+        let v1 = vault.to_bytes().unwrap();
+        let key = RecoveryKey::generate();
+        vault
+            .set_recovery_key(&key, KdfParams::insecure_for_tests())
+            .unwrap();
+        let v2 = vault.to_bytes().unwrap();
+        let mut rng = crate::damage::rng();
+        for i in 0..400 {
+            for file in [&v1, &v2] {
+                let mut bad = crate::damage::damaged(&mut rng, file, &[0, 1, 0xff]);
+                if i % 2 == 0 && bad.len() >= HEADER_LEN {
+                    // A plausible header, so that the rest is read too.
+                    bad[..HEADER_LEN].copy_from_slice(&file[..HEADER_LEN]);
+                }
+                if bad == *file {
+                    continue;
+                }
+                assert!(unlock(&bad, PASSWORD).is_err());
+                assert!(recover(&bad, &key, b"next", KdfParams::insecure_for_tests()).is_err());
+                let _ = file_has_recovery_key(&bad);
+                assert!(!has_keys_of(&bad, &vault) || bad.starts_with(&file[..HEADER_LEN]));
+            }
+        }
     }
 }

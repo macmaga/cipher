@@ -3,6 +3,8 @@ pub mod admin_test;
 pub mod clipboard;
 pub mod commands;
 pub mod crypto;
+#[cfg(test)]
+mod damage;
 pub mod dto;
 pub mod email;
 pub mod files;

@@ -16,7 +16,7 @@ pub const CHECK_LEN: usize = 8;
 const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 #[derive(Clone)]
-pub struct RecoveryKey(Zeroizing<[u8; RECOVERY_KEY_LEN]>);
+pub struct RecoveryKey(Box<Zeroizing<[u8; RECOVERY_KEY_LEN]>>);
 
 impl std::fmt::Debug for RecoveryKey {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -26,7 +26,7 @@ impl std::fmt::Debug for RecoveryKey {
 
 impl RecoveryKey {
     pub fn generate() -> Self {
-        let mut key = Zeroizing::new([0u8; RECOVERY_KEY_LEN]);
+        let mut key = Box::new(Zeroizing::new([0u8; RECOVERY_KEY_LEN]));
         getrandom::fill(&mut key[..]).expect("operating system RNG unavailable");
         Self(key)
     }
@@ -65,7 +65,7 @@ impl RecoveryKey {
     /// Reads a typed or pasted key: case and separators (see `is_noise`) are ignored, `O` reads as 0, `I`/`L` as 1.
     pub fn parse(text: &str) -> Option<Self> {
         let symbols = normalize(text, TEXT_LEN)?;
-        let mut key = Zeroizing::new([0u8; RECOVERY_KEY_LEN]);
+        let mut key = Box::new(Zeroizing::new([0u8; RECOVERY_KEY_LEN]));
         for (dst, chunk) in key.chunks_mut(5).zip(symbols.chunks(8)) {
             let mut bits = 0u64;
             for symbol in chunk {
@@ -127,7 +127,7 @@ mod tests {
     use super::*;
 
     fn key(bytes: [u8; RECOVERY_KEY_LEN]) -> RecoveryKey {
-        RecoveryKey(Zeroizing::new(bytes))
+        RecoveryKey(Box::new(Zeroizing::new(bytes)))
     }
 
     #[test]

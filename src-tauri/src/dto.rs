@@ -45,7 +45,7 @@ pub struct AppInfoDto {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GeneratedDto {
-    pub password: String,
+    pub password: SecretText,
     pub entropy_bits: f64,
 }
 
@@ -91,8 +91,8 @@ pub struct HistoryStamp {
 pub struct EntryDetail {
     #[serde(flatten)]
     pub summary: EntrySummary,
-    pub notes: Option<String>,
-    pub text: Option<String>,
+    pub notes: Option<SecretText>,
+    pub text: Option<SecretText>,
     pub has_password: bool,
     pub password_history: Vec<HistoryStamp>,
 }
@@ -170,7 +170,7 @@ impl From<&Entry> for EntryDetail {
                 ..
             } => Self {
                 summary,
-                notes: Some(notes.expose().to_owned()),
+                notes: Some(notes.clone()),
                 text: None,
                 has_password: !password.expose().is_empty(),
                 password_history: password_history
@@ -183,7 +183,7 @@ impl From<&Entry> for EntryDetail {
             EntryKind::SecureNote { text } => Self {
                 summary,
                 notes: None,
-                text: Some(text.expose().to_owned()),
+                text: Some(text.clone()),
                 has_password: false,
                 password_history: Vec::new(),
             },
@@ -494,5 +494,24 @@ mod tests {
             serde_json::to_value(VaultStatus::Unlocked).unwrap(),
             "unlocked"
         );
+    }
+
+    #[test]
+    fn debug_never_shows_a_secret() {
+        let entry = Entry::new(
+            "t",
+            EntryKind::SecureNote {
+                text: SecretText::new("very secret"),
+            },
+            1,
+        );
+        let shown = format!("{:?}", EntryDetail::from(&entry));
+        let made = GeneratedDto {
+            password: SecretText::new("very secret"),
+            entropy_bits: 1.0,
+        };
+        assert!(!format!("{shown}{made:?}").contains("very secret"));
+        let sent = serde_json::to_value(EntryDetail::from(&entry)).unwrap();
+        assert_eq!(sent["text"], "very secret");
     }
 }

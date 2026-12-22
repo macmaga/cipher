@@ -32,7 +32,6 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 use uuid::Uuid;
-use zeroize::Zeroize;
 
 /// Window state persisted by the plugin: everything except visibility (the front-end shows the window)
 /// and decorations (`create_main_window` owns them).
@@ -499,18 +498,13 @@ pub async fn get_entry(
     call(&state.0, Activity::Touch, move |s| s.get_entry(id)).await
 }
 
-/// Returns a plain `String`: the IPC serialization copy cannot be zeroized (limit to be documented
-/// in `docs/SECURITY.md` in phase 10). Only called on "show" or "copy".
+/// Only called on "show". The copy made to reach the front cannot be wiped (`docs/SECURITY.md`).
 #[tauri::command]
 pub async fn reveal_password(
     state: State<'_, SessionState>,
     id: Uuid,
-) -> Result<String, SessionError> {
-    call(&state.0, Activity::Touch, move |s| {
-        let secret = s.reveal_password(id)?;
-        Ok(secret.expose().to_owned())
-    })
-    .await
+) -> Result<SecretText, SessionError> {
+    call(&state.0, Activity::Touch, move |s| s.reveal_password(id)).await
 }
 
 #[tauri::command]
@@ -580,7 +574,7 @@ async fn generate_with_activity(
     call(session, Activity::Touch, move |_| {
         let generated = generator::generate(&options)?;
         Ok(GeneratedDto {
-            password: generated.password.to_string(),
+            password: SecretText::new(generated.password.as_str()),
             entropy_bits: generated.entropy_bits,
         })
     })
@@ -619,21 +613,12 @@ fn copy_result(delay: Duration) -> CopyResult {
 fn entry_field(s: &Session, id: Uuid, field: CopyField) -> Result<SecretText, SessionError> {
     match field {
         CopyField::Password => s.reveal_password(id),
-        CopyField::Username => {
-            let mut detail = s.get_entry(id)?;
-            // `EntryDetail` also carries the notes or note text: wipe them, only the username is used.
-            if let Some(notes) = detail.notes.as_mut() {
-                notes.zeroize();
-            }
-            if let Some(text) = detail.text.as_mut() {
-                text.zeroize();
-            }
-            detail
-                .summary
-                .username
-                .map(SecretText::new)
-                .ok_or(SessionError::InvalidInput)
-        }
+        CopyField::Username => s
+            .get_entry(id)?
+            .summary
+            .username
+            .map(SecretText::new)
+            .ok_or(SessionError::InvalidInput),
     }
 }
 
@@ -925,17 +910,10 @@ pub fn url_has_credentials(url: &url::Url) -> bool {
 }
 
 /// Reads an entry's website from the vault and validates it. No url or a refused one:
-/// `InvalidInput`. The notes carried by the detail are wiped at once.
+/// `InvalidInput`.
 async fn read_entry_url(session: &Arc<Mutex<Session>>, id: Uuid) -> Result<url::Url, SessionError> {
     call(session, Activity::Touch, move |s| {
-        let mut detail = s.get_entry(id)?;
-        if let Some(notes) = detail.notes.as_mut() {
-            notes.zeroize();
-        }
-        if let Some(text) = detail.text.as_mut() {
-            text.zeroize();
-        }
-        detail
+        s.get_entry(id)?
             .summary
             .url
             .as_deref()
@@ -1285,7 +1263,7 @@ mod tests {
         let generated =
             tauri::async_runtime::block_on(generate_with_activity(&shared, random_options()))
                 .unwrap();
-        assert!(!generated.password.is_empty());
+        assert!(!generated.password.expose().is_empty());
         assert!(!acquire(&shared).unwrap().should_auto_lock(Instant::now()));
     }
 

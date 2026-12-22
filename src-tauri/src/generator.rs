@@ -185,7 +185,10 @@ fn passphrase<R: Rng + ?Sized>(
         chosen[index].push(char::from_digit(digit, 10).ok_or(SessionError::InvalidInput)?);
         entropy_bits += 10f64.log2() + (count as f64).log2();
     }
-    let mut password = Zeroizing::new(String::new());
+    // Sized first: growing would leave copies behind.
+    let size = chosen.iter().map(|word| word.len()).sum::<usize>()
+        + (count - 1) * separator.as_str().len();
+    let mut password = Zeroizing::new(String::with_capacity(size));
     for (i, word) in chosen.iter().enumerate() {
         if i > 0 {
             password.push_str(separator.as_str());
@@ -470,5 +473,20 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn a_passphrase_buffer_never_grows() {
+        for separator in [Separator::Hyphen, Separator::Space] {
+            let made = generate(&GeneratorOptions::Passphrase {
+                words: MAX_WORDS,
+                separator,
+                capitalize: true,
+                include_number: true,
+                wordlist: Wordlist::EffEnglish,
+            })
+            .unwrap();
+            assert_eq!(made.password.capacity(), made.password.len());
+        }
     }
 }

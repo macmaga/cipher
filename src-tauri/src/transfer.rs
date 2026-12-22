@@ -529,4 +529,26 @@ mod tests {
             assert_eq!(a.folder, b.folder);
         }
     }
+
+    #[test]
+    fn a_hostile_csv_never_panics() {
+        let samples = [
+            "name,url,username,password,note\nSite,https://a.example,u,\"p,\"\"q\"\"\",n\n",
+            "url,username,password,httpRealm,guid\nhttps://a.example,é,p,,{1}\n",
+            "folder,favorite,type,name,notes,fields,reprompt,login_uri,login_username,login_password,login_totp\n\
+             é,1,login,n,\"a\nb\",f: 1,0,\"https://a.example,https://b.example\",u,p,t\n,,note,n,x,,0,,,,\n",
+        ];
+        let mut rng = crate::damage::rng();
+        for _ in 0..5_000 {
+            for sample in samples {
+                let file =
+                    crate::damage::damaged(&mut rng, sample.as_bytes(), b"\",\n\r:/\xc3\xef");
+                if let Ok(parsed) = parse_csv(&file, 1) {
+                    // What is read can be compared and written again.
+                    duplicates(&parsed.entries, &parsed.entries);
+                    export_csv(&parsed.entries).unwrap();
+                }
+            }
+        }
+    }
 }

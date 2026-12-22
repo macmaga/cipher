@@ -61,8 +61,14 @@ impl KdfParams {
     }
 }
 
-/// A 32-byte secret key, wiped on drop.
-pub type Key = Zeroizing<[u8; KEY_LEN]>;
+/// A 32-byte secret key, wiped on drop. Boxed: moving it moves a pointer, where an array would be
+/// copied and leave the key on the stack.
+pub type Key = Box<Zeroizing<[u8; KEY_LEN]>>;
+
+/// Zeroes, to be filled in place.
+pub fn empty_key() -> Key {
+    Box::new(Zeroizing::new([0u8; KEY_LEN]))
+}
 
 /// `N` bytes from the operating system CSPRNG.
 ///
@@ -76,7 +82,7 @@ pub fn random_bytes<const N: usize>() -> [u8; N] {
 
 /// A fresh random key (used as the data-encryption key).
 pub fn generate_key() -> Key {
-    let mut key = Zeroizing::new([0u8; KEY_LEN]);
+    let mut key = empty_key();
     getrandom::fill(&mut key[..]).expect("operating system RNG unavailable");
     key
 }
@@ -98,10 +104,16 @@ pub fn derive_kek(
         Some(KEY_LEN),
     )
     .map_err(|_| CryptoError::Kdf)?;
-    let mut out = Zeroizing::new([0u8; KEY_LEN]);
+    let mut out = empty_key();
     // Allocate the Argon2 memory ourselves so it is wiped on drop (the crate's internal
     // allocation is freed without wiping, and its last blocks are key-equivalent).
-    let mut blocks = Zeroizing::new(vec![Block::default(); params.block_count()]);
+    let count = params.block_count();
+    let mut blocks = Zeroizing::new(Vec::new());
+    // Not enough memory is an error, not a crash: the costs may come from an imported file.
+    blocks
+        .try_reserve_exact(count)
+        .map_err(|_| CryptoError::Kdf)?;
+    blocks.resize(count, Block::default());
     Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
         .hash_password_into_with_memory(password, salt, out.as_mut_slice(), &mut blocks[..])
         .map_err(|_| CryptoError::Kdf)?;
@@ -164,7 +176,7 @@ pub fn seal(
     aad: &[u8],
     plaintext: &[u8],
 ) -> Result<Vec<u8>, CryptoError> {
-    let cipher = XChaCha20Poly1305::new(<&chacha20poly1305::Key>::from(&**key));
+    let cipher = XChaCha20Poly1305::new(<&chacha20poly1305::Key>::from(&***key));
     cipher
         .encrypt(
             &XNonce::from(*nonce),
@@ -183,7 +195,7 @@ pub fn open(
     aad: &[u8],
     ciphertext: &[u8],
 ) -> Result<Zeroizing<Vec<u8>>, CryptoError> {
-    let cipher = XChaCha20Poly1305::new(<&chacha20poly1305::Key>::from(&**key));
+    let cipher = XChaCha20Poly1305::new(<&chacha20poly1305::Key>::from(&***key));
     cipher
         .decrypt(
             &XNonce::from(*nonce),
@@ -205,7 +217,7 @@ mod tests {
     const SALT: [u8; SALT_LEN] = [0x01; SALT_LEN];
 
     fn test_key(byte: u8) -> Key {
-        Zeroizing::new([byte; KEY_LEN])
+        Box::new(Zeroizing::new([byte; KEY_LEN]))
     }
 
     #[test]
@@ -250,19 +262,19 @@ mod tests {
             p_cost: 1,
         };
         let kek = derive_kek(PASSWORD, &SALT, params).unwrap();
-        assert_eq!(*kek, reference(Algorithm::Argon2id, Version::V0x13));
-        assert_ne!(*kek, reference(Algorithm::Argon2i, Version::V0x13));
-        assert_ne!(*kek, reference(Algorithm::Argon2d, Version::V0x13));
-        assert_ne!(*kek, reference(Algorithm::Argon2id, Version::V0x10));
+        assert_eq!(**kek, reference(Algorithm::Argon2id, Version::V0x13));
+        assert_ne!(**kek, reference(Algorithm::Argon2i, Version::V0x13));
+        assert_ne!(**kek, reference(Algorithm::Argon2d, Version::V0x13));
+        assert_ne!(**kek, reference(Algorithm::Argon2id, Version::V0x10));
         let swapped = KdfParams {
             t_cost: 1,
             p_cost: 2,
             ..params
         };
-        assert_ne!(*kek, *derive_kek(PASSWORD, &SALT, swapped).unwrap());
+        assert_ne!(**kek, **derive_kek(PASSWORD, &SALT, swapped).unwrap());
         // Hard-coded known answer, self-computed with the argon2 crate (NOT the RFC 9106 vector).
         assert_eq!(
-            hex(&*kek),
+            hex(&kek[..]),
             "346584a288d76173b21b570317a74d7864ac13edf5c824760e0af747408dddf3"
         );
     }
