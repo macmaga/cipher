@@ -186,7 +186,7 @@ impl Session {
                 self.vault = Some(vault);
                 self.last_activity = now;
                 self.throttle.reset();
-                self.email.end_reset();
+                self.email.end_reset(&self.dir);
                 Ok(())
             }
             Err(e) => {
@@ -417,7 +417,7 @@ impl Session {
             vault.reencrypt_backup_with_recovery(old, &key)
         })?;
         self.throttle.reset();
-        self.email.end_reset();
+        self.email.end_reset(&self.dir);
         self.vault = Some(vault);
         self.recovery_grant = true;
         self.last_activity = now;
@@ -447,6 +447,11 @@ impl Session {
         self.email.forget();
     }
 
+    #[cfg(feature = "admin-test")]
+    pub fn age_outage(&mut self) -> Result<(), SessionError> {
+        self.email.age_outage(&self.dir)
+    }
+
     /// State of the email part, after asking the service about the pending link.
     pub fn email_status(&mut self, now: Instant) -> Result<EmailStatus, SessionError> {
         self.email.refresh(&self.dir, now)
@@ -468,16 +473,11 @@ impl Session {
     }
 
     /// Password forgotten: emails a link to the registered address.
-    pub fn send_reset_email(&mut self, now: Instant) -> Result<(), SessionError> {
+    pub fn send_reset_email(&mut self, now: Instant, wall_ms: i64) -> Result<(), SessionError> {
         if self.status() != VaultStatus::Locked {
             return Err(SessionError::InvalidInput);
         }
-        let address = self
-            .email
-            .address()
-            .ok_or(SessionError::EmailUnavailable)?
-            .to_string();
-        self.email.send(Purpose::Reset, &address, now)
+        self.email.send_reset(&self.dir, now, wall_ms)
     }
 
     /// The unlocked vault, or `Locked`. Shared by the entry operations.
@@ -1850,7 +1850,7 @@ mod tests {
             Err(SessionError::EmailLinkRequired)
         ));
         let later = now + email::RESEND_DELAY;
-        s.send_reset_email(later).unwrap();
+        s.send_reset_email(later, 0).unwrap();
         assert!(s.recover(&key, &next, later).is_err(), "sent, not opened");
         service.answer(LinkState::Confirmed);
         assert!(s.email_status(later).unwrap().reset_confirmed);
@@ -1876,7 +1876,7 @@ mod tests {
         let (mut s, _key, service) = with_email(&dir, now);
         s.lock();
         let later = now + email::RESEND_DELAY;
-        s.send_reset_email(later).unwrap();
+        s.send_reset_email(later, 0).unwrap();
         s.unlock(&pw("correct horse"), later).unwrap();
         service.answer(LinkState::Confirmed);
         s.lock();
@@ -1921,7 +1921,7 @@ mod tests {
         let (mut s, _key, _service) = with_email(&dir, now);
         let later = now + email::RESEND_DELAY;
         assert!(matches!(
-            s.send_reset_email(later),
+            s.send_reset_email(later, 0),
             Err(SessionError::InvalidInput)
         ));
         s.lock();
@@ -1942,5 +1942,46 @@ mod tests {
         assert!(!dir.path().join("email.json").exists());
         s.create(&pw("correct horse"), now).unwrap();
         assert_eq!(s.email_status(now).unwrap().address, None);
+    }
+
+    #[test]
+    fn after_a_day_of_outage_the_key_alone_resets_and_nothing_else_does() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = Instant::now();
+        let (mut s, key, service) = with_email(&dir, now);
+        s.lock();
+        service.0.lock().unwrap().down = true;
+        let later = now + email::RESEND_DELAY;
+        let next = pw("another horse");
+        assert!(s.send_reset_email(later, 0).is_err());
+        assert!(matches!(
+            s.recover(&key, &next, later),
+            Err(SessionError::EmailLinkRequired)
+        ));
+        assert!(s.send_reset_email(later, email::OUTAGE_DELAY_MS).is_err());
+        let other = RecoveryKey::generate().to_text();
+        assert!(matches!(
+            s.recover(&other, &next, later),
+            Err(SessionError::WrongRecoveryKey)
+        ));
+        let later = later + Duration::from_secs(60);
+        s.recover(&key, &next, later).unwrap();
+        assert!(!s.email_status(later).unwrap().key_alone);
+    }
+
+    #[test]
+    fn unlocking_ends_the_wait_of_an_outage() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = Instant::now();
+        let (mut s, _key, service) = with_email(&dir, now);
+        s.lock();
+        service.0.lock().unwrap().down = true;
+        let later = now + email::RESEND_DELAY;
+        assert!(s.send_reset_email(later, 0).is_err());
+        assert!(s.email_status(later).unwrap().key_alone_at.is_some());
+        s.unlock(&pw("correct horse"), later).unwrap();
+        s.lock();
+        assert!(s.send_reset_email(later, email::OUTAGE_DELAY_MS).is_err());
+        assert!(!s.email_status(later).unwrap().key_alone);
     }
 }

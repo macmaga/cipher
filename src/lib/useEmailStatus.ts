@@ -15,7 +15,15 @@ export function useEmailStatus() {
       client.emailStatus().then(setStatus, () => {
         // Unreadable: offer nothing about emails. Rust still refuses a reset without the link.
         setStatus(
-          (s) => s ?? { available: false, address: null, pending: null, resetConfirmed: false },
+          (s) =>
+            s ?? {
+              available: false,
+              address: null,
+              pending: null,
+              resetConfirmed: false,
+              keyAlone: false,
+              keyAloneAt: null,
+            },
         );
       }),
     [client],

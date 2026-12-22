@@ -31,6 +31,9 @@ export const s = {
   mailOpen: "Ouvrir le lien",
   mailExpire: "Faire expirer les liens",
   mailDown: "Simuler une panne d’envoi",
+  ageOutage: "Avancer la panne de 24 h",
+  noOutage:
+    "Aucune panne en cours : cochez « Simuler une panne d’envoi », puis demandez un lien avec « Mot de passe oublié ? ».",
   errors: "Erreurs possibles",
   showErrors: "Afficher les erreurs",
   page: {

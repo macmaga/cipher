@@ -76,9 +76,26 @@ describe("ForgotPassword with an email address", () => {
       address: "m…@exemple.com",
       pending: null,
       resetConfirmed: false,
+      keyAlone: false,
+      keyAloneAt: null,
     });
     await user.click(screen.getByRole("button", { name: "Réinitialiser le mot de passe" }));
     expect(await screen.findByRole("button", { name: "Envoyer le lien" })).toBeInTheDocument();
+  });
+
+  it("an_outage_says_when_the_key_alone_will_do_then_asks_for_it", async () => {
+    const { email, user } = await setup("m…@exemple.com");
+    const send = await screen.findByRole("button", { name: "Envoyer le lien" });
+    email.failNext({ keyAlone: false, keyAloneAt: new Date(2030, 0, 2, 9, 5).getTime() });
+    await user.click(send);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Envoi impossible");
+    expect(screen.getByText(/2 janvier 2030/)).toHaveTextContent("09:05");
+    expect(screen.queryByLabelText("Clé de récupération")).toBeNull();
+
+    email.failNext({ keyAlone: true, keyAloneAt: 0 });
+    await user.click(send);
+    expect(await screen.findByLabelText("Clé de récupération")).toBeInTheDocument();
+    expect(screen.getByText(/votre clé suffit/)).toBeInTheDocument();
   });
 
   it("without_the_key_an_empty_vault_stays_possible", async () => {

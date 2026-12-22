@@ -29,7 +29,8 @@
             "allow-admin-mailbox",
             "allow-admin-open-link",
             "allow-admin-expire-links",
-            "allow-admin-mail-down"
+            "allow-admin-mail-down",
+            "allow-admin-age-outage"
           ]
         }
       ]

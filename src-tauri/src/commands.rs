@@ -449,7 +449,7 @@ pub async fn send_verification_email(
 #[tauri::command]
 pub async fn send_reset_email(state: State<'_, SessionState>) -> Result<(), SessionError> {
     call(&state.0, Activity::Passive, |s| {
-        s.send_reset_email(Instant::now())
+        s.send_reset_email(Instant::now(), now_millis())
     })
     .await
 }

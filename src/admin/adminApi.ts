@@ -25,6 +25,8 @@ export const adminApi = {
     invoke<LinkPage>("admin_open_link", { link, confirm }),
   expireLinks: () => invoke<void>("admin_expire_links"),
   mailDown: (down: boolean) => invoke<void>("admin_mail_down", { down }),
+  /** Skips the day before the key alone is accepted. Refused when no outage was met. */
+  ageOutage: () => invoke<void>("admin_age_outage"),
 };
 
 export type AdminApi = typeof adminApi;

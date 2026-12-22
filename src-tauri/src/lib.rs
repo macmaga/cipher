@@ -115,7 +115,9 @@ pub fn run() {
             #[cfg(feature = "admin-test")]
             admin_test::admin_expire_links,
             #[cfg(feature = "admin-test")]
-            admin_test::admin_mail_down
+            admin_test::admin_mail_down,
+            #[cfg(feature = "admin-test")]
+            admin_test::admin_age_outage
         ])
         .setup(|app| {
             let prefs = preferences::load(&preferences::preferences_path(app.handle()));

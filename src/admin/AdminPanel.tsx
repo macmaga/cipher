@@ -2,8 +2,8 @@ import { useRef, useState } from "react";
 import { KeyRound, TriangleAlert } from "lucide-react";
 import { Button } from "../components/ui/Button";
 import { useDialogFocus } from "../components/ui/useDialogFocus";
-import type { ApiError } from "../lib/api";
 import { useClient } from "../lib/ClientContext";
+import { isApiError, type ApiError } from "../lib/api";
 import { errorMessage } from "../lib/errors";
 import onboarding from "../screens/Onboarding.module.css";
 import type { AdminApi, LinkPage, Mail } from "./adminApi";
@@ -56,6 +56,14 @@ export function AdminPanel({ api, restart }: AdminPanelProps) {
       await api.autoLock();
       setOpen(false);
     });
+
+  const ageOutage = () =>
+    void run(() =>
+      api.ageOutage().catch((e: unknown) => {
+        if (!isApiError(e) || e.code !== "invalid_input") throw e;
+        setError(s.noOutage);
+      }),
+    );
 
   const readMails = () => run(async () => setMails(await api.mailbox()));
 
@@ -161,6 +169,9 @@ export function AdminPanel({ api, restart }: AdminPanelProps) {
               />
               {s.mailDown}
             </label>
+            <Button variant="secondary" disabled={busy} onClick={ageOutage}>
+              {s.ageOutage}
+            </Button>
           </div>
           {mails.length === 0 ? <p className={styles.hint}>{s.mailEmpty}</p> : null}
           {mails.map((mail) => (

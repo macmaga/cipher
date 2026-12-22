@@ -15,6 +15,7 @@ const MARKERS = [
   ["admin_open_link", "src/admin/adminApi.ts"],
   ["admin_expire_links", "src/admin/adminApi.ts"],
   ["admin_mail_down", "src/admin/adminApi.ts"],
+  ["admin_age_outage", "src/admin/adminApi.ts"],
   ["cipher.test", "src-tauri/src/admin_test/fake_mail.rs"],
   ["Admin / Test", "src/admin/strings.ts"],
   ["identifiants.txt", "src-tauri/src/admin_test.rs"],

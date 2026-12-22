@@ -56,6 +56,7 @@ const ADMIN_COMMANDS: &[&str] = &[
     "admin_open_link",
     "admin_expire_links",
     "admin_mail_down",
+    "admin_age_outage",
 ];
 
 /// tauri-build keeps the permissions of a previous build: a normal build must not inherit those

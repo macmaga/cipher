@@ -401,6 +401,16 @@ pub fn admin_mail_down(mail: State<'_, FakeMail>, down: bool) {
     mail.set_down(down);
 }
 
+/// Skips the day an outage must last before the recovery key alone is accepted.
+#[tauri::command]
+pub async fn admin_age_outage(state: State<'_, SessionState>) -> Result<(), SessionError> {
+    run(&state, |s| {
+        ensure_test_vault(s.dir())?;
+        s.age_outage()
+    })
+    .await
+}
+
 /// Opens the credentials file in the default text editor (path fixed in Rust).
 #[tauri::command]
 pub async fn admin_open_credentials(app: AppHandle) -> Result<(), SessionError> {
@@ -596,7 +606,16 @@ mod tests {
             Err(SessionError::EmailLinkRequired)
         ));
         let now = now + Duration::from_secs(60);
-        s.send_reset_email(now).unwrap();
+        // An outage, made a day older by the panel.
+        assert!(s.age_outage().is_err(), "no outage yet");
+        mail.set_down(true);
+        assert!(s.send_reset_email(now, 0).is_err());
+        s.age_outage().unwrap();
+        assert!(s.send_reset_email(now, 0).is_err());
+        assert!(s.email_status(now).unwrap().key_alone);
+        mail.set_down(false);
+        s.send_reset_email(now, 0).unwrap();
+        assert!(!s.email_status(now).unwrap().key_alone);
         mail.open(&mail.mailbox()[0].link, true, now);
         s.email_status(now).unwrap();
         s.recover(&key, &next, now).unwrap();

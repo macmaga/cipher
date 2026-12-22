@@ -96,6 +96,8 @@
     "later": "Plus tard",
     "resetIntro": "Étape 1 sur 2 : recevez un lien à {address}, puis ouvrez-le. La clé de récupération sera demandée ensuite.",
     "resetConfirmed": "Lien confirmé. Étape 2 sur 2 : votre clé de récupération.",
+    "outage": "Le service d’email ne répond pas. Réessayez plus tard. S’il ne répond toujours pas après le {date}, votre clé de récupération suffira.",
+    "keyAlone": "Le service d’email ne répond pas depuis plus de 24 h : cette fois, votre clé suffit.",
     "registered": "Adresse vérifiée : {address}",
     "none": "Aucune adresse vérifiée.",
     "bannerText": "Ajoutez une adresse email pour pouvoir réinitialiser un mot de passe maître oublié.",

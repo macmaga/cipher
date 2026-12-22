@@ -94,7 +94,9 @@ propre coffre. Propriétaire : Macmaga (francophone).
   cryptographique. Envoi par le trait `LinkService` ; **seul le mode de test en a un** : dans la
   version finale `email_status` répond `available: false`, l'interface ne montre rien et il n'y a
   aucun réseau. Adresse dans `email.json` (à côté du coffre, masquée pour le front, déplacée avec
-  l'archive) ; demandes en mémoire seulement. Commandes : `email_status` (sondée toutes les 2 s,
+  l'archive) ; demandes en mémoire seulement. Service en panne : la première demande échouée date la
+  panne (`outage_since`, même fichier) ; un nouvel échec au moins 24 h plus tard autorise la clé
+  seule pendant 15 min (`keyAlone`, `keyAloneAt`). Commandes : `email_status` (sondée toutes les 2 s,
   passive), `send_verification_email` (mot de passe maître exigé pour remplacer une adresse),
   `send_reset_email`. Front : `useEmailStatus`, `EmailSetup`, `EmailCard`, `ForgotPassword`.
 - Barre de titre : 32 px (`--titlebar-height`), boutons `WindowButtons` au choix
@@ -127,7 +129,7 @@ propre coffre. Propriétaire : Macmaga (francophone).
 - Exception i18n : textes dans `src/admin/strings.ts`, car `fr.json` part dans la version finale.
 - Emails : `admin_test/fake_mail.rs` joue le serveur **et** la boîte de réception, en mémoire, sans
   réseau. Le panneau montre les emails, ouvre leur lien (fausse page web avec « Confirmer »), peut
-  faire expirer les liens et simuler une panne.
+  faire expirer les liens, simuler une panne et l'avancer de 24 h.
 
 ## Règles de sécurité NON NÉGOCIABLES
 

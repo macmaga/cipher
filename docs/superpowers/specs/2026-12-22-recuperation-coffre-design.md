@@ -76,9 +76,12 @@ Un nom de domaine, un compte Resend (expéditeur `no-reply@<domaine>`) et un com
 
 ### À trancher par le propriétaire avant la partie B
 
-- **Serveur en panne ou domaine non renouvelé** : par défaut, conforme à la demande (« le lien ET la
-  clé »), un coffre avec email ne se réinitialise plus dans l'app. Alternative : clé seule acceptée
-  après un délai.
+- **Serveur en panne ou domaine non renouvelé** : tranché le 2026-12-22, **clé seule après 24 h**.
+  La première demande qui échoue date la panne (`outage_since` dans `email.json`, gardé après une
+  fermeture). Un nouvel échec au moins 24 h plus tard autorise la clé seule pendant 15 minutes. Un
+  envoi réussi, un déverrouillage ou une réinitialisation remet l'attente à zéro. La date suit
+  l'horloge de l'ordinateur : l'avancer raccourcit l'attente, ce qui est accepté, car le lien n'est
+  pas une protection du coffre. La clé reste toujours obligatoire.
 - **Création sans Internet** : par défaut, l'email peut être ajouté plus tard ; la clé reste
   obligatoire.
 
@@ -97,7 +100,8 @@ Reste à faire, une fois le domaine et les comptes choisis :
 2. Un `LinkService` HTTPS en Rust. **Ne pas** faire la requête en tenant le verrou de la session
    (comme aujourd'hui avec le faux service, instantané) : préparer, libérer, envoyer, appliquer.
 3. Une seule adresse de serveur, fixée dans le code ; mettre à jour la règle « zéro réseau ».
-4. Décider du cas « serveur en panne » (voir plus haut), avant d'activer l'exigence du lien.
+4. Le `LinkService` doit répondre `EmailUnavailable` seulement si le serveur ne répond pas ou ne
+   peut pas envoyer : c'est ce qui date une panne. Une limite de débit doit donner une autre erreur.
 
 ## Hors périmètre
 

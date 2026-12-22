@@ -112,6 +112,10 @@ export interface EmailStatus {
   pending: { purpose: "verify" | "reset"; address: string; expired: boolean } | null;
   /** A reset link was opened: the recovery key may now be used. */
   resetConfirmed: boolean;
+  /** The service has been failing for a day: the recovery key alone may now be used. */
+  keyAlone: boolean;
+  /** During an outage: when a new failure will allow the key alone (Unix ms). */
+  keyAloneAt: number | null;
 }
 /** Also applies a link opened since the last call. */
 export const emailStatus = () => invoke<EmailStatus>("email_status");

@@ -31,6 +31,7 @@ async function setup() {
     ),
     expireLinks: vi.fn().mockResolvedValue(undefined),
     mailDown: vi.fn().mockResolvedValue(undefined),
+    ageOutage: vi.fn().mockResolvedValue(undefined),
   };
   const api: AdminApi = spies;
   const restart = vi.fn();
@@ -117,5 +118,10 @@ describe("AdminPanel", () => {
     expect(spies.expireLinks).toHaveBeenCalledTimes(1);
     await userEvent.click(screen.getByRole("checkbox", { name: "Simuler une panne d’envoi" }));
     expect(spies.mailDown).toHaveBeenCalledWith(true);
+    await click("Avancer la panne de 24 h");
+    expect(spies.ageOutage).toHaveBeenCalledTimes(1);
+    spies.ageOutage.mockRejectedValue({ code: "invalid_input", message: "Données invalides" });
+    await click("Avancer la panne de 24 h");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Aucune panne en cours");
   });
 });

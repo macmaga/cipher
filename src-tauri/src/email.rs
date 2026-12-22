@@ -22,6 +22,8 @@ use zeroize::Zeroizing;
 pub const LINK_LIFETIME: Duration = Duration::from_secs(15 * 60);
 /// Pause between two emails.
 pub const RESEND_DELAY: Duration = Duration::from_secs(30);
+/// Once the service has been failing for this long, the recovery key alone is accepted.
+pub const OUTAGE_DELAY_MS: i64 = 24 * 60 * 60 * 1000;
 const MAX_ADDRESS_LEN: usize = 254;
 
 pub type SecretBytes = Zeroizing<[u8; 32]>;
@@ -96,6 +98,8 @@ fn masked(address: &str) -> String {
 #[derive(Serialize, Deserialize)]
 struct Saved {
     address: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    outage_since: Option<i64>,
 }
 
 /// State shown by the front. Addresses are masked.
@@ -108,6 +112,10 @@ pub struct EmailStatus {
     pub pending: Option<PendingLink>,
     /// A reset link was opened: the recovery key may now be used.
     pub reset_confirmed: bool,
+    /// The service has been failing for a day: the recovery key alone may now be used.
+    pub key_alone: bool,
+    /// During an outage: when a new failure will allow the key alone (Unix ms).
+    pub key_alone_at: Option<i64>,
 }
 
 #[derive(Serialize, Clone, PartialEq, Eq, Debug)]
@@ -134,16 +142,20 @@ pub struct EmailGate {
     pending: Option<Pending>,
     last_sent: Option<Instant>,
     reset_confirmed: Option<Instant>,
+    /// First failure of the current outage (Unix ms), kept on disk with the address.
+    outage_since: Option<i64>,
+    /// Last failure that came at least a day after the first one.
+    key_alone: Option<Instant>,
 }
 
 impl EmailGate {
     pub fn load(dir: &Path) -> Self {
-        let address = fs::read(dir.join(EMAIL_FILE))
+        let saved = fs::read(dir.join(EMAIL_FILE))
             .ok()
-            .and_then(|bytes| serde_json::from_slice::<Saved>(&bytes).ok())
-            .and_then(|saved| valid_address(&saved.address).ok());
+            .and_then(|bytes| serde_json::from_slice::<Saved>(&bytes).ok());
         Self {
-            address,
+            outage_since: saved.as_ref().and_then(|saved| saved.outage_since),
+            address: saved.and_then(|saved| valid_address(&saved.address).ok()),
             ..Self::default()
         }
     }
@@ -194,6 +206,60 @@ impl EmailGate {
         Ok(())
     }
 
+    /// Sends a reset link to the registered address. Failures are dated: after a day of them, the
+    /// next one allows the key alone, or a dead service would lock the owner out for good. The wait
+    /// follows the computer's clock; like the link, it is a step, not a protection of the data.
+    pub fn send_reset(
+        &mut self,
+        dir: &Path,
+        now: Instant,
+        wall_ms: i64,
+    ) -> Result<(), SessionError> {
+        let address = self
+            .address()
+            .ok_or(SessionError::EmailUnavailable)?
+            .to_string();
+        let result = self.send(Purpose::Reset, &address, now);
+        match result {
+            Ok(()) => self.end_outage(dir),
+            Err(SessionError::EmailUnavailable) => {
+                let known = self.outage_since.filter(|since| *since <= wall_ms);
+                let since = known.unwrap_or(wall_ms);
+                self.outage_since = Some(since);
+                if wall_ms - since >= OUTAGE_DELAY_MS {
+                    self.key_alone = Some(now);
+                }
+                if known.is_none() {
+                    save(dir, &address, Some(since))?;
+                }
+            }
+            Err(_) => {}
+        }
+        result
+    }
+
+    /// Best effort on disk: a date left there only shortens the wait of a later outage.
+    fn end_outage(&mut self, dir: &Path) {
+        self.key_alone = None;
+        if self.outage_since.take().is_some()
+            && let Some(address) = &self.address
+        {
+            let _ = save(dir, address, None);
+        }
+    }
+
+    /// Test mode: as if the current outage had started a day earlier.
+    #[cfg(feature = "admin-test")]
+    pub fn age_outage(&mut self, dir: &Path) -> Result<(), SessionError> {
+        let (Some(address), Some(since)) = (&self.address, self.outage_since) else {
+            return Err(SessionError::InvalidInput);
+        };
+        let since = since - OUTAGE_DELAY_MS;
+        save(dir, address, Some(since))?;
+        self.outage_since = Some(since);
+        Ok(())
+    }
+
     /// Asks the service about the pending link and applies a confirmation.
     pub fn refresh(&mut self, dir: &Path, now: Instant) -> Result<EmailStatus, SessionError> {
         if let (Some(service), Some(pending)) = (self.service.as_mut(), self.pending.as_mut())
@@ -203,8 +269,9 @@ impl EmailGate {
             match service.state(&pending.secret, now) {
                 LinkState::Confirmed => {
                     if pending.purpose == Purpose::Verify {
-                        save(dir, &pending.address)?;
+                        save(dir, &pending.address, None)?;
                         self.address = Some(pending.address.clone());
+                        self.outage_since = None;
                     } else {
                         self.reset_confirmed = Some(now);
                     }
@@ -222,27 +289,32 @@ impl EmailGate {
                 address: masked(&p.address),
                 expired: p.expired,
             }),
-            reset_confirmed: self.reset_allowed(now),
+            reset_confirmed: recent(self.reset_confirmed, now),
+            key_alone: recent(self.key_alone, now),
+            key_alone_at: self
+                .address()
+                .and(self.outage_since)
+                .map(|since| since + OUTAGE_DELAY_MS),
         })
     }
 
-    /// True when a reset link was opened less than 15 minutes ago.
-    fn reset_allowed(&self, now: Instant) -> bool {
-        self.reset_confirmed
-            .is_some_and(|at| now.saturating_duration_since(at) < LINK_LIFETIME)
-    }
-
-    /// Refuses a reset while a registered address has not confirmed it.
+    /// Refuses a reset while a registered address has not confirmed it, unless the service has been
+    /// failing for a day.
     pub fn check_reset(&self, now: Instant) -> Result<(), SessionError> {
-        if self.address().is_none() || self.reset_allowed(now) {
+        if self.address().is_none()
+            || recent(self.reset_confirmed, now)
+            || recent(self.key_alone, now)
+        {
             Ok(())
         } else {
             Err(SessionError::EmailLinkRequired)
         }
     }
 
-    /// After an unlock or a reset, the confirmation (or its pending link) is spent.
-    pub fn end_reset(&mut self) {
+    /// After an unlock or a reset, the confirmation (or its pending link, or the wait of an outage)
+    /// is spent.
+    pub fn end_reset(&mut self, dir: &Path) {
+        self.end_outage(dir);
         self.reset_confirmed = None;
         if self
             .pending
@@ -258,12 +330,20 @@ impl EmailGate {
         self.address = None;
         self.pending = None;
         self.reset_confirmed = None;
+        self.outage_since = None;
+        self.key_alone = None;
     }
 }
 
-fn save(dir: &Path, address: &str) -> Result<(), SessionError> {
+/// True for a permission given less than 15 minutes ago.
+fn recent(given: Option<Instant>, now: Instant) -> bool {
+    given.is_some_and(|at| now.saturating_duration_since(at) < LINK_LIFETIME)
+}
+
+fn save(dir: &Path, address: &str, outage_since: Option<i64>) -> Result<(), SessionError> {
     let saved = Saved {
         address: address.to_string(),
+        outage_since,
     };
     let bytes = serde_json::to_vec(&saved).map_err(|_| SessionError::SaveFailed)?;
     storage::write_file_atomic(&dir.join(EMAIL_FILE), &bytes).map_err(|_| SessionError::SaveFailed)
@@ -415,7 +495,7 @@ mod tests {
         assert!(g.refresh(dir.path(), now).unwrap().reset_confirmed);
         g.check_reset(now).unwrap();
         assert!(g.check_reset(now + LINK_LIFETIME).is_err());
-        g.end_reset();
+        g.end_reset(dir.path());
         assert!(g.check_reset(now).is_err());
     }
 
@@ -448,7 +528,7 @@ mod tests {
     #[test]
     fn without_a_service_nothing_is_offered_nor_required() {
         let dir = tempfile::tempdir().unwrap();
-        save(dir.path(), "a@b.fr").unwrap();
+        save(dir.path(), "a@b.fr", None).unwrap();
         let mut g = EmailGate::load(dir.path());
         let now = Instant::now();
         let status = g.refresh(dir.path(), now).unwrap();
@@ -473,5 +553,82 @@ mod tests {
             fs::write(dir.path().join(EMAIL_FILE), text).unwrap();
             assert_eq!(gate(dir.path()).0.address(), None, "{text}");
         }
+    }
+
+    const WALL: i64 = 1_800_000_000_000;
+
+    fn outage(dir: &Path) -> (EmailGate, Scripted) {
+        save(dir, "a@b.fr", None).unwrap();
+        let (g, service) = gate(dir);
+        service.0.lock().unwrap().down = true;
+        (g, service)
+    }
+
+    #[test]
+    fn a_day_of_outage_allows_the_key_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = Instant::now();
+        let (mut g, _service) = outage(dir.path());
+        assert!(g.send_reset(dir.path(), now, WALL).is_err());
+        assert!(g.check_reset(now).is_err());
+        let status = g.refresh(dir.path(), now).unwrap();
+        assert_eq!(status.key_alone_at, Some(WALL + OUTAGE_DELAY_MS));
+        assert!(!status.key_alone);
+
+        // The wait survives a restart, and other failures do not start it again.
+        let (mut g, service) = gate(dir.path());
+        service.0.lock().unwrap().down = true;
+        assert!(
+            g.send_reset(dir.path(), now, WALL + OUTAGE_DELAY_MS - 1)
+                .is_err()
+        );
+        assert!(g.check_reset(now).is_err());
+        // Waiting is not enough: the service must still be failing.
+        let (mut g, service) = gate(dir.path());
+        service.0.lock().unwrap().down = true;
+        assert!(g.check_reset(now).is_err());
+        assert!(
+            g.send_reset(dir.path(), now, WALL + OUTAGE_DELAY_MS)
+                .is_err()
+        );
+        g.check_reset(now).unwrap();
+        let status = g.refresh(dir.path(), now).unwrap();
+        assert!(status.key_alone && !status.reset_confirmed);
+        assert!(g.check_reset(now + LINK_LIFETIME).is_err());
+        g.end_reset(dir.path());
+        assert!(g.check_reset(now).is_err());
+        assert_eq!(gate(dir.path()).0.outage_since, None);
+        assert_eq!(gate(dir.path()).0.address(), Some("a@b.fr"));
+    }
+
+    #[test]
+    fn a_service_that_answers_again_ends_the_outage() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = Instant::now();
+        let (mut g, service) = outage(dir.path());
+        assert!(g.send_reset(dir.path(), now, WALL).is_err());
+        let later = WALL + OUTAGE_DELAY_MS;
+        assert!(g.send_reset(dir.path(), now, later).is_err());
+        service.0.lock().unwrap().down = false;
+        g.send_reset(dir.path(), now, later).unwrap();
+        assert!(g.check_reset(now).is_err(), "the link is required again");
+        assert_eq!(g.refresh(dir.path(), now).unwrap().key_alone_at, None);
+        // The pause between two emails is no outage.
+        assert!(matches!(
+            g.send_reset(dir.path(), now, later),
+            Err(SessionError::TooManyAttempts { .. })
+        ));
+        assert_eq!(gate(dir.path()).0.outage_since, None);
+    }
+
+    #[test]
+    fn a_clock_set_back_starts_the_wait_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = Instant::now();
+        let (mut g, _service) = outage(dir.path());
+        assert!(g.send_reset(dir.path(), now, WALL).is_err());
+        assert!(g.send_reset(dir.path(), now, WALL - 5).is_err());
+        let status = g.refresh(dir.path(), now).unwrap();
+        assert_eq!(status.key_alone_at, Some(WALL - 5 + OUTAGE_DELAY_MS));
     }
 }

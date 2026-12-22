@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { KeyRound, TriangleAlert } from "lucide-react";
-import { format, t } from "../i18n";
+import { format, intlLocale, t } from "../i18n";
 import { useClient } from "../lib/ClientContext";
 import { isApiError, type EmailStatus } from "../lib/api";
 import { errorMessage } from "../lib/errors";
@@ -33,7 +33,8 @@ export function ForgotPassword({ onBack, onLocked, onDone }: ForgotPasswordProps
   const [resetting, setResetting] = useState(false);
   const wasReset = useRef(false);
   const { status: email, refresh: refreshEmail } = useEmailStatus();
-  const needsLink = email !== null && email.address !== null && !email.resetConfirmed;
+  const needsLink =
+    email !== null && email.address !== null && !email.resetConfirmed && !email.keyAlone;
 
   useEffect(() => {
     let alive = true;
@@ -87,9 +88,9 @@ export function ForgotPassword({ onBack, onLocked, onDone }: ForgotPasswordProps
         ) : (
           <>
             {needsLink ? null : <p className={onboarding.subtitle}>{t.forgot.subtitle}</p>}
-            {email?.resetConfirmed ? (
+            {email?.resetConfirmed || email?.keyAlone ? (
               <p role="status" className={styles.kept}>
-                {t.email.resetConfirmed}
+                {email.resetConfirmed ? t.email.resetConfirmed : t.email.keyAlone}
               </p>
             ) : null}
             {available && email !== null && needsLink ? (
@@ -130,6 +131,9 @@ export function ForgotPassword({ onBack, onLocked, onDone }: ForgotPasswordProps
   );
 }
 
+const dateTime = (ms: number) =>
+  new Intl.DateTimeFormat(intlLocale(), { dateStyle: "long", timeStyle: "short" }).format(ms);
+
 /** First step when an address is registered: the emailed link. */
 function LinkStep({ status, refresh }: { status: EmailStatus; refresh: () => Promise<void> }) {
   const client = useClient();
@@ -138,15 +142,19 @@ function LinkStep({ status, refresh }: { status: EmailStatus; refresh: () => Pro
   const link = status.pending?.purpose === "reset" ? status.pending : null;
   const text =
     link === null ? t.email.resetIntro : link.expired ? t.email.expired : t.email.waiting;
+  const { keyAloneAt } = status;
 
   async function send() {
     setPending(true);
     setError(null);
     try {
       await client.sendResetEmail();
-      await refresh();
     } catch (err) {
       setError(errorMessage(err));
+    }
+    try {
+      // After a failure too: a long outage leads to the key alone.
+      await refresh();
     } finally {
       setPending(false);
     }
@@ -155,7 +163,9 @@ function LinkStep({ status, refresh }: { status: EmailStatus; refresh: () => Pro
   return (
     <>
       <p role="status" className={onboarding.subtitle}>
-        {format(text, { address: status.address ?? "" })}
+        {keyAloneAt !== null
+          ? format(t.email.outage, { date: dateTime(keyAloneAt) })
+          : format(text, { address: status.address ?? "" })}
       </p>
       {error !== null ? (
         <p role="alert" className={onboarding.error}>

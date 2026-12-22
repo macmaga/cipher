@@ -332,7 +332,14 @@ export function createDemoClient(options: DemoOptions = {}): ApiClient {
       }),
     // Like a release: no email service.
     emailStatus: () =>
-      call(() => ({ available: false, address: null, pending: null, resetConfirmed: false })),
+      call(() => ({
+        available: false,
+        address: null,
+        pending: null,
+        resetConfirmed: false,
+        keyAlone: false,
+        keyAloneAt: null,
+      })),
     sendVerificationEmail: () => call(() => fail("email_unavailable")),
     sendResetEmail: () => call(() => fail("email_unavailable")),
     // Approximation: the demo has no backups, so this only re-locks an existing vault.
