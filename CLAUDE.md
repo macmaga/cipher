@@ -71,6 +71,17 @@ propre coffre. Propriétaire : Macmaga (francophone).
   et `restart_app`), `app_info` (nom, version), `vault_location`, `open_vault_folder` et
   `open_source_page` (chemin / URL `https://github.com/macmaga/cipher` fixés en Rust, aucune
   permission `opener:*` pour le JS), `close_main_window` (bouton rouge).
+- `recovery` : clé de récupération (160 bits, base32 de Crockford, 8 groupes de 4). Le format de
+  coffre **v2** (`format.rs`) enveloppe la DEK une seconde fois avec elle ; sans clé, le fichier
+  reste en v1, toujours lisible. Tout changement de DEK (mot de passe maître, réinitialisation,
+  remplacement de clé) réécrit les `.bak` et désactive l'ancienne clé. Commandes :
+  `has_recovery_key`, `begin_recovery_key` (la clé, montrée une fois, inactive),
+  `confirm_recovery_key` (8 derniers caractères retapés ⇒ active), `recover_vault` (clé + nouveau
+  mot de passe, écran de verrouillage, ralentie comme le déverrouillage), `archive_vault` (coffre
+  et `.bak` **déplacés** dans `archive-<ms>`, jamais supprimés). `begin_recovery_key(null)` n'est
+  accepté que juste après la définition du mot de passe maître, jusqu'au verrouillage.
+  Front : `RecoveryKeyPanel`, `ForgotPassword`, `RecoveryCard` (Réglages › Sécurité),
+  `RecoveryBanner` (coffre sans clé). `tests/fixtures/vault-v1.bin` : coffre de **test**.
 - Bouton rouge : commande `close_main_window` (verrouille, vide le presse-papiers, puis quitte ou
   masque selon `close_behavior`, renvoie `quit|hidden|shown`). `tray` : icône de zone de
   notification (« Afficher Cipher », « Verrouiller », « Quitter »), présente seulement si
@@ -114,7 +125,7 @@ propre coffre. Propriétaire : Macmaga (francophone).
 
 Aller-retour identique ; mauvais mot de passe = erreur sans panique ; 1 octet modifié = erreur ;
 deux sauvegardes = nonces différents ; changement de mot de passe maître (ancien refusé, nouveau
-accepté, données intactes) ; générateur (longueurs, jeux de caractères, aucun caractère exclu, distribution grossièrement uniforme sur un gros échantillon) ; fichier
+accepté, données intactes) ; clé de récupération (ancienne clé refusée, v1 lisible) ; générateur (longueurs, jeux de caractères, aucun caractère exclu, distribution grossièrement uniforme sur un gros échantillon) ; fichier
 tronqué/vide/version inconnue = erreur propre.
 
 ## Conventions
@@ -189,4 +200,5 @@ tronqué/vide/version inconnue = erreur propre.
 
 - Spec (référence) : [PROMPT_gestionnaire_mdp.md](PROMPT_gestionnaire_mdp.md)
 - Design (l'emporte en cas de conflit) : [docs/superpowers/specs/2026-12-21-cipher-design.md](docs/superpowers/specs/2026-12-21-cipher-design.md)
+- Récupération du coffre (clé, puis email) : [docs/superpowers/specs/2026-12-22-recuperation-coffre-design.md](docs/superpowers/specs/2026-12-22-recuperation-coffre-design.md)
 - Plans : [docs/superpowers/plans/](docs/superpowers/plans/)

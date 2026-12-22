@@ -30,8 +30,8 @@ en-tête (35 o, version=2) | nonce_dek 24 | dek_enveloppée 48
 - Sans clé de récupération, le fichier reste en **v1**. Les coffres v1 restent lisibles.
 - Le bloc de récupération est recopié tel quel à chaque sauvegarde (même DEK, même texte chiffré).
   Le nonce des données et celui de la DEK restent neufs à chaque sauvegarde.
-- **Tout nouveau mot de passe maître retire la clé** et en fait créer une autre : la DEK change, et
-  garder l'ancienne clé obligerait à la stocker. Une ancienne clé et un ancien fichier n'ouvrent
+- **Tout nouveau mot de passe maître désactive la clé** et l'app en propose aussitôt une autre : la DEK change, et
+  envelopper la nouvelle DEK avec l'ancienne clé obligerait à stocker cette clé. Une ancienne clé et un ancien fichier n'ouvrent
   donc jamais un fichier plus récent. Remplacer la clé change aussi la DEK.
 
 ### Clé affichée
