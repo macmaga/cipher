@@ -16,6 +16,8 @@
 
 .frame[data-window-style="transparent"] {
   background: var(--window-bg-translucent);
+  /* The usual grey is too light over an unknown background. */
+  --text-secondary: color-mix(in srgb, var(--text) 80%, transparent);
 }
 
 .content {

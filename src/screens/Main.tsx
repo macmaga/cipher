@@ -161,23 +161,25 @@ export function Main() {
             onRetry={() => void loadEntries()}
           />
         ) : null}
-        <div className={styles.main}>
-          <Sidebar onOpenSettings={() => openSettings()} onFilterSelected={focusListLater} />
-          <ItemList
-            onCreate={() => openSheet({ kind: "create" })}
-            onOpenGenerator={() => setGeneratorOpen(true)}
-            searchRef={searchRef}
-            listRef={listRef}
-          />
-          <DetailPane ref={detailRef} onEdit={(entry) => openSheet({ kind: "edit", entry })} />
+        <div className={styles.vault} data-covered={settingsOpen}>
+          <div className={styles.main}>
+            <Sidebar onOpenSettings={() => openSettings()} onFilterSelected={focusListLater} />
+            <ItemList
+              onCreate={() => openSheet({ kind: "create" })}
+              onOpenGenerator={() => setGeneratorOpen(true)}
+              searchRef={searchRef}
+              listRef={listRef}
+            />
+            <DetailPane ref={detailRef} onEdit={(entry) => openSheet({ kind: "edit", entry })} />
+          </div>
+          {status === "unlocked" && missing !== null && missing !== dismissed ? (
+            <RecoveryBanner
+              missing={missing}
+              onOpen={() => openSettings("security")}
+              onDismiss={() => setDismissed(missing)}
+            />
+          ) : null}
         </div>
-        {status === "unlocked" && missing !== null && missing !== dismissed ? (
-          <RecoveryBanner
-            missing={missing}
-            onOpen={() => openSettings("security")}
-            onDismiss={() => setDismissed(missing)}
-          />
-        ) : null}
         {/* Unmounted (not just closed) once locked: the typed form leaves the DOM at once. */}
         {status === "unlocked" ? (
           <EntrySheet

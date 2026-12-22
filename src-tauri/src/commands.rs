@@ -800,6 +800,13 @@ pub fn on_main_window_event(window: &tauri::Window, event: &tauri::WindowEvent) 
     {
         return;
     }
+    if matches!(event, tauri::WindowEvent::Focused(false)) {
+        with_window_appearance(
+            window.app_handle(),
+            &Preferences::default(),
+            crate::window::keep_effect_when_inactive,
+        );
+    }
     let minimized = window.is_minimized().unwrap_or(false);
     let was = MAIN_WINDOW_MINIMIZED.swap(minimized, Ordering::SeqCst);
     if !minimize_started(was, minimized) {

@@ -4,8 +4,7 @@
   width: 220px;
   flex: none;
   height: 100%;
-  background: var(--sidebar-bg);
-  backdrop-filter: blur(24px) saturate(1.4);
+  background: var(--pane-sidebar-bg);
   border-right: 0.5px solid var(--separator);
   font-size: var(--font-body);
 }

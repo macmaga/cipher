@@ -6,7 +6,12 @@ use tauri::{AppHandle, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 /// `--window-bg` of `src/styles/tokens.css` (a test keeps both equal). Painted by the system
 /// behind the page: before it loads, and on the strip a resize uncovers.
-fn window_background(background: Background, dark: bool) -> Color {
+fn window_background(background: Background, dark: bool, style: WindowStyle) -> Color {
+    // See-through: the system effect shows there. Without a colour, nothing ever clears the window
+    // and Windows leaves plain white behind the page.
+    if style == WindowStyle::Transparent {
+        return Color(0, 0, 0, 0);
+    }
     let (light_value, dark_value) = match background {
         Background::Default => (0xf5f5f7, 0x1e1e1e),
         Background::Mist => (0xeef2f6, 0x1c2127),
@@ -19,7 +24,7 @@ fn window_background(background: Background, dark: bool) -> Color {
     Color(r, g, b, 255)
 }
 
-/// Theme forced on the window (`None`: the system one). Mica and native parts follow it.
+/// Theme forced on the window (`None`: the system one). The acrylic effect and native parts follow it.
 fn native_theme(theme: Theme) -> Option<tauri::Theme> {
     match theme {
         Theme::System => None,
@@ -36,12 +41,26 @@ pub fn apply_appearance(window: &WebviewWindow, prefs: &Preferences, style: Wind
 
 /// The background alone, for the current light or dark theme of the window.
 pub fn apply_background(window: &WebviewWindow, prefs: &Preferences, style: WindowStyle) {
-    // A translucent window shows its effect (Mica): no colour behind the page.
-    if style == WindowStyle::Opaque {
-        let dark = window.theme().is_ok_and(|t| t == tauri::Theme::Dark);
-        let color = window_background(prefs.background.unwrap_or_default(), dark);
-        let _ = window.set_background_color(Some(color));
+    let dark = window.theme().is_ok_and(|t| t == tauri::Theme::Dark);
+    let color = window_background(prefs.background.unwrap_or_default(), dark, style);
+    let _ = window.set_background_color(Some(color));
+}
+
+/// Windows replaces the acrylic of an inactive window with plain grey. Telling the window that its
+/// frame is still active keeps the blur; the keyboard focus does not change.
+pub fn keep_effect_when_inactive(window: &WebviewWindow, _: &Preferences, style: WindowStyle) {
+    #[cfg(target_os = "windows")]
+    if style == WindowStyle::Transparent
+        && let Ok(hwnd) = window.hwnd()
+    {
+        use windows::Win32::Foundation::{LPARAM, WPARAM};
+        use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_NCACTIVATE};
+        // SAFETY: a plain message without pointers, to our own window. Posted, so that it comes
+        // after the deactivation being handled.
+        let _ = unsafe { PostMessageW(Some(hwnd), WM_NCACTIVATE, WPARAM(1), LPARAM(-1)) };
     }
+    #[cfg(not(target_os = "windows"))]
+    let _ = (window, style);
 }
 
 /// Builds the (initially hidden) main window; the front-end shows it once mounted.
@@ -84,7 +103,8 @@ fn with_translucent_effect<'a, M: tauri::Manager<tauri::Wry>>(
     builder: WebviewWindowBuilder<'a, tauri::Wry, M>,
 ) -> WebviewWindowBuilder<'a, tauri::Wry, M> {
     use tauri::window::{Effect, EffectsBuilder};
-    builder.effects(EffectsBuilder::new().effect(Effect::Mica).build())
+    // Acrylic blurs what is behind the window. Mica would only show the wallpaper's colour.
+    builder.effects(EffectsBuilder::new().effect(Effect::Acrylic).build())
 }
 
 #[cfg(target_os = "macos")]
@@ -131,14 +151,24 @@ mod tests {
         ] {
             let tint = name.map_or(String::new(), |n| format!("[data-background=\"{n}\"]"));
             assert_eq!(
-                window_background(background, false),
+                window_background(background, false, WindowStyle::Opaque),
                 css_window_bg(&format!(":root{tint}")),
                 "{name:?} light"
             );
             assert_eq!(
-                window_background(background, true),
+                window_background(background, true, WindowStyle::Opaque),
                 css_window_bg(&format!(":root[data-theme=\"dark\"]{tint}")),
                 "{name:?} dark"
+            );
+        }
+    }
+
+    #[test]
+    fn transparent_style_leaves_nothing_behind_the_page() {
+        for dark in [false, true] {
+            assert_eq!(
+                window_background(Background::Mist, dark, WindowStyle::Transparent),
+                Color(0, 0, 0, 0)
             );
         }
     }

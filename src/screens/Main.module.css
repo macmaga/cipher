@@ -7,15 +7,28 @@
   min-height: 0;
 }
 
+.vault {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
 .main {
   display: flex;
   flex: 1;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--bg);
+  background: var(--pane-bg);
   color: var(--text);
   font-family: var(--font-stack);
+}
+
+/* Transparent style: the settings let the background through, not the vault under them. */
+:global(html[data-window-style="transparent"]) .vault[data-covered="true"] {
+  opacity: 0;
 }
 
 .banner {

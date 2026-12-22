@@ -12,7 +12,7 @@
 :root {
   --frame-border: rgba(0, 0, 0, 0.08);
   --window-bg: #f5f5f7;
-  --window-bg-translucent: rgba(245, 245, 247, 0.72);
+  --window-bg-translucent: rgba(245, 245, 247, 0.58);
   --window-border: rgba(0, 0, 0, 0.15);
   --text: #1d1d1f;
   --radius-window: 10px;
@@ -39,6 +39,9 @@
   --success: #34c759;
   --success-strong: #248a3d;
   --sidebar-bg: #ececef;
+  /* Surfaces of the window itself. See-through in the transparent style (global.css). */
+  --pane-bg: var(--bg);
+  --pane-sidebar-bg: var(--sidebar-bg);
   --selection: rgba(0, 122, 255, 0.14);
   --overlay: rgba(0, 0, 0, 0.32);
   /* Tag chips: text/background contrast 5.8:1 (WCAG AA). */
@@ -74,7 +77,7 @@
 :root[data-theme="dark"] {
   --frame-border: rgba(255, 255, 255, 0.08);
   --window-bg: #1e1e1e;
-  --window-bg-translucent: rgba(30, 30, 30, 0.72);
+  --window-bg-translucent: rgba(30, 30, 30, 0.68);
   --window-border: rgba(255, 255, 255, 0.15);
   --text: #f5f5f7;
   --focus-ring: rgba(10, 132, 255, 0.35);
@@ -113,7 +116,7 @@
   :root:not([data-theme="light"]) {
     --frame-border: rgba(255, 255, 255, 0.08);
     --window-bg: #1e1e1e;
-    --window-bg-translucent: rgba(30, 30, 30, 0.72);
+    --window-bg-translucent: rgba(30, 30, 30, 0.68);
     --window-border: rgba(255, 255, 255, 0.15);
     --text: #f5f5f7;
     --focus-ring: rgba(10, 132, 255, 0.35);
@@ -349,7 +352,7 @@
  */
 :root[data-background="mist"] {
   --window-bg: #eef2f6;
-  --window-bg-translucent: rgba(238, 242, 246, 0.72);
+  --window-bg-translucent: rgba(238, 242, 246, 0.58);
   --bg: #eef2f6;
   --sidebar-bg: #e3e9ef;
   --text-secondary: #5f5f64;
@@ -357,7 +360,7 @@
 
 :root[data-theme="dark"][data-background="mist"] {
   --window-bg: #1c2127;
-  --window-bg-translucent: rgba(28, 33, 39, 0.72);
+  --window-bg-translucent: rgba(28, 33, 39, 0.68);
   --bg: #1c2127;
   --sidebar-bg: #232a31;
   --text-secondary: #98989d;
@@ -366,7 +369,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"])[data-background="mist"] {
     --window-bg: #1c2127;
-    --window-bg-translucent: rgba(28, 33, 39, 0.72);
+    --window-bg-translucent: rgba(28, 33, 39, 0.68);
     --bg: #1c2127;
     --sidebar-bg: #232a31;
     --text-secondary: #98989d;
@@ -375,7 +378,7 @@
 
 :root[data-background="slate"] {
   --window-bg: #e8ebee;
-  --window-bg-translucent: rgba(232, 235, 238, 0.72);
+  --window-bg-translucent: rgba(232, 235, 238, 0.58);
   --bg: #e8ebee;
   --sidebar-bg: #dbdfe4;
   --text-secondary: #5f5f64;
@@ -383,7 +386,7 @@
 
 :root[data-theme="dark"][data-background="slate"] {
   --window-bg: #202429;
-  --window-bg-translucent: rgba(32, 36, 41, 0.72);
+  --window-bg-translucent: rgba(32, 36, 41, 0.68);
   --bg: #202429;
   --sidebar-bg: #292e34;
   --text-secondary: #98989d;
@@ -392,7 +395,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"])[data-background="slate"] {
     --window-bg: #202429;
-    --window-bg-translucent: rgba(32, 36, 41, 0.72);
+    --window-bg-translucent: rgba(32, 36, 41, 0.68);
     --bg: #202429;
     --sidebar-bg: #292e34;
     --text-secondary: #98989d;
@@ -401,7 +404,7 @@
 
 :root[data-background="sand"] {
   --window-bg: #f6f1e7;
-  --window-bg-translucent: rgba(246, 241, 231, 0.72);
+  --window-bg-translucent: rgba(246, 241, 231, 0.58);
   --bg: #f6f1e7;
   --sidebar-bg: #ede5d6;
   --text-secondary: #5f5f64;
@@ -409,7 +412,7 @@
 
 :root[data-theme="dark"][data-background="sand"] {
   --window-bg: #24211c;
-  --window-bg-translucent: rgba(36, 33, 28, 0.72);
+  --window-bg-translucent: rgba(36, 33, 28, 0.68);
   --bg: #24211c;
   --sidebar-bg: #2b2721;
   --text-secondary: #98989d;
@@ -418,7 +421,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"])[data-background="sand"] {
     --window-bg: #24211c;
-    --window-bg-translucent: rgba(36, 33, 28, 0.72);
+    --window-bg-translucent: rgba(36, 33, 28, 0.68);
     --bg: #24211c;
     --sidebar-bg: #2b2721;
     --text-secondary: #98989d;
@@ -427,7 +430,7 @@
 
 :root[data-background="forest"] {
   --window-bg: #edf3ee;
-  --window-bg-translucent: rgba(237, 243, 238, 0.72);
+  --window-bg-translucent: rgba(237, 243, 238, 0.58);
   --bg: #edf3ee;
   --sidebar-bg: #e0eae2;
   --text-secondary: #5f5f64;
@@ -435,7 +438,7 @@
 
 :root[data-theme="dark"][data-background="forest"] {
   --window-bg: #1a221c;
-  --window-bg-translucent: rgba(26, 34, 28, 0.72);
+  --window-bg-translucent: rgba(26, 34, 28, 0.68);
   --bg: #1a221c;
   --sidebar-bg: #202a23;
   --text-secondary: #98989d;
@@ -444,7 +447,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"])[data-background="forest"] {
     --window-bg: #1a221c;
-    --window-bg-translucent: rgba(26, 34, 28, 0.72);
+    --window-bg-translucent: rgba(26, 34, 28, 0.68);
     --bg: #1a221c;
     --sidebar-bg: #202a23;
     --text-secondary: #98989d;
@@ -453,7 +456,7 @@
 
 :root[data-background="dawn"] {
   --window-bg: #f8efea;
-  --window-bg-translucent: rgba(248, 239, 234, 0.72);
+  --window-bg-translucent: rgba(248, 239, 234, 0.58);
   --bg: #f8efea;
   --sidebar-bg: #f0e2da;
   --text-secondary: #5f5f64;
@@ -461,7 +464,7 @@
 
 :root[data-theme="dark"][data-background="dawn"] {
   --window-bg: #261f1c;
-  --window-bg-translucent: rgba(38, 31, 28, 0.72);
+  --window-bg-translucent: rgba(38, 31, 28, 0.68);
   --bg: #261f1c;
   --sidebar-bg: #2e2522;
   --text-secondary: #98989d;
@@ -470,7 +473,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"])[data-background="dawn"] {
     --window-bg: #261f1c;
-    --window-bg-translucent: rgba(38, 31, 28, 0.72);
+    --window-bg-translucent: rgba(38, 31, 28, 0.68);
     --bg: #261f1c;
     --sidebar-bg: #2e2522;
     --text-secondary: #98989d;

@@ -10,7 +10,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
 
-/// How the main window is drawn: translucent (Mica / vibrancy) or plain.
+/// How the main window is drawn: translucent (acrylic / vibrancy) or plain.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "lowercase")]
 pub enum WindowStyle {
@@ -19,7 +19,7 @@ pub enum WindowStyle {
 }
 
 impl WindowStyle {
-    /// Most reliable style per platform: Mica transparency is fragile on some
+    /// Most reliable style per platform: transparency is fragile on some
     /// Windows setups and unsupported on Linux, vibrancy is native on macOS.
     pub fn platform_default() -> WindowStyle {
         if cfg!(target_os = "macos") {

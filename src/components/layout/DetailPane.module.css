@@ -6,7 +6,7 @@
   min-width: 300px;
   height: 100%;
   min-height: 0;
-  background: var(--bg);
+  background: var(--pane-bg);
   font-size: var(--font-body);
 }
 
@@ -107,7 +107,7 @@
   gap: 8px;
   padding: 12px 24px;
   border-top: 1px solid var(--separator);
-  background: var(--bg);
+  background: var(--pane-bg);
 }
 
 .actions button {

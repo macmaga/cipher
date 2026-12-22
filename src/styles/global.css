@@ -49,6 +49,12 @@ html[data-window-style="opaque"] body {
   background: var(--window-bg);
 }
 
+/* Transparent style: only the frame is tinted, over what the system blurs behind the window. */
+html[data-window-style="transparent"] {
+  --pane-bg: transparent;
+  --pane-sidebar-bg: color-mix(in srgb, var(--sidebar-bg) 35%, transparent);
+}
+
 /* Thin scrollbars, visible only while the pointer is over the scrollable area. */
 * {
   scrollbar-width: thin;

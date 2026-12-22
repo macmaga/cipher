@@ -345,7 +345,7 @@
     "appearance": {
       "theme": "Thème",
       "windowStyle": "Style de la fenêtre",
-      "windowStyleHint": "Transparent laisse voir le bureau à travers la fenêtre. Un redémarrage est nécessaire.",
+      "windowStyleHint": "Transparent laisse voir, en flou, ce qu’il y a derrière la fenêtre. Un redémarrage est nécessaire.",
       "windowStyleOptions": {
         "transparent": "Transparent",
         "opaque": "Opaque"

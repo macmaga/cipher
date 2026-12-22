@@ -117,6 +117,12 @@ propre coffre. Propriétaire : Macmaga (francophone).
 - **Jamais de fondu ni de mise à l’échelle du cadre** (`WindowFrame`) à l’ouverture, la réduction ou la
   fermeture : cela montrait la page vide derrière (flash blanc). `window.rs` donne à la fenêtre native
   le thème et la couleur `--window-bg` (test : valeurs identiques à `tokens.css`).
+- **Style transparent** : sous Windows, effet acrylique (flou de ce qui est derrière ; Mica ne montre que
+  le fond d'écran). La fenêtre native doit recevoir la couleur `(0, 0, 0, 0)`, sinon Windows laisse du
+  blanc. `keep_effect_when_inactive` garde le flou quand la fenêtre n'est plus active. Il dépend des
+  « Effets de transparence » de Windows. Front : les surfaces pleine fenêtre utilisent `--pane-bg` et
+  `--pane-sidebar-bg` (transparentes dans ce style, voir `global.css`), jamais `--bg` ; cartes,
+  feuilles et champs restent opaques. Capture : `Page.captureScreenshot` ne montre pas le flou.
 - Bouton fermer : commande `close_main_window` (verrouille, vide le presse-papiers, puis quitte ou
   masque selon `close_behavior`, renvoie `quit|hidden|shown`). `tray` : icône de zone de
   notification (« Afficher Cipher », « Verrouiller », « Quitter »), présente seulement si
