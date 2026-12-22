@@ -13,6 +13,7 @@ import type { SettingsSectionId } from "../components/settings/sections";
 import { SettingsPanel } from "../components/settings/SettingsPanel";
 import { ToastProvider } from "../components/ui/Toast";
 import { EntrySheet, type EntrySheetMode } from "../components/vault/EntrySheet";
+import { OldBackupsBanner } from "../components/vault/OldBackupsBanner";
 import { RecoveryBanner } from "../components/vault/RecoveryBanner";
 import { GeneratorSheet } from "../components/vault/GeneratorSheet";
 import { useVault } from "../store/VaultStore";
@@ -38,6 +39,7 @@ export function Main() {
   /** What a forgotten password would need and this vault lacks. */
   const [missing, setMissing] = useState<"key" | "email" | null>(null);
   const [dismissed, setDismissed] = useState<"key" | "email" | null>(null);
+  const [oldBackups, setOldBackups] = useState(false);
   const client = useClient();
   const [prevStatus, setPrevStatus] = useState(status);
   // Leaving "unlocked" closes the sheets: Main stays mounted during the lock animation,
@@ -106,6 +108,19 @@ export function Main() {
         if (hasKey) setDismissed((d) => (d === "key" ? null : d));
       },
       () => alive && setMissing(null),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [client, status, settingsOpen]);
+
+  // Same moments: after an unlock, and after a change of password or key in the settings.
+  useEffect(() => {
+    if (status !== "unlocked" || settingsOpen) return;
+    let alive = true;
+    client.oldBackupsRemain().then(
+      (remain) => alive && setOldBackups(remain),
+      (e: unknown) => console.error("old backups check failed", e),
     );
     return () => {
       alive = false;
@@ -186,6 +201,9 @@ export function Main() {
               onEntryGone={focusListLater}
             />
           </div>
+          {status === "unlocked" && oldBackups ? (
+            <OldBackupsBanner onDismiss={() => setOldBackups(false)} />
+          ) : null}
           {status === "unlocked" && missing !== null && missing !== dismissed ? (
             <RecoveryBanner
               missing={missing}

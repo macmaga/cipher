@@ -222,6 +222,12 @@ pub fn recover(
     Ok(vault)
 }
 
+/// Whether a file was written with the keys of `vault`, as far as its public fields say: same
+/// password salt and same recovery block. Both change with every change of keys.
+pub fn has_keys_of(bytes: &[u8], vault: &UnlockedVault) -> bool {
+    parse(bytes).is_ok_and(|file| file.header == vault.header() && file.recovery == vault.recovery)
+}
+
 /// True when the file says it has a recovery key (shown on the lock screen; not authenticated).
 pub fn file_has_recovery_key(bytes: &[u8]) -> Result<bool, VaultError> {
     Ok(parse(bytes)?.recovery.is_some())

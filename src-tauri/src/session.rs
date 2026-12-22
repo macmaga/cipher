@@ -203,6 +203,7 @@ impl Session {
         let kdf_started = Instant::now();
         match format::unlock(&bytes, password.expose().as_bytes()) {
             Ok(vault) => {
+                self.finish_backups(&vault);
                 self.vault = Some(vault);
                 self.last_activity = now;
                 self.throttle.reset();
@@ -291,8 +292,11 @@ impl Session {
             // Among others a vault of a newer Cipher: it is not damaged.
             Err(e) => return Err(e),
         }
-        for n in 1..=storage::BACKUP_COUNT {
-            let path = storage::backup_path(&self.dir, n);
+        let numbers = 1..=storage::BACKUP_COUNT;
+        let in_place = numbers.clone().map(|n| storage::backup_path(&self.dir, n));
+        // After an interrupted change of keys, only these open with the new password.
+        let staged = numbers.map(|n| storage::staged_backup_path(&self.dir, n));
+        for path in in_place.chain(staged) {
             let Ok(bytes) = std::fs::read(&path) else {
                 continue;
             };
@@ -306,6 +310,7 @@ impl Session {
                 .map_or(now_millis, |age| age.as_millis() as i64);
             storage::replace_damaged_vault(&self.dir, &format!("damaged-{now_millis}"), &bytes)
                 .map_err(|_| SessionError::SaveFailed)?;
+            self.finish_backups(&vault);
             self.vault = Some(vault);
             self.last_activity = now;
             self.throttle.reset();
@@ -317,7 +322,7 @@ impl Session {
 
     /// Changes the master password. The current password is re-verified (throttled like unlock),
     /// the DEK is rotated, and the backups are re-encrypted under the new password so that none
-    /// stays readable with the old one. Backup rewriting is best effort once the vault is written.
+    /// stays readable with the old one (see `save_with_new_keys`).
     pub fn change_master_password(
         &mut self,
         current: &SecretText,
@@ -354,31 +359,56 @@ impl Session {
         Ok(())
     }
 
-    /// Writes `updated`, whose keys changed, then rewrites every backup with `reencrypt` so none
-    /// stays readable with a retired password or recovery key. A backup that cannot be rewritten
-    /// is removed. Best effort once the vault itself is written.
+    /// Writes `updated`, whose keys changed, so that no backup stays readable with a retired
+    /// password or recovery key. The backups are first re-encrypted beside the old ones, then the
+    /// vault is written, then they are put in place: an interruption leaves either everything as
+    /// it was, or the end of the work to `finish_backups` at the next unlock. A backup that
+    /// `reencrypt` cannot open is removed.
     fn save_with_new_keys(
         &self,
         updated: &UnlockedVault,
         reencrypt: impl Fn(&[u8]) -> Result<Vec<u8>, format::VaultError>,
     ) -> Result<(), SessionError> {
         let bytes = updated.to_bytes().map_err(|_| SessionError::SaveFailed)?;
-        storage::write_vault(&self.dir, &bytes).map_err(|_| SessionError::SaveFailed)?;
-        // `write_vault` rotated the backups: bak1 now holds the previous vault (old keys).
-        for n in 1..=storage::BACKUP_COUNT {
-            let path = storage::backup_path(&self.dir, n);
-            if !path.exists() {
-                continue;
-            }
-            let rewritten = std::fs::read(&path)
-                .ok()
-                .and_then(|old| reencrypt(&old).ok())
-                .is_some_and(|new| storage::write_file_atomic(&path, &new).is_ok());
-            if !rewritten {
-                let _ = storage::remove_backup(&self.dir, n);
+        let written = self
+            .stage_backups(&bytes, reencrypt)
+            .and_then(|()| storage::write_file_atomic(&storage::vault_path(&self.dir), &bytes));
+        if written.is_err() {
+            // Not the keys of the vault: ignored, then removed by a later unlock if this fails.
+            let _ = storage::discard_staged_backups(&self.dir);
+            return Err(SessionError::SaveFailed);
+        }
+        self.finish_backups(updated);
+        Ok(())
+    }
+
+    fn stage_backups(
+        &self,
+        vault: &[u8],
+        reencrypt: impl Fn(&[u8]) -> Result<Vec<u8>, format::VaultError>,
+    ) -> std::io::Result<()> {
+        let old = storage::backups_after_rotation(&self.dir);
+        storage::discard_staged_backups(&self.dir)?;
+        // bak1 last, and always: it marks a complete set.
+        for (i, old) in old.iter().enumerate().rev() {
+            let n = i + 1;
+            let new = old.as_deref().and_then(|old| reencrypt(old).ok());
+            let new = new.or_else(|| (n == 1).then(|| vault.to_vec()));
+            if let Some(new) = new {
+                storage::write_file_atomic(&storage::staged_backup_path(&self.dir, n), &new)?;
             }
         }
         Ok(())
+    }
+
+    /// Ends an interrupted change of keys. Best effort: see `old_backups_remain`.
+    fn finish_backups(&self, vault: &UnlockedVault) {
+        let _ = storage::finish_staged_backups(&self.dir, |file| format::has_keys_of(file, vault));
+    }
+
+    /// Whether a backup may still open with a retired password or recovery key.
+    pub fn old_backups_remain(&self) -> bool {
+        storage::staged_backups_exist(&self.dir)
     }
 
     /// Whether the unlocked vault has a recovery key.
@@ -555,6 +585,8 @@ impl Session {
         let mut next = self.vault()?.clone();
         let out = f(next.data_mut())?;
         let bytes = next.to_bytes().map_err(|_| SessionError::SaveFailed)?;
+        // A save rotates the backups: those still waiting must be in place before.
+        self.finish_backups(&next);
         storage::write_vault(&self.dir, &bytes).map_err(|_| SessionError::SaveFailed)?;
         self.vault = Some(next);
         Ok(out)
@@ -2029,6 +2061,133 @@ mod tests {
                 assert_eq!(old_password.is_ok(), step == "key", "{step} bak{n}");
             }
         }
+    }
+
+    fn staged_path(dir: &TempDir, n: usize) -> PathBuf {
+        dir.path().join(format!("vault.cipher.bak{n}.next"))
+    }
+
+    /// Every backup opens with `password` and nothing is left to finish.
+    fn assert_backups_done(dir: &TempDir, password: &str, retired: &str) {
+        for n in 1..=storage::BACKUP_COUNT {
+            assert!(!staged_path(dir, n).exists(), "staged {n}");
+            let path = storage::backup_path(dir.path(), n);
+            if path.exists() {
+                assert!(open_with(&path, password), "bak{n} new");
+                assert!(!open_with(&path, retired), "bak{n} old");
+            }
+        }
+    }
+
+    #[test]
+    fn a_password_change_cut_after_the_vault_is_finished_by_the_next_unlock() {
+        let now = Instant::now();
+        // The power cut may come before any backup was replaced, or after some were.
+        for replaced in 0..storage::BACKUP_COUNT {
+            let dir = TempDir::new().unwrap();
+            let mut s = with_backups(&dir);
+            let old = backup_bytes(&dir);
+            s.change_master_password(&pw("correct horse"), &pw("battery staple"), now)
+                .unwrap();
+            drop(s);
+            // Backups are put in place from the oldest to the latest.
+            for n in 1..=storage::BACKUP_COUNT - replaced {
+                let path = storage::backup_path(dir.path(), n);
+                std::fs::rename(&path, staged_path(&dir, n)).unwrap();
+                std::fs::write(&path, old[n - 1].as_ref().unwrap()).unwrap();
+            }
+            let mut s = new_session(&dir, now);
+            s.unlock(&pw("battery staple"), now).unwrap();
+            assert_backups_done(&dir, "battery staple", "correct horse");
+            for n in 1..=storage::BACKUP_COUNT {
+                assert!(storage::backup_path(dir.path(), n).exists(), "bak{n} kept");
+            }
+            assert!(!s.old_backups_remain());
+        }
+    }
+
+    #[test]
+    fn a_password_change_cut_before_the_vault_changes_nothing() {
+        let dir = TempDir::new().unwrap();
+        let now = Instant::now();
+        drop(with_backups(&dir));
+        let old = backup_bytes(&dir);
+        let new = format::create_vault(b"battery staple", kdf()).unwrap();
+        for n in 1..=storage::BACKUP_COUNT {
+            std::fs::write(staged_path(&dir, n), new.to_bytes().unwrap()).unwrap();
+        }
+        let mut s = new_session(&dir, now);
+        s.unlock(&pw("correct horse"), now).unwrap();
+        assert_eq!(backup_bytes(&dir), old);
+        assert_backups_done(&dir, "correct horse", "battery staple");
+    }
+
+    #[test]
+    fn a_backup_that_cannot_be_replaced_is_reported_then_retried() {
+        let dir = TempDir::new().unwrap();
+        let now = Instant::now();
+        let mut s = with_backups(&dir);
+        let old = backup_bytes(&dir);
+        // A folder that is not empty can be neither replaced nor removed as a file.
+        let stuck = storage::backup_path(dir.path(), 3);
+        std::fs::remove_file(&stuck).unwrap();
+        std::fs::create_dir(&stuck).unwrap();
+        std::fs::write(stuck.join("x"), b"x").unwrap();
+        s.change_master_password(&pw("correct horse"), &pw("battery staple"), now)
+            .unwrap();
+        assert!(s.old_backups_remain());
+        for n in 1..=2 {
+            let path = storage::backup_path(dir.path(), n);
+            assert!(!open_with(&path, "correct horse"), "bak{n}");
+        }
+        s.lock();
+        std::fs::remove_dir_all(&stuck).unwrap();
+        std::fs::write(&stuck, old[2].as_ref().unwrap()).unwrap();
+        s.unlock(&pw("battery staple"), now).unwrap();
+        assert!(!s.old_backups_remain());
+        assert_backups_done(&dir, "battery staple", "correct horse");
+    }
+
+    #[test]
+    fn a_failed_password_change_leaves_every_file_as_it_was() {
+        let dir = TempDir::new().unwrap();
+        let now = Instant::now();
+        let mut s = with_backups(&dir);
+        let before = (vault_bytes(&dir), backup_bytes(&dir));
+        for blocked in ["vault.cipher.tmp", "vault.cipher.bak2.next.tmp"] {
+            let blocked = dir.path().join(blocked);
+            std::fs::create_dir(&blocked).unwrap();
+            assert!(matches!(
+                s.change_master_password(&pw("correct horse"), &pw("battery staple"), now),
+                Err(SessionError::SaveFailed)
+            ));
+            std::fs::remove_dir(&blocked).unwrap();
+            assert_eq!((vault_bytes(&dir), backup_bytes(&dir)), before);
+            assert!(!s.old_backups_remain());
+        }
+    }
+
+    #[test]
+    fn a_damaged_vault_can_be_replaced_by_a_backup_waiting_to_be_put_in_place() {
+        let dir = TempDir::new().unwrap();
+        let now = Instant::now();
+        let mut s = with_backups(&dir);
+        let old = backup_bytes(&dir);
+        s.change_master_password(&pw("correct horse"), &pw("battery staple"), now)
+            .unwrap();
+        drop(s);
+        for n in 1..=storage::BACKUP_COUNT {
+            let path = storage::backup_path(dir.path(), n);
+            std::fs::rename(&path, staged_path(&dir, n)).unwrap();
+            std::fs::write(&path, old[n - 1].as_ref().unwrap()).unwrap();
+        }
+        std::fs::write(storage::vault_path(dir.path()), b"damaged").unwrap();
+        let mut s = new_session(&dir, now);
+        s.open_automatic_backup(&pw("battery staple"), 1, now)
+            .unwrap()
+            .unwrap();
+        assert!(s.is_unlocked());
+        assert_backups_done(&dir, "battery staple", "correct horse");
     }
 
     fn with_email(dir: &TempDir, now: Instant) -> (Session, SecretText, Scripted) {

@@ -92,6 +92,8 @@ export const changeMasterPassword = (current: string, next: string) =>
   invoke<void>("change_master_password", { current, next });
 /** Unlocked: whether the vault has a recovery key. Locked: whether its file says so. */
 export const hasRecoveryKey = () => invoke<boolean>("has_recovery_key");
+/** A backup may still open with a retired password or recovery key (retried at each unlock). */
+export const oldBackupsRemain = () => invoke<boolean>("old_backups_remain");
 /**
  * Returns a new recovery key, to show once; inactive until `confirmRecoveryKey`. `current` may
  * be null only right after the master password was set (creation, change, recovery).

@@ -288,6 +288,7 @@ export function createDemoClient(options: DemoOptions = {}): ApiClient {
         setMaster(next);
       }),
     hasRecoveryKey: () => call(() => recoveryKey !== null),
+    oldBackupsRemain: () => call(() => false),
     beginRecoveryKey: (current) =>
       call(() => {
         requireUnlocked();

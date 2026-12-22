@@ -85,6 +85,11 @@
     "create": "Créer une clé",
     "later": "Rappeler plus tard"
   },
+  "oldBackups": {
+    "label": "Sauvegardes à mettre à jour",
+    "text": "Une ancienne sauvegarde n’a pas pu être mise à jour : elle s’ouvre peut-être encore avec un ancien mot de passe ou une ancienne clé. Cipher réessaiera au prochain déverrouillage.",
+    "dismiss": "Compris"
+  },
   "email": {
     "title": "Votre adresse email",
     "intro": "En cas d’oubli du mot de passe maître, Cipher enverra un lien à cette adresse. Il faudra ce lien et votre clé de récupération : l’email seul n’ouvre jamais le coffre.",

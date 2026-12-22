@@ -49,6 +49,15 @@ function renderMain(client: ApiClient) {
 }
 
 describe("Main", () => {
+  it("says_when_an_old_backup_could_not_be_updated", async () => {
+    const user = userEvent.setup();
+    renderMain({ ...(await seededClient()), oldBackupsRemain: () => Promise.resolve(true) });
+    const notice = await screen.findByRole("region", { name: "Sauvegardes à mettre à jour" });
+    expect(notice).toHaveTextContent(/s’ouvre peut-être encore avec un ancien mot de passe/);
+    await user.click(within(notice).getByRole("button", { name: "Compris" }));
+    expect(screen.queryByRole("region", { name: "Sauvegardes à mettre à jour" })).toBeNull();
+  });
+
   it("focus_returns_to_the_list_after_a_trash", async () => {
     const user = userEvent.setup();
     renderMain(await seededClient());

@@ -85,6 +85,7 @@ fn wipe(session: &mut Session) -> Result<(), SessionError> {
     let dir = session.dir();
     let mut files = vec![storage::vault_path(dir), dir.join(storage::EMAIL_FILE)];
     files.extend((1..=storage::BACKUP_COUNT).map(|n| storage::backup_path(dir, n)));
+    files.extend((1..=storage::BACKUP_COUNT).map(|n| storage::staged_backup_path(dir, n)));
     for file in files {
         match fs::remove_file(file) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => {

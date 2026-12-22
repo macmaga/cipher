@@ -79,6 +79,7 @@ pub fn run() {
             commands::lock_vault,
             commands::change_master_password,
             commands::has_recovery_key,
+            commands::old_backups_remain,
             commands::begin_recovery_key,
             commands::confirm_recovery_key,
             commands::copy_recovery_key,

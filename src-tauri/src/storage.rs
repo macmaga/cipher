@@ -1,7 +1,7 @@
 //! Atomic vault file writes with rotating backups. Works on raw bytes only.
 //! Errors are plain `std::io::Error`; no contents or paths are put in messages.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
@@ -19,6 +19,11 @@ pub fn backup_path(dir: &Path, n: usize) -> PathBuf {
     dir.join(format!("{VAULT_FILE}.bak{n}"))
 }
 
+/// A backup re-encrypted under new keys, waiting for the vault to be written with them.
+pub fn staged_backup_path(dir: &Path, n: usize) -> PathBuf {
+    dir.join(format!("{VAULT_FILE}.bak{n}.next"))
+}
+
 /// Renames `from` to `to`, treating a missing source as success.
 fn rename_if_exists(from: &Path, to: &Path) -> io::Result<()> {
     match fs::rename(from, to) {
@@ -27,9 +32,33 @@ fn rename_if_exists(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
+/// macOS and Linux: closes a file or folder to the other accounts of the computer. On Windows, the
+/// user's data folder is already private.
+fn keep_private(path: &Path, mode: u32) -> io::Result<()> {
+    #[cfg(unix)]
+    fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(mode))?;
+    #[cfg(not(unix))]
+    let _ = (path, mode);
+    Ok(())
+}
+
+/// Creates the folder of the vault when needed, and closes it to other accounts.
+pub fn create_private_dir(dir: &Path) -> io::Result<()> {
+    fs::create_dir_all(dir)?;
+    // Best effort: some shared or external disks have no such permissions.
+    let _ = keep_private(dir, 0o700);
+    Ok(())
+}
+
 /// Writes the temp file, flushes it to disk and closes it.
 fn write_tmp(tmp: &Path, bytes: &[u8]) -> io::Result<()> {
-    let mut file = File::create(tmp)?;
+    let mut options = OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(tmp)?;
+    // The mode above is for a new file only: a temp file left by a crash keeps its own.
+    let _ = keep_private(tmp, 0o600);
     let result = file.write_all(bytes).and_then(|()| file.sync_all());
     drop(file);
     if result.is_err() {
@@ -50,13 +79,15 @@ fn bak1_matches_vault(dir: &Path) -> bool {
 
 /// Copies the live vault to bak1 and flushes the copy to disk.
 fn copy_vault_to_bak1(dir: &Path) -> io::Result<()> {
-    match fs::copy(vault_path(dir), backup_path(dir, 1)) {
+    let bak1 = backup_path(dir, 1);
+    match fs::copy(vault_path(dir), &bak1) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(e),
-        Ok(_) => OpenOptions::new()
-            .write(true)
-            .open(backup_path(dir, 1))?
-            .sync_all(),
+        Ok(_) => {
+            // The copy has the permissions of a vault that an earlier version may have written.
+            let _ = keep_private(&bak1, 0o600);
+            OpenOptions::new().write(true).open(&bak1)?.sync_all()
+        }
     }
 }
 
@@ -71,6 +102,62 @@ fn rotate_backups(dir: &Path) -> io::Result<()> {
         rename_if_exists(&backup_path(dir, n), &backup_path(dir, n + 1))?;
     }
     copy_vault_to_bak1(dir)
+}
+
+/// What bak1..3 will hold once the live vault has been rotated into them (see `rotate_backups`).
+/// A file that cannot be read counts as absent.
+pub fn backups_after_rotation(dir: &Path) -> [Option<Vec<u8>>; BACKUP_COUNT] {
+    let skipped = usize::from(bak1_matches_vault(dir));
+    std::array::from_fn(|i| match i + skipped {
+        0 => read_vault(dir).ok(),
+        n => fs::read(backup_path(dir, n)).ok(),
+    })
+}
+
+/// Whether a change of keys still has backups to put in place. `bak1.next` is written last and
+/// put in place last: it is there from the moment the vault may be written until all is done.
+pub fn staged_backups_exist(dir: &Path) -> bool {
+    staged_backup_path(dir, 1).exists()
+}
+
+/// Forgets the staged backups. bak1.next goes first: the others mean nothing without it.
+pub fn discard_staged_backups(dir: &Path) -> io::Result<()> {
+    (1..=BACKUP_COUNT).try_for_each(|n| remove_if_exists(&staged_backup_path(dir, n)))
+}
+
+/// Puts the staged backups in place of those with retired keys; a backup without a staged version
+/// is removed unless `is_current` says it has the vault's keys. Safe to run again after an
+/// interruption. When a file resists, the others are still done and `bak1.next` stays, so that
+/// the next call tries again.
+pub fn finish_staged_backups(dir: &Path, is_current: impl Fn(&[u8]) -> bool) -> io::Result<()> {
+    let latest = staged_backup_path(dir, 1);
+    let bytes = match fs::read(&latest) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        other => other?,
+    };
+    if !is_current(&bytes) {
+        // The vault was never written with these keys: the change did not happen.
+        return discard_staged_backups(dir);
+    }
+    let mut result = Ok(());
+    for n in (2..=BACKUP_COUNT).rev() {
+        let (staged, path) = (staged_backup_path(dir, n), backup_path(dir, n));
+        let done = if staged.exists() {
+            fs::rename(&staged, &path)
+        } else if fs::read(&path).is_ok_and(|old| is_current(&old)) {
+            Ok(())
+        } else {
+            remove_if_exists(&path)
+        };
+        result = result.and(done);
+    }
+    if result.is_ok() {
+        result = fs::rename(&latest, backup_path(dir, 1));
+    } else {
+        let _ = write_file_atomic(&backup_path(dir, 1), &bytes);
+    }
+    sync_dir(Some(dir));
+    result
 }
 
 /// Atomically writes `bytes` to `path` (sibling `<name>.tmp`, fsync, rename). No rotation.
@@ -99,14 +186,14 @@ fn sync_dir(dir: Option<&Path>) {
         } else {
             dir
         };
-        let _ = File::open(dir).and_then(|d| d.sync_all());
+        let _ = fs::File::open(dir).and_then(|d| d.sync_all());
     }
     #[cfg(not(unix))]
     let _ = dir;
 }
 
 pub fn write_vault(dir: &Path, bytes: &[u8]) -> io::Result<()> {
-    fs::create_dir_all(dir)?;
+    create_private_dir(dir)?;
     let tmp = dir.join(TMP_FILE);
     write_tmp(&tmp, bytes)?;
     if let Err(e) = rotate_backups(dir) {
@@ -141,15 +228,12 @@ pub fn restore_latest_backup(dir: &Path) -> io::Result<()> {
 
 /// Removes the registered email address; an absent file is success.
 pub fn remove_email(dir: &Path) -> io::Result<()> {
-    match fs::remove_file(dir.join(EMAIL_FILE)) {
-        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
-        _ => Ok(()),
-    }
+    remove_if_exists(&dir.join(EMAIL_FILE))
 }
 
-/// Removes backup `n`; an absent file is success.
-pub fn remove_backup(dir: &Path, n: usize) -> io::Result<()> {
-    match fs::remove_file(backup_path(dir, n)) {
+/// Removes a file; an absent file is success.
+fn remove_if_exists(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
         other => other,
     }
@@ -162,7 +246,10 @@ pub fn archive_vault(dir: &Path, name: &str) -> io::Result<()> {
     // Fails when it already exists: an older archive is never overwritten.
     fs::create_dir(&target)?;
     let moved = (1..=BACKUP_COUNT)
-        .try_for_each(|n| rename_if_exists(&backup_path(dir, n), &backup_path(&target, n)))
+        .try_for_each(|n| {
+            rename_if_exists(&backup_path(dir, n), &backup_path(&target, n))?;
+            rename_if_exists(&staged_backup_path(dir, n), &staged_backup_path(&target, n))
+        })
         .and_then(|()| rename_if_exists(&dir.join(EMAIL_FILE), &target.join(EMAIL_FILE)))
         .and_then(|()| fs::rename(vault_path(dir), vault_path(&target)));
     if let Err(e) = moved {
@@ -170,6 +257,7 @@ pub fn archive_vault(dir: &Path, name: &str) -> io::Result<()> {
         // empty folder, so nothing can be lost here.
         for n in 1..=BACKUP_COUNT {
             let _ = rename_if_exists(&backup_path(&target, n), &backup_path(dir, n));
+            let _ = rename_if_exists(&staged_backup_path(&target, n), &staged_backup_path(dir, n));
         }
         let _ = rename_if_exists(&target.join(EMAIL_FILE), &dir.join(EMAIL_FILE));
         let _ = fs::remove_dir(&target);
@@ -345,11 +433,11 @@ mod tests {
     }
 
     #[test]
-    fn remove_backup_missing_is_ok() {
+    fn remove_if_exists_missing_is_ok() {
         let d = tempfile::tempdir().unwrap();
-        remove_backup(d.path(), 1).unwrap();
+        remove_if_exists(&backup_path(d.path(), 1)).unwrap();
         fs::write(backup_path(d.path(), 2), b"x").unwrap();
-        remove_backup(d.path(), 2).unwrap();
+        remove_if_exists(&backup_path(d.path(), 2)).unwrap();
         assert!(!backup_path(d.path(), 2).exists());
     }
 
@@ -413,5 +501,31 @@ mod tests {
         assert!(archive_vault(dir.path(), "archive-1").is_err());
         assert_eq!(fs::read(backup_path(dir.path(), 1)).unwrap(), b"one");
         assert!(!dir.path().join("archive-1").exists());
+    }
+
+    /// Other accounts of the computer can read neither the vault, its backups nor an export.
+    #[cfg(unix)]
+    #[test]
+    fn files_and_folder_are_for_the_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().join("cipher");
+        // A folder and a file made by an earlier version, open to everyone.
+        fs::create_dir(&dir).unwrap();
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::write(vault_path(&dir), b"v0").unwrap();
+        fs::write(dir.join(TMP_FILE), b"left by a crash").unwrap();
+        for file in [vault_path(&dir), dir.join(TMP_FILE)] {
+            fs::set_permissions(file, fs::Permissions::from_mode(0o644)).unwrap();
+        }
+        create_private_dir(&dir).unwrap();
+        write_vault(&dir, b"v1").unwrap();
+        assert_eq!(mode(&dir), 0o700);
+        assert_eq!(mode(&vault_path(&dir)), 0o600);
+        assert_eq!(mode(&backup_path(&dir, 1)), 0o600);
+        let export = d.path().join("export.csv");
+        write_file_atomic(&export, b"x").unwrap();
+        assert_eq!(mode(&export), 0o600);
     }
 }

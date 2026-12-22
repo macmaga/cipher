@@ -381,6 +381,12 @@ pub async fn has_recovery_key(state: State<'_, SessionState>) -> Result<bool, Se
     .await
 }
 
+/// Whether a backup may still open with a retired password or key. See `Session::finish_backups`.
+#[tauri::command]
+pub async fn old_backups_remain(state: State<'_, SessionState>) -> Result<bool, SessionError> {
+    call(&state.0, Activity::Passive, |s| Ok(s.old_backups_remain())).await
+}
+
 /// Returns the new key, to display once. See `Session::begin_recovery_key`.
 #[tauri::command]
 pub async fn begin_recovery_key(

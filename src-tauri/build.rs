@@ -19,6 +19,7 @@ const COMMANDS: &[&str] = &[
     "lock_vault",
     "change_master_password",
     "has_recovery_key",
+    "old_backups_remain",
     "begin_recovery_key",
     "confirm_recovery_key",
     "copy_recovery_key",
