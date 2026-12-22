@@ -6,6 +6,7 @@ import { t } from "./i18n";
 import { startActivityReporter } from "./lib/activity";
 import { useClient } from "./lib/ClientContext";
 import { errorMessage } from "./lib/errors";
+import { usePreferences } from "./lib/PreferencesContext";
 import { useWindowStyleState, WindowStyleStateProvider } from "./lib/WindowStyleStateContext";
 import { Lock } from "./screens/Lock";
 import { Main } from "./screens/Main";
@@ -114,6 +115,7 @@ function VaultScreens() {
 
 function AppFrame() {
   const client = useClient();
+  const { preferences } = usePreferences();
   const { effective, restartPending, bannerDismissed, dismissBanner, restart } =
     useWindowStyleState();
   // The window was created with this style; it only changes after a restart.
@@ -127,7 +129,7 @@ function AppFrame() {
   useEffect(() => startActivityReporter(() => client.reportActivity()), [client]);
 
   return (
-    <WindowFrame windowStyle={windowStyle}>
+    <WindowFrame windowStyle={windowStyle} buttons={preferences.windowButtons}>
       <VaultProvider>
         <VaultScreens />
       </VaultProvider>

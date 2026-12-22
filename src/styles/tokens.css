@@ -17,6 +17,10 @@
   --text: #1d1d1f;
   --radius-window: 10px;
   --titlebar-height: 32px;
+  /* Window buttons, the same in light and dark. */
+  --light-close: #ff5f57;
+  --light-minimize: #febc2e;
+  --light-maximize: #28c840;
   --caption-close: #c42b1c;
   --caption-close-active: #b3271a;
   --focus-ring: rgba(0, 122, 255, 0.35);

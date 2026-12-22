@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ClientProvider } from "../../lib/ClientContext";
-import type { CloseOutcome } from "../../lib/api";
+import type { CloseOutcome, WindowButtonsLook } from "../../lib/api";
 import type { ApiClient } from "../../lib/client";
 import { createDemoClient } from "../../lib/demoClient";
 import { WindowControlsProvider } from "../../lib/WindowControlsContext";
@@ -17,6 +17,7 @@ function setup(
   opts: {
     platform?: Platform;
     windowStyle?: "transparent" | "opaque";
+    buttons?: WindowButtonsLook;
     lockOnMinimize?: boolean;
     closeOutcome?: CloseOutcome;
   } = {},
@@ -53,7 +54,11 @@ function setup(
   const utils = render(
     <ClientProvider client={client}>
       <WindowControlsProvider controls={controls}>
-        <WindowFrame platform={opts.platform ?? "windows"} windowStyle={opts.windowStyle}>
+        <WindowFrame
+          platform={opts.platform ?? "windows"}
+          windowStyle={opts.windowStyle}
+          buttons={opts.buttons}
+        >
           <main>content</main>
         </WindowFrame>
       </WindowControlsProvider>
@@ -138,6 +143,29 @@ describe("WindowFrame", () => {
     await waitFor(() => expect(screen.getByRole("group")).toHaveAttribute("data-inactive"));
     emit(true);
     await waitFor(() => expect(screen.getByRole("group")).not.toHaveAttribute("data-inactive"));
+  });
+
+  it.each(["apple", "windows"] as const)(
+    "%s_buttons_leave_hide_and_lock_on_minimize_to_rust",
+    async (buttons) => {
+      const { spies, clientSpies, user } = setup({
+        buttons,
+        lockOnMinimize: true,
+        closeOutcome: "hidden",
+      });
+      await user.click(screen.getByRole("button", { name: "Réduire" }));
+      await waitFor(() => expect(spies.minimize).toHaveBeenCalledTimes(1));
+      await user.click(screen.getByRole("button", { name: "Fermer" }));
+      await waitFor(() => expect(clientSpies.closeMainWindow).toHaveBeenCalledTimes(1));
+      expect(clientSpies.lockVault).not.toHaveBeenCalled();
+    },
+  );
+
+  it("apple_buttons_sit_left_of_the_drag_area_and_windows_ones_right", () => {
+    const side = (bar: HTMLElement) =>
+      bar.firstElementChild === bar.querySelector('[role="group"]') ? "left" : "right";
+    expect(side(setup({ buttons: "apple" }).bar)).toBe("left");
+    expect(side(setup({ buttons: "windows" }).bar)).toBe("right");
   });
 
   it("title bar empty area is a Tauri drag region", () => {

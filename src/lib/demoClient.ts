@@ -150,6 +150,7 @@ export function createDemoClient(options: DemoOptions = {}): ApiClient {
     accent: "blue",
     background: "default",
     windowStyle: "opaque",
+    windowButtons: "windows",
     closeBehavior: "quit",
     lockOnMinimize: false,
     autoLockMinutes: 5,
@@ -452,6 +453,7 @@ export function createDemoClient(options: DemoOptions = {}): ApiClient {
           theme: ["system", "light", "dark"],
           accent: ["blue", "graphite", "green", "orange", "red", "pink", "teal"],
           background: ["default", "mist", "slate", "sand", "forest", "dawn"],
+          windowButtons: ["windows", "apple"],
           closeBehavior: ["quit", "hide"],
         };
         for (const [key, allowed] of Object.entries(enums)) {

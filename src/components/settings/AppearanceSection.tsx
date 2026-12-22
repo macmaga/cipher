@@ -1,7 +1,7 @@
 import { Check } from "lucide-react";
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { t } from "../../i18n";
-import { isApiError } from "../../lib/api";
+import { isApiError, type WindowButtonsLook } from "../../lib/api";
 import { currentPlatform } from "../../lib/platform";
 import { ACCENTS, BACKGROUNDS, THEMES } from "../../lib/theme";
 import { useWindowStyleState } from "../../lib/WindowStyleStateContext";
@@ -59,12 +59,34 @@ function Group({
   );
 }
 
+const BUTTON_LOOKS: readonly WindowButtonsLook[] = ["apple", "windows"];
+
+/** A small title bar with the buttons of this look. */
+function ButtonsPreview({ look }: { look: WindowButtonsLook }) {
+  return (
+    <span className={`${styles.preview} ${styles.barPreview}`} data-look={look} aria-hidden="true">
+      {look === "apple" ? (
+        <svg viewBox="0 0 44 12" width={44} height={12}>
+          <circle cx={6} cy={6} r={5} fill="var(--light-close)" />
+          <circle cx={22} cy={6} r={5} fill="var(--light-minimize)" />
+          <circle cx={38} cy={6} r={5} fill="var(--light-maximize)" />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 58 10" width={58} height={10} fill="none" stroke="var(--text)">
+          <path d="M0 5.5h10M24.5 0.5h9v9h-9zM48.5 0.5l9 9M57.5 0.5l-9 9" />
+        </svg>
+      )}
+    </span>
+  );
+}
+
 export function AppearanceSection() {
   const { preferences, save, error } = useSavePreference();
   const { saved: style, restartPending, choose } = useWindowStyleState();
   const uid = useId();
   const hintId = `${uid}-style-hint`;
-  const linux = currentPlatform() === "linux";
+  const platform = currentPlatform();
+  const linux = platform === "linux";
   const [styleError, setStyleError] = useState<string | null>(null);
 
   function chooseStyle(next: WindowStyle) {
@@ -132,6 +154,29 @@ export function AppearanceSection() {
             <span className={styles.restartHint}>{t.settings.appearance.restartNeeded}</span>
           ) : null}
         </div>
+        {/* macOS always shows its own buttons. */}
+        {platform === "macos" ? null : (
+          <div className={styles.styleRow}>
+            <span className={styles.styleLabel}>{t.settings.appearance.windowButtons}</span>
+            <Group label={t.settings.appearance.windowButtons} className={styles.looks}>
+              {BUTTON_LOOKS.map((id) => (
+                <Option
+                  key={id}
+                  variant="tile"
+                  name={`${uid}-buttons`}
+                  label={t.settings.appearance.windowButtonsOptions[id]}
+                  checked={preferences.windowButtons === id}
+                  onSelect={() => save({ windowButtons: id })}
+                >
+                  <ButtonsPreview look={id} />
+                  <span className={styles.tileLabel}>
+                    {t.settings.appearance.windowButtonsOptions[id]}
+                  </span>
+                </Option>
+              ))}
+            </Group>
+          </div>
+        )}
       </SettingsGroup>
 
       <div className={styles.block}>

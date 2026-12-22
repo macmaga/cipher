@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { WindowButtonsLook } from "../../lib/api";
 import { useClient } from "../../lib/ClientContext";
 import { useWindowControls } from "../../lib/WindowControlsContext";
 import { currentPlatform, type Platform } from "../../lib/platform";
@@ -8,6 +9,7 @@ import styles from "./WindowFrame.module.css";
 interface WindowFrameProps {
   platform?: Platform;
   windowStyle?: "transparent" | "opaque";
+  buttons?: WindowButtonsLook;
   children: ReactNode;
 }
 
@@ -19,6 +21,7 @@ interface WindowFrameProps {
 export function WindowFrame({
   platform = currentPlatform(),
   windowStyle = "opaque",
+  buttons = "windows",
   children,
 }: WindowFrameProps) {
   const controls = useWindowControls();
@@ -63,6 +66,7 @@ export function WindowFrame({
     <div className={styles.frame} data-window-style={windowStyle}>
       <TitleBar
         platform={platform}
+        buttons={buttons}
         inactive={!focused}
         // Rust locks the vault and clears the clipboard, then quits or hides the window.
         onClose={() => void leave("close", () => client.closeMainWindow())}

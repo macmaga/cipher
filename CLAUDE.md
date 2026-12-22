@@ -61,6 +61,7 @@ propre coffre. Propriétaire : Macmaga (francophone).
   Champs (camelCase côté front) et défauts : `theme` `system|light|dark` (`system`) ; `accent`
   `blue|graphite|green|orange|red|pink|teal` (`blue`) ; `background`
   `default|mist|slate|sand|forest|dawn` (`default`) ; `windowStyle` `transparent|opaque` ;
+  `windowButtons` `windows|apple` (`windows`, appliqué tout de suite, sans effet sur macOS) ;
   `closeBehavior` `quit|hide` (`quit`) ; `lockOnMinimize` (`false`) ; `autoLockMinutes`
   (5, bornes 1–1440, choix proposés 1/2/5/10/15/30/60) ; `clipboardClearSeconds` (30, bornes
   5–600, choix 10/30/60/120). Fichier absent ou abîmé, champ de mauvais type ou valeur inconnue
@@ -88,9 +89,13 @@ propre coffre. Propriétaire : Macmaga (francophone).
   retours à la ligne et tirets de toute sorte sont ignorés (`is_noise`).
   Front : `RecoveryKeyPanel`, `ForgotPassword`, `RecoveryCard` (Réglages › Sécurité),
   `RecoveryBanner` (coffre sans clé). `tests/fixtures/vault-v1.bin` : coffre de **test**.
-- Barre de titre : 32 px (`--titlebar-height`), boutons style Windows à droite (`WindowButtons`,
+- Barre de titre : 32 px (`--titlebar-height`), boutons `WindowButtons` au choix
+  (`windows` à droite, `apple` à gauche ;
   l’icône « Restaurer » suit `onResized`) ; macOS garde ses boutons natifs. Les feuilles s’ouvrent
   sous la barre, qui reste déplaçable. Déplacement et double-clic : `data-tauri-drag-region`.
+- **Jamais de fondu ni de mise à l’échelle du cadre** (`WindowFrame`) à l’ouverture, la réduction ou la
+  fermeture : cela montrait la page vide derrière (flash blanc). `window.rs` donne à la fenêtre native
+  le thème et la couleur `--window-bg` (test : valeurs identiques à `tokens.css`).
 - Bouton fermer : commande `close_main_window` (verrouille, vide le presse-papiers, puis quitte ou
   masque selon `close_behavior`, renvoie `quit|hidden|shown`). `tray` : icône de zone de
   notification (« Afficher Cipher », « Verrouiller », « Quitter »), présente seulement si

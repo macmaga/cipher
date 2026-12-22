@@ -265,6 +265,7 @@ describe("demoClient preferences", () => {
       theme: "system",
       accent: "blue",
       background: "default",
+      windowButtons: "windows",
       closeBehavior: "quit",
       lockOnMinimize: false,
       autoLockMinutes: 5,

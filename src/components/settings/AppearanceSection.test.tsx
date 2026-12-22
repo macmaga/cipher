@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ClientProvider } from "../../lib/ClientContext";
@@ -57,6 +57,34 @@ describe("AppearanceSection", () => {
     expect(document.documentElement.dataset.theme).toBe("dark");
     await waitFor(() => expect(spy).toHaveBeenLastCalledWith({ theme: "dark" }));
     expect(screen.getByRole("radio", { name: "Sombre" })).toBeChecked();
+  });
+
+  it("window_buttons_apply_at_once_without_restart", async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    const { spy } = setup(api);
+    const group = screen.getByRole("radiogroup", { name: "Boutons de la fenêtre" });
+    expect(within(group).getByRole("radio", { name: "Windows" })).toBeChecked();
+    await user.click(within(group).getByRole("radio", { name: "Apple" }));
+    await waitFor(() => expect(spy).toHaveBeenLastCalledWith({ windowButtons: "apple" }));
+    expect(within(group).getByRole("radio", { name: "Apple" })).toBeChecked();
+    expect(api.set).not.toHaveBeenCalled();
+    expect(screen.queryByText("Redémarrage nécessaire pour appliquer")).not.toBeInTheDocument();
+  });
+
+  it("window_buttons_go_back_when_saving_fails", async () => {
+    const user = userEvent.setup();
+    const { spy } = setup();
+    spy.mockRejectedValueOnce({ code: "save_failed", message: "Non enregistré" });
+    await user.click(screen.getByRole("radio", { name: "Apple" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Non enregistré");
+    expect(screen.getByRole("radio", { name: "Windows" })).toBeChecked();
+  });
+
+  it("macos_keeps_its_own_buttons", () => {
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" });
+    setup();
+    expect(screen.queryByRole("radiogroup", { name: "Boutons de la fenêtre" })).toBeNull();
   });
 
   it("accent_and_background_apply_and_save", async () => {

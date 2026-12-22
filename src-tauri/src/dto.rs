@@ -5,7 +5,7 @@
 //! no secret and no path, only a stable code and a generic French message.
 
 use crate::format::VaultError;
-use crate::preferences::{Accent, Background, CloseBehavior, Theme, WindowStyle};
+use crate::preferences::{Accent, Background, CloseBehavior, Theme, WindowButtons, WindowStyle};
 use crate::vault::{Entry, EntryKind, SecretText};
 use serde::ser::SerializeStruct;
 use serde::{Deserialize, Serialize, Serializer};
@@ -26,6 +26,7 @@ pub struct PreferencesDto {
     pub accent: Accent,
     pub background: Background,
     pub window_style: WindowStyle,
+    pub window_buttons: WindowButtons,
     pub close_behavior: CloseBehavior,
     pub lock_on_minimize: bool,
     pub auto_lock_minutes: u32,

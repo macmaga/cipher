@@ -159,6 +159,7 @@ export const setWindowStyle = (style: WindowStyle) =>
 export type ThemeChoice = "system" | "light" | "dark";
 export type AccentChoice = "blue" | "graphite" | "green" | "orange" | "red" | "pink" | "teal";
 export type BackgroundChoice = "default" | "mist" | "slate" | "sand" | "forest" | "dawn";
+export type WindowButtonsLook = "windows" | "apple";
 export type CloseBehavior = "quit" | "hide";
 
 /** Choices offered for the auto-lock delay (minutes) and the clipboard clearing delay (seconds). */
@@ -171,6 +172,7 @@ export interface Preferences {
   accent: AccentChoice;
   background: BackgroundChoice;
   windowStyle: WindowStyle;
+  windowButtons: WindowButtonsLook;
   closeBehavior: CloseBehavior;
   lockOnMinimize: boolean;
   autoLockMinutes: number;

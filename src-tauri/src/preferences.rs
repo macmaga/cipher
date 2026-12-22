@@ -73,7 +73,16 @@ pub enum Background {
     Dawn,
 }
 
-/// What the red window button does: quit the app or hide it in the notification area.
+/// Look of the title bar buttons (macOS keeps its native ones).
+#[derive(Serialize, Deserialize, Default, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum WindowButtons {
+    #[default]
+    Windows,
+    Apple,
+}
+
+/// What the close button does: quit the app or hide it in the notification area.
 #[derive(Serialize, Deserialize, Default, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "lowercase")]
 pub enum CloseBehavior {
@@ -90,6 +99,8 @@ pub struct Preferences {
     pub accent: Option<Accent>,
     #[serde(default, deserialize_with = "lenient")]
     pub background: Option<Background>,
+    #[serde(default, deserialize_with = "lenient")]
+    pub window_buttons: Option<WindowButtons>,
     #[serde(default, deserialize_with = "lenient")]
     pub close_behavior: Option<CloseBehavior>,
     #[serde(default, deserialize_with = "lenient")]
@@ -135,6 +146,7 @@ impl Preferences {
             accent: self.accent.unwrap_or_default(),
             background: self.background.unwrap_or_default(),
             window_style: self.window_style_or_default(),
+            window_buttons: self.window_buttons.unwrap_or_default(),
             close_behavior: self.close_behavior.unwrap_or_default(),
             lock_on_minimize: self.lock_on_minimize.unwrap_or(false),
             // The UI only offers the choice lists: show the nearest one (the real delay is
@@ -215,6 +227,8 @@ pub struct PreferencesPatch {
     #[serde(default)]
     pub background: Field<Background>,
     #[serde(default)]
+    pub window_buttons: Field<WindowButtons>,
+    #[serde(default)]
     pub close_behavior: Field<CloseBehavior>,
     #[serde(default)]
     pub lock_on_minimize: Field<bool>,
@@ -230,6 +244,7 @@ impl Preferences {
         let theme = patch.theme.validated(|_| true)?;
         let accent = patch.accent.validated(|_| true)?;
         let background = patch.background.validated(|_| true)?;
+        let window_buttons = patch.window_buttons.validated(|_| true)?;
         let close_behavior = patch.close_behavior.validated(|_| true)?;
         let lock_on_minimize = patch.lock_on_minimize.validated(|_| true)?;
         let minutes = patch
@@ -241,6 +256,7 @@ impl Preferences {
         self.theme = theme.or(self.theme);
         self.accent = accent.or(self.accent);
         self.background = background.or(self.background);
+        self.window_buttons = window_buttons.or(self.window_buttons);
         self.close_behavior = close_behavior.or(self.close_behavior);
         self.lock_on_minimize = lock_on_minimize.or(self.lock_on_minimize);
         self.auto_lock_minutes = minutes.or(self.auto_lock_minutes);
@@ -597,5 +613,21 @@ mod tests {
         fs::create_dir_all(path.join("blocker")).unwrap();
         assert!(save(&path, &Preferences::default()).is_err());
         assert!(!path.with_extension("json.tmp").exists());
+    }
+
+    #[test]
+    fn window_buttons_are_saved_and_read_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("preferences.json");
+        assert_eq!(load(&path).to_dto().window_buttons, WindowButtons::Windows);
+        let patch: PreferencesPatch = serde_json::from_str(r#"{"windowButtons":"apple"}"#).unwrap();
+        update_file(&path, &patch).unwrap();
+        assert_eq!(load(&path).to_dto().window_buttons, WindowButtons::Apple);
+        let bad: PreferencesPatch = serde_json::from_str(r#"{"windowButtons":"linux"}"#).unwrap();
+        assert!(update_file(&path, &bad).is_err());
+        assert_eq!(load(&path).to_dto().window_buttons, WindowButtons::Apple);
+        fs::write(&path, r#"{"window_buttons":"round","theme":"dark"}"#).unwrap();
+        assert_eq!(load(&path).to_dto().window_buttons, WindowButtons::Windows);
+        assert_eq!(load(&path).to_dto().theme, Theme::Dark);
     }
 }

@@ -291,6 +291,11 @@
       },
       "restartNeeded": "Redémarrage nécessaire pour appliquer",
       "transparentUnavailable": "Le style transparent n’est pas disponible sous Linux.",
+      "windowButtons": "Boutons de la fenêtre",
+      "windowButtonsOptions": {
+        "apple": "Apple",
+        "windows": "Windows"
+      },
       "background": "Fond",
       "accent": "Couleur d’accent"
     },

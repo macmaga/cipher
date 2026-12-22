@@ -44,6 +44,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   accent: "blue",
   background: "default",
   windowStyle: "opaque",
+  windowButtons: "windows",
   closeBehavior: "quit",
   lockOnMinimize: false,
   autoLockMinutes: 5,
