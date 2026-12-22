@@ -150,3 +150,11 @@
   color: var(--text-primary);
   font-size: var(--font-section);
 }
+
+@media (forced-colors: active) {
+  .segment input:checked + span {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}

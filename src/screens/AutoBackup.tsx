@@ -73,8 +73,9 @@ export function AutoBackup({ onBack, onDone }: AutoBackupProps) {
       <form className={styles.card} onSubmit={(e) => void submit(e)}>
         {icon}
         <h1 className={styles.title}>{t.autoBackup.title}</h1>
-        <p className={styles.subtitle}>{t.autoBackup.body}</p>
-        <p className={styles.subtitle}>{t.autoBackup.kept}</p>
+        <p className={styles.subtitle}>
+          {t.autoBackup.body} {t.autoBackup.kept}
+        </p>
         <TextField
           label={t.lock.password}
           type="password"

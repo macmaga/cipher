@@ -309,6 +309,7 @@ impl Session {
             self.vault = Some(vault);
             self.last_activity = now;
             self.throttle.reset();
+            self.email.end_reset(&self.dir);
             return Ok(Some(saved));
         }
         Err(SessionError::WrongPassword)

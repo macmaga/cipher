@@ -105,7 +105,9 @@ input::-ms-clear {
  * background or a shadow showed (selection, switches, focus) is drawn again with its colors.
  */
 @media (forced-colors: active) {
-  :focus-visible {
+  /* A choice is a hidden radio button followed by what is seen of it. */
+  :focus-visible,
+  input[type="radio"]:focus-visible + * {
     outline: 2px solid Highlight !important;
     outline-offset: 1px;
   }

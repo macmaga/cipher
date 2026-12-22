@@ -165,3 +165,11 @@
   margin: 0;
   accent-color: var(--accent);
 }
+
+@media (forced-colors: active) {
+  .segment input:checked + span {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}

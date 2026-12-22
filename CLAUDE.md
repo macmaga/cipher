@@ -20,7 +20,8 @@ propre coffre. Propriétaire : Macmaga (francophone).
 - `pnpm dev` — **mode démo** : ouvre l'app dans un navigateur avec un faux coffre et des données
   fictives (`createDemoClient`, mot de passe `DEMO_PASSWORD` dans `src/main.tsx`, jamais journalisé). Chargé par `import()`
   seulement si `!isTauri() && import.meta.env.DEV` : **jamais dans le build de production**.
-  `?demo=new` démarre sur l'écran de bienvenue, `?demo=locked` sur l'écran de verrouillage
+  `?demo=new` démarre sur l'écran de bienvenue, `?demo=locked` sur l'écran de verrouillage,
+  `?demo=big` ajoute 5 000 éléments (mesures de vitesse)
   (vérifier : `pnpm build` puis `grep -rl "(exemple)" dist/` ⇒ rien).
 - `pnpm admin` — **mode de test** (« Admin / Test ») : vraie app, coffre de test dans
   `.admin-test/` (ignoré par git ; mot de passe et clé dans `identifiants.txt`). Voir plus bas.
@@ -89,6 +90,10 @@ propre coffre. Propriétaire : Macmaga (francophone).
   retours à la ligne et tirets de toute sorte sont ignorés (`is_noise`).
   Front : `RecoveryKeyPanel`, `ForgotPassword`, `RecoveryCard` (Réglages › Sécurité),
   `RecoveryBanner` (coffre sans clé). `tests/fixtures/vault-v1.bin` : coffre de **test**.
+- **Coffre abîmé** : `open_automatic_backup` (mot de passe) essaie le coffre, puis `.bak1..3` ; la
+  première sauvegarde qu'il ouvre remplace le coffre, le fichier abîmé est d'abord copié dans
+  `damaged-<ms>`. Un coffre qui s'ouvre n'est jamais remplacé, l'erreur reste la même et le
+  ralentissement est celui du déverrouillage. Front : `AutoBackup`, proposé après deux refus.
 - `email` : adresse vérifiée et lien de réinitialisation (15 min, usage unique), exigé par
   `Session::recover` **en plus** de la clé si une adresse est enregistrée. Ce n'est pas une protection
   cryptographique. Envoi par le trait `LinkService` ; **seul le mode de test en a un** : dans la
@@ -204,6 +209,13 @@ tronqué/vide/version inconnue = erreur propre.
   selon le statut du coffre), `src/store/` (`VaultStore` : statut, résumés d'entrées, sélection ;
   jamais de mot de passe), `src/components/ui|layout|vault|window|settings` (primitives,
   3 colonnes, feuille/champs d'entrée, cadre de fenêtre, panneau Réglages).
+- **Icône** : source `src/assets/app-icon.svg` (aussi affichée par `AppIcon`) ; après un changement,
+  `pnpm tauri icon` vers un dossier temporaire, puis copier les fichiers déjà présents dans
+  `src-tauri/icons` (`icon.icns` : dessin réduit avec une marge).
+- **Liste** : `ItemList` ne dessine que les lignes visibles ; hauteur de ligne fixe (`ROW_HEIGHT`).
+- **Accessibilité** : `src/a11y.test.tsx` passe axe sur les écrans. Contraste élevé
+  (`forced-colors`) et mouvements réduits : règles communes dans `global.css` ; toute sélection
+  montrée par la seule couleur de fond doit avoir sa règle `forced-colors`.
 - **Thèmes** : `src/lib/theme.ts` pose `data-theme` (`system` ⇒ suit `prefers-color-scheme`),
   `data-accent` et `data-background` sur `<html>` ; les couleurs vivent dans
   `src/styles/tokens.css` (par attribut). `bootstrapPreferences` lit les préférences **avant**
