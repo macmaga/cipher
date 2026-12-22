@@ -94,6 +94,14 @@ propre coffre. Propriétaire : Macmaga (francophone).
   première sauvegarde qu'il ouvre remplace le coffre, le fichier abîmé est d'abord copié dans
   `damaged-<ms>`. Un coffre qui s'ouvre n'est jamais remplacé, l'erreur reste la même et le
   ralentissement est celui du déverrouillage. Front : `AutoBackup`, proposé après deux refus.
+- **Changement de clés** (mot de passe maître, clé de récupération) : `save_with_new_keys` prépare les
+  sauvegardes sous les nouvelles clés (`vault.cipher.bakN.next`), écrit le coffre, puis les met en place
+  (`storage::finish_staged_backups`). `bak1.next` est écrit et mis en place en dernier : sa présence dit
+  qu'il reste du travail, repris à chaque déverrouillage et enregistrement. `old_backups_remain`
+  ⇒ `OldBackupsBanner`.
+- **Secrets en mémoire** : `Key` et `RecoveryKey` sont dans une `Box` (un déplacement ne recopie pas la
+  clé) ; tout texte secret (DTO compris) est un `SecretText` ; un tampon qui en reçoit est dimensionné
+  avant (`to_json`), car un tampon qui grandit laisse des copies.
 - `email` : adresse vérifiée et lien de réinitialisation (15 min, usage unique), exigé par
   `Session::recover` **en plus** de la clé si une adresse est enregistrée. Ce n'est pas une protection
   cryptographique. Envoi par le trait `LinkService` ; **seul le mode de test en a un** : dans la
@@ -115,6 +123,11 @@ propre coffre. Propriétaire : Macmaga (francophone).
   clair exige le mot de passe maître à chaque fois (`export_grant`, un seul usage). Limite : les
   petits tampons internes de la bibliothèque `csv` ne sont pas effacés. Front : `TransferSection`
   (Réglages › Import et export), `OpenBackup` (écran de bienvenue).
+- **Fenêtre** (`window.rs`) : remplissage automatique du moteur web désactivé, navigation limitée aux
+  pages de Cipher (`is_own_page`), aucune nouvelle fenêtre.
+- **Permissions** : jamais de `:default` dans `capabilities/default.json` ; `src/capabilities.test.ts`
+  tient la liste exacte.
+- **Fichiers** : `write_file_atomic` et `create_private_dir` les réservent au propriétaire (Unix).
 - Barre de titre : 32 px (`--titlebar-height`), boutons `WindowButtons` au choix
   (`windows` à droite, `apple` à gauche ;
   l’icône « Restaurer » suit `onResized`) ; macOS garde ses boutons natifs. Les feuilles s’ouvrent
@@ -171,7 +184,7 @@ propre coffre. Propriétaire : Macmaga (francophone).
   en-tête (magic `CPHR`, version, KDF, sel) en AAD.
 - Mauvais mot de passe ou fichier altéré : **même erreur générique**, jamais de panique.
 - Écriture atomique (tmp, `fsync`, rename) ; sauvegardes `vault.cipher.bak1..3`.
-- **Tauri restrictif** : capabilities minimales, CSP stricte (`default-src 'self'`, `connect-src ipc: http://ipc.localhost`), pas d'accès
+- **Tauri restrictif** : capabilities minimales, CSP stricte (`default-src 'self'`, `connect-src ipc: http://ipc.localhost`, aucun `unsafe-inline`), pas d'accès
   générique au système de fichiers depuis le JS. Devtools/« Inspecter » désactivés en release.
 - **Ouverture d'URL** : `tauri-plugin-opener` (pas de `shell:open`), uniquement URL http/https
   validées côté Rust.
@@ -272,4 +285,6 @@ tronqué/vide/version inconnue = erreur propre.
 - Spec (référence) : [PROMPT_gestionnaire_mdp.md](PROMPT_gestionnaire_mdp.md)
 - Design (l'emporte en cas de conflit) : [docs/superpowers/specs/2026-12-21-cipher-design.md](docs/superpowers/specs/2026-12-21-cipher-design.md)
 - Récupération du coffre (clé, puis email) : [docs/superpowers/specs/2026-12-22-recuperation-coffre-design.md](docs/superpowers/specs/2026-12-22-recuperation-coffre-design.md)
+- Sécurité : [docs/SECURITY.md](docs/SECURITY.md) (à tenir à jour), audit : [docs/audit-2026-12-22.md](docs/audit-2026-12-22.md).
+  GitHub Actions : actions fixées par empreinte ; `audit.yml` lance `pnpm audit` et `cargo audit`.
 - Plans : [docs/superpowers/plans/](docs/superpowers/plans/)

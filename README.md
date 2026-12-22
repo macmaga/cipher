@@ -5,7 +5,7 @@ localement et protégé par un mot de passe maître. Son interface s'inspire des
 Chaque personne crée son propre coffre sur son ordinateur : l'application est partagée, jamais
 les données.
 
-**Statut : en développement (phases 1 à 8 terminées : fenêtre, coffre chiffré, écrans, générateur et presse-papiers, réglages, thèmes, raccourcis, i18n, import et export).** Pas encore utilisable.
+**Statut : en développement (phases 1 à 10 terminées : il reste la distribution).** Pas encore utilisable.
 
 ## Fonctionnalités
 
@@ -26,6 +26,11 @@ les données.
   `F` recherche, `L` verrouiller, `C` copier le mot de passe, `B` copier le nom d'utilisateur,
   `G` générateur, `,` réglages, `Suppr` corbeille, `Échap` fermer. La liste complète est dans
   Réglages › Raccourcis.
+
+## Sécurité
+
+Ce que Cipher protège, ce qu'il ne protège pas et comment signaler une faille :
+[docs/SECURITY.md](docs/SECURITY.md).
 
 ## Compiler depuis les sources
 
