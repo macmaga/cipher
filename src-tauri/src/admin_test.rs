@@ -161,6 +161,9 @@ fn all_errors() -> Vec<SessionError> {
         SessionError::InvalidEmail,
         SessionError::EmailUnavailable,
         SessionError::EmailLinkRequired,
+        SessionError::InvalidFile,
+        SessionError::ExportFailed,
+        SessionError::ExportInVaultFolder,
     ]
 }
 

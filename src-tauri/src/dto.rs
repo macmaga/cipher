@@ -6,6 +6,7 @@
 
 use crate::format::VaultError;
 use crate::preferences::{Accent, Background, CloseBehavior, Theme, WindowButtons, WindowStyle};
+use crate::transfer::CsvSource;
 use crate::vault::{Entry, EntryKind, SecretText};
 use serde::ser::SerializeStruct;
 use serde::{Deserialize, Serialize, Serializer};
@@ -190,6 +191,25 @@ impl From<&Entry> for EntryDetail {
     }
 }
 
+/// What a CSV file would add, shown before anything is written.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CsvPreview {
+    pub source: CsvSource,
+    pub new_entries: usize,
+    pub duplicates: usize,
+    /// Line numbers that could not be read.
+    pub rejected: Vec<u64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportResult {
+    pub added: usize,
+    /// Left out: the vault has them already.
+    pub known: usize,
+}
+
 /// Error returned to the front. Generic on purpose: no secret, no path, no cause.
 #[derive(Debug, thiserror::Error)]
 pub enum SessionError {
@@ -225,6 +245,12 @@ pub enum SessionError {
     EmailUnavailable,
     #[error("Ouvrez d'abord le lien reçu par email")]
     EmailLinkRequired,
+    #[error("Fichier illisible ou non pris en charge")]
+    InvalidFile,
+    #[error("Impossible d'écrire le fichier")]
+    ExportFailed,
+    #[error("Choisissez un autre dossier que celui du coffre")]
+    ExportInVaultFolder,
 }
 
 impl SessionError {
@@ -246,6 +272,9 @@ impl SessionError {
             Self::InvalidEmail => "invalid_email",
             Self::EmailUnavailable => "email_unavailable",
             Self::EmailLinkRequired => "email_link_required",
+            Self::InvalidFile => "invalid_file",
+            Self::ExportFailed => "export_failed",
+            Self::ExportInVaultFolder => "export_in_vault_folder",
         }
     }
 }
@@ -408,6 +437,9 @@ mod tests {
             (SessionError::InvalidEmail, "invalid_email"),
             (SessionError::EmailUnavailable, "email_unavailable"),
             (SessionError::EmailLinkRequired, "email_link_required"),
+            (SessionError::InvalidFile, "invalid_file"),
+            (SessionError::ExportFailed, "export_failed"),
+            (SessionError::ExportInVaultFolder, "export_in_vault_folder"),
         ];
         for (err, code) in codes {
             assert_eq!(serde_json::to_value(&err).unwrap()["code"], code);

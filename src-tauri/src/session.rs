@@ -5,16 +5,20 @@
 
 use crate::crypto::KdfParams;
 use crate::dto::{
-    EntryDetail, EntryFieldsInput, EntryInput, EntrySummary, SessionError, VaultStatus,
+    CsvPreview, EntryDetail, EntryFieldsInput, EntryInput, EntrySummary, ImportResult,
+    SessionError, VaultStatus,
 };
 use crate::email::{EmailGate, EmailStatus, Purpose};
 use crate::format::{self, UnlockedVault};
 use crate::recovery::RecoveryKey;
 use crate::storage;
+use crate::transfer;
 use crate::vault::{Entry, EntryKind, SecretText, VaultData};
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime};
 use uuid::Uuid;
+use zeroize::Zeroizing;
 
 /// Source of Argon2 parameters used when creating a vault (production: `crypto::calibrate`).
 pub type KdfProvider = fn() -> KdfParams;
@@ -103,6 +107,13 @@ impl Throttle {
     }
 }
 
+/// A file chosen by the user, waiting for a password or a confirmation. Forgotten by a lock.
+enum PendingImport {
+    /// Still encrypted.
+    Backup(Zeroizing<Vec<u8>>),
+    Csv(Vec<Entry>),
+}
+
 pub struct Session {
     dir: PathBuf,
     auto_lock_after: Duration,
@@ -116,6 +127,12 @@ pub struct Session {
     /// once without asking for it again. Cleared by that key or a lock.
     recovery_grant: bool,
     email: EmailGate,
+    pending_import: Option<PendingImport>,
+    /// Attempts on the password of an imported backup. Apart from `throttle`: opening one's own
+    /// backup must not clear the delay of the master password.
+    import_throttle: Throttle,
+    /// The master password was just typed again: one readable export is allowed.
+    export_grant: bool,
 }
 
 impl Session {
@@ -130,6 +147,9 @@ impl Session {
             throttle: Throttle::default(),
             pending_recovery: None,
             recovery_grant: false,
+            pending_import: None,
+            import_throttle: Throttle::default(),
+            export_grant: false,
         }
     }
 
@@ -201,9 +221,11 @@ impl Session {
     }
 
     /// Drops the in-memory vault (its secret fields are zeroized on drop). Throttle state is kept.
-    /// A recovery key not confirmed yet is forgotten.
+    /// A recovery key not confirmed yet and a chosen file are forgotten.
     pub fn lock(&mut self) {
         self.vault = None;
+        self.pending_import = None;
+        self.export_grant = false;
         self.pending_recovery = None;
         self.recovery_grant = false;
     }
@@ -497,6 +519,154 @@ impl Session {
         storage::write_vault(&self.dir, &bytes).map_err(|_| SessionError::SaveFailed)?;
         self.vault = Some(next);
         Ok(out)
+    }
+
+    /// The vault as an ordinary vault file, freshly encrypted: same password, same recovery key.
+    pub fn export_backup(&self) -> Result<Vec<u8>, SessionError> {
+        self.vault()?
+            .to_bytes()
+            .map_err(|_| SessionError::ExportFailed)
+    }
+
+    /// Keeps a vault file chosen by the user until its password comes.
+    pub fn stage_backup(&mut self, bytes: Zeroizing<Vec<u8>>) -> Result<(), SessionError> {
+        self.pending_import = None;
+        if !matches!(self.status(), VaultStatus::Unlocked | VaultStatus::NoVault) {
+            return Err(SessionError::Locked);
+        }
+        match format::file_has_recovery_key(&bytes) {
+            Ok(_) => {}
+            Err(format::VaultError::UnsupportedVersion(_)) => {
+                return Err(SessionError::UnsupportedVersion);
+            }
+            Err(_) => return Err(SessionError::InvalidFile),
+        }
+        self.pending_import = Some(PendingImport::Backup(bytes));
+        Ok(())
+    }
+
+    /// Opens the chosen vault file. It stays pending: a mistyped password can be corrected.
+    fn unlock_pending(
+        &mut self,
+        password: &SecretText,
+        now: Instant,
+    ) -> Result<UnlockedVault, SessionError> {
+        let Some(PendingImport::Backup(bytes)) = &self.pending_import else {
+            return Err(SessionError::InvalidInput);
+        };
+        self.import_throttle.check(now)?;
+        let kdf_started = Instant::now();
+        let opened =
+            format::unlock(bytes, password.expose().as_bytes()).map_err(SessionError::from);
+        match &opened {
+            Ok(_) => self.import_throttle.reset(),
+            Err(SessionError::WrongPassword) => {
+                self.import_throttle.record_failure(after(now, kdf_started));
+            }
+            Err(_) => {}
+        }
+        opened
+    }
+
+    /// Adds the entries of the chosen backup that this vault does not have. Never replaces one.
+    pub fn import_backup(
+        &mut self,
+        password: &SecretText,
+        now: Instant,
+    ) -> Result<ImportResult, SessionError> {
+        self.vault()?;
+        let backup = self.unlock_pending(password, now)?;
+        let mut ids: HashSet<Uuid> = self.vault()?.data().entries.iter().map(|e| e.id).collect();
+        let all = &backup.data().entries;
+        let new: Vec<Entry> = all.iter().filter(|e| ids.insert(e.id)).cloned().collect();
+        self.add_entries(new, all.len())
+    }
+
+    /// First launch: the chosen backup becomes the vault, with its own password, and is open.
+    pub fn open_backup(&mut self, password: &SecretText, now: Instant) -> Result<(), SessionError> {
+        if self.status() != VaultStatus::NoVault {
+            return Err(SessionError::AlreadyExists);
+        }
+        let vault = self.unlock_pending(password, now)?;
+        let bytes = vault.to_bytes().map_err(|_| SessionError::SaveFailed)?;
+        storage::remove_email(&self.dir).map_err(|_| SessionError::SaveFailed)?;
+        self.email.forget();
+        storage::write_vault(&self.dir, &bytes).map_err(|_| SessionError::SaveFailed)?;
+        self.pending_import = None;
+        self.vault = Some(vault);
+        self.last_activity = now;
+        Ok(())
+    }
+
+    /// Reads a CSV file and says what it would add. Nothing is written yet.
+    pub fn stage_csv(&mut self, bytes: &[u8], now: i64) -> Result<CsvPreview, SessionError> {
+        self.pending_import = None;
+        let current = &self.vault()?.data().entries;
+        let parsed = transfer::parse_csv(bytes, now)?;
+        let known = transfer::duplicates(current, &parsed.entries);
+        let duplicates = known.iter().filter(|known| **known).count();
+        let preview = CsvPreview {
+            source: parsed.source,
+            new_entries: known.len() - duplicates,
+            duplicates,
+            rejected: parsed.rejected,
+        };
+        self.pending_import = Some(PendingImport::Csv(parsed.entries));
+        Ok(preview)
+    }
+
+    pub fn import_csv(&mut self) -> Result<ImportResult, SessionError> {
+        let current = &self.vault()?.data().entries;
+        let Some(PendingImport::Csv(entries)) = &self.pending_import else {
+            return Err(SessionError::InvalidInput);
+        };
+        let known = transfer::duplicates(current, entries);
+        let new = entries.iter().zip(&known).filter(|(_, known)| !**known);
+        self.add_entries(new.map(|(entry, _)| entry.clone()).collect(), known.len())
+    }
+
+    /// Adds everything in one write, or nothing. Without a new entry, writes nothing: each write
+    /// pushes a backup out.
+    fn add_entries(&mut self, new: Vec<Entry>, total: usize) -> Result<ImportResult, SessionError> {
+        let added = new.len();
+        if added > 0 {
+            self.mutate(|data| {
+                data.entries.extend(new);
+                Ok(())
+            })?;
+        }
+        self.pending_import = None;
+        Ok(ImportResult {
+            added,
+            known: total - added,
+        })
+    }
+
+    /// Forgets the chosen file and an export not finished.
+    pub fn cancel_transfer(&mut self) {
+        self.pending_import = None;
+        self.export_grant = false;
+    }
+
+    /// Checks the master password again, for one `export_csv`.
+    pub fn allow_csv_export(
+        &mut self,
+        password: &SecretText,
+        now: Instant,
+    ) -> Result<(), SessionError> {
+        self.export_grant = false;
+        self.verify_current(password, now)?;
+        self.export_grant = true;
+        Ok(())
+    }
+
+    /// Every entry outside the trash, passwords readable.
+    pub fn export_csv(&mut self) -> Result<Zeroizing<Vec<u8>>, SessionError> {
+        self.vault()?;
+        if !std::mem::take(&mut self.export_grant) {
+            return Err(SessionError::WrongPassword);
+        }
+        transfer::export_csv(&self.vault()?.data().entries)
     }
 
     fn find(&self, id: Uuid) -> Result<&Entry, SessionError> {
@@ -1983,5 +2153,228 @@ mod tests {
         s.lock();
         assert!(s.send_reset_email(later, email::OUTAGE_DELAY_MS).is_err());
         assert!(!s.email_status(later).unwrap().key_alone);
+    }
+
+    fn site_login(title: &str, password: &str) -> EntryInput {
+        EntryInput {
+            title: title.into(),
+            favorite: false,
+            tags: vec![],
+            folder: None,
+            fields: EntryFieldsInput::Login {
+                url: format!("https://{title}.test"),
+                username: "alice".into(),
+                password: Some(pw(password)),
+                notes: pw(""),
+            },
+        }
+    }
+
+    fn open_vault(dir: &TempDir, now: Instant) -> Session {
+        let mut s = new_session(dir, now);
+        s.create(&pw("correct horse"), now).unwrap();
+        s
+    }
+
+    #[test]
+    fn an_exported_backup_becomes_the_vault_of_a_new_computer() {
+        let (old, new) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+        let now = Instant::now();
+        let mut s = open_vault(&old, now);
+        s.create_entry(site_login("a", "pw-a"), 1).unwrap();
+        let file = s.export_backup().unwrap();
+        assert_ne!(file, s.export_backup().unwrap(), "a new nonce each time");
+
+        let mut fresh = new_session(&new, now);
+        assert!(matches!(
+            fresh.open_backup(&pw("correct horse"), now),
+            Err(SessionError::InvalidInput)
+        ));
+        fresh.stage_backup(file.into()).unwrap();
+        assert!(matches!(
+            fresh.open_backup(&pw("wrong one"), now),
+            Err(SessionError::WrongPassword)
+        ));
+        assert_eq!(fresh.status(), VaultStatus::NoVault, "nothing written");
+        assert!(matches!(
+            fresh.open_backup(&pw("correct horse"), now),
+            Err(SessionError::TooManyAttempts { .. })
+        ));
+        let now = now + Duration::from_secs(60);
+        fresh.open_backup(&pw("correct horse"), now).unwrap();
+        assert_eq!(fresh.list_entries().unwrap(), s.list_entries().unwrap());
+        fresh.lock();
+        fresh.unlock(&pw("correct horse"), now).unwrap();
+    }
+
+    #[test]
+    fn a_backup_never_replaces_an_existing_vault() {
+        let dir = TempDir::new().unwrap();
+        let now = Instant::now();
+        let mut s = open_vault(&dir, now);
+        let file = s.export_backup().unwrap();
+        s.stage_backup(file.clone().into()).unwrap();
+        assert!(s.open_backup(&pw("correct horse"), now).is_err());
+        s.lock();
+        assert!(s.stage_backup(file.clone().into()).is_err(), "locked");
+        // Only the .bak files are left: they must be offered first.
+        std::fs::rename(
+            storage::vault_path(dir.path()),
+            storage::backup_path(dir.path(), 1),
+        )
+        .unwrap();
+        assert!(s.stage_backup(file.into()).is_err());
+    }
+
+    #[test]
+    fn importing_a_backup_adds_what_is_missing_and_replaces_nothing() {
+        let (one, two) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+        let now = Instant::now();
+        let mut s = open_vault(&one, now);
+        let kept = s
+            .create_entry(site_login("a", "old"), 1)
+            .unwrap()
+            .summary
+            .id;
+        let gone = s
+            .create_entry(site_login("b", "pw-b"), 1)
+            .unwrap()
+            .summary
+            .id;
+        let file = s.export_backup().unwrap();
+        s.update_entry(kept, site_login("a", "new"), 2).unwrap();
+        s.trash_entry(gone, 2).unwrap();
+        s.delete_entry(gone).unwrap();
+
+        s.stage_backup(file.clone().into()).unwrap();
+        let before = storage::read_vault(one.path()).unwrap();
+        assert!(s.import_backup(&pw("wrong one"), now).is_err());
+        assert_eq!(storage::read_vault(one.path()).unwrap(), before);
+        // The delay of a backup password is not the one of the master password.
+        s.verify_current(&pw("correct horse"), now).unwrap();
+        // The file is still there for another try.
+        let now = now + Duration::from_secs(60);
+        let done = s.import_backup(&pw("correct horse"), now).unwrap();
+        assert_eq!(done, ImportResult { added: 1, known: 1 });
+        assert_eq!(s.reveal_password(kept).unwrap().expose(), "new");
+        assert_eq!(s.reveal_password(gone).unwrap().expose(), "pw-b");
+        assert!(s.import_backup(&pw("correct horse"), now).is_err(), "spent");
+
+        // Nothing to add: nothing written, so no backup is pushed out.
+        let before = storage::read_vault(one.path()).unwrap();
+        s.stage_backup(file.clone().into()).unwrap();
+        assert_eq!(s.import_backup(&pw("correct horse"), now).unwrap().added, 0);
+        assert_eq!(storage::read_vault(one.path()).unwrap(), before);
+
+        // Into the vault of someone else: its own password stays.
+        let mut other = new_session(&two, now);
+        other.create(&pw("another horse"), now).unwrap();
+        other.stage_backup(file.into()).unwrap();
+        assert_eq!(
+            other
+                .import_backup(&pw("correct horse"), now)
+                .unwrap()
+                .added,
+            2
+        );
+        other.lock();
+        other.unlock(&pw("another horse"), now).unwrap();
+    }
+
+    #[test]
+    fn only_a_vault_file_can_be_staged_and_any_change_is_refused() {
+        let dir = TempDir::new().unwrap();
+        let mut now = Instant::now();
+        let mut s = open_vault(&dir, now);
+        for bad in [&b""[..], b"name,url,username,password\n", b"CPHR"] {
+            assert!(matches!(
+                s.stage_backup(bad.to_vec().into()),
+                Err(SessionError::InvalidFile)
+            ));
+        }
+        let mut file = s.export_backup().unwrap();
+        *file.last_mut().unwrap() ^= 1;
+        s.stage_backup(file.into()).unwrap();
+        now += Duration::from_secs(60);
+        assert!(matches!(
+            s.import_backup(&pw("correct horse"), now),
+            Err(SessionError::WrongPassword)
+        ));
+    }
+
+    const CSV: &[u8] = b"name,url,username,password\na,https://a.test,alice,pw-a\n\
+        b,https://b.test,alice,pw-b\nbroken\n";
+
+    #[test]
+    fn a_csv_is_previewed_then_added_in_one_write() {
+        let dir = TempDir::new().unwrap();
+        let now = Instant::now();
+        let mut s = open_vault(&dir, now);
+        s.create_entry(site_login("a", "pw-a"), 1).unwrap();
+        let before = storage::read_vault(dir.path()).unwrap();
+        let preview = s.stage_csv(CSV, 5).unwrap();
+        assert_eq!(
+            (preview.new_entries, preview.duplicates, preview.rejected),
+            (1, 1, vec![4])
+        );
+        assert_eq!(storage::read_vault(dir.path()).unwrap(), before);
+        let done = s.import_csv().unwrap();
+        assert_eq!(done, ImportResult { added: 1, known: 1 });
+        assert_eq!(s.list_entries().unwrap().len(), 2);
+        assert!(s.import_csv().is_err(), "spent");
+        assert_eq!(
+            std::fs::read(storage::backup_path(dir.path(), 1)).unwrap(),
+            before,
+            "one write"
+        );
+    }
+
+    #[test]
+    fn a_chosen_file_is_forgotten_when_cancelled_or_locked() {
+        let dir = TempDir::new().unwrap();
+        let now = Instant::now();
+        let mut s = open_vault(&dir, now);
+        s.stage_csv(CSV, 5).unwrap();
+        s.cancel_transfer();
+        assert!(matches!(s.import_csv(), Err(SessionError::InvalidInput)));
+        s.stage_csv(CSV, 5).unwrap();
+        s.lock();
+        assert!(matches!(s.import_csv(), Err(SessionError::Locked)));
+        assert!(matches!(s.stage_csv(CSV, 5), Err(SessionError::Locked)));
+        s.unlock(&pw("correct horse"), now).unwrap();
+        assert!(matches!(s.import_csv(), Err(SessionError::InvalidInput)));
+        // A bad file also drops the one before it.
+        s.stage_csv(CSV, 5).unwrap();
+        assert!(s.stage_csv(b"x", 5).is_err());
+        assert!(s.import_csv().is_err());
+    }
+
+    #[test]
+    fn a_readable_export_needs_the_password_each_time() {
+        let dir = TempDir::new().unwrap();
+        let now = Instant::now();
+        let mut s = open_vault(&dir, now);
+        s.create_entry(site_login("a", "pw-a"), 1).unwrap();
+        assert!(matches!(s.export_csv(), Err(SessionError::WrongPassword)));
+        assert!(matches!(
+            s.allow_csv_export(&pw("wrong one"), now),
+            Err(SessionError::WrongPassword)
+        ));
+        assert!(s.export_csv().is_err());
+        let now = now + Duration::from_secs(60);
+        s.allow_csv_export(&pw("correct horse"), now).unwrap();
+        let csv = s.export_csv().unwrap();
+        assert!(csv.windows(4).any(|w| w == b"pw-a"));
+        assert!(s.export_csv().is_err(), "once");
+        s.allow_csv_export(&pw("correct horse"), now).unwrap();
+        s.cancel_transfer();
+        assert!(s.export_csv().is_err(), "cancelled");
+        // Locked while the file was being chosen.
+        s.allow_csv_export(&pw("correct horse"), now).unwrap();
+        s.lock();
+        assert!(matches!(s.export_csv(), Err(SessionError::Locked)));
+        assert!(matches!(s.export_backup(), Err(SessionError::Locked)));
+        s.unlock(&pw("correct horse"), now).unwrap();
+        assert!(s.export_csv().is_err());
     }
 }

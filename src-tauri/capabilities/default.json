@@ -50,6 +50,15 @@
     "allow-generate-password",
     "allow-copy-entry-field",
     "allow-copy-generated",
-    "allow-open-entry-url"
+    "allow-open-entry-url",
+    "allow-choose-backup",
+    "allow-import-backup",
+    "allow-open-backup",
+    "allow-choose-csv",
+    "allow-import-csv",
+    "allow-cancel-import",
+    "allow-open-import-folder",
+    "allow-export-backup",
+    "allow-export-csv"
   ]
 }

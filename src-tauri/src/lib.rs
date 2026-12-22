@@ -5,12 +5,15 @@ pub mod commands;
 pub mod crypto;
 pub mod dto;
 pub mod email;
+pub mod files;
 pub mod format;
 pub mod generator;
+pub mod import_export;
 pub mod preferences;
 pub mod recovery;
 pub mod session;
 pub mod storage;
+pub mod transfer;
 pub mod tray;
 pub mod vault;
 pub mod window;
@@ -50,6 +53,8 @@ pub fn run() {
     let app = builder
         // Opener: called from Rust only (`open_entry_url`); no `opener:*` permission is granted.
         .plugin(tauri_plugin_opener::init())
+        // File dialogs: opened from Rust only (`import_export`); no `dialog:*` permission.
+        .plugin(tauri_plugin_dialog::init())
         // The window is shown by the front-end once mounted, so never persist visibility.
         .plugin(
             tauri_plugin_window_state::Builder::default()
@@ -98,6 +103,15 @@ pub fn run() {
             commands::copy_entry_field,
             commands::copy_generated,
             commands::open_entry_url,
+            import_export::choose_backup,
+            import_export::import_backup,
+            import_export::open_backup,
+            import_export::choose_csv,
+            import_export::import_csv,
+            import_export::cancel_import,
+            import_export::open_import_folder,
+            import_export::export_backup,
+            import_export::export_csv,
             #[cfg(feature = "admin-test")]
             admin_test::admin_reset,
             #[cfg(feature = "admin-test")]
@@ -139,6 +153,7 @@ pub fn run() {
             );
             let session = Arc::new(Mutex::new(session));
             app.manage(SessionState(Arc::clone(&session)));
+            app.manage(import_export::ImportFolder::default());
             // The real clipboard is only opened on the first copy.
             let clip = ClipboardState::new();
             clipboard::spawn_clearer(Arc::clone(&clip.0));

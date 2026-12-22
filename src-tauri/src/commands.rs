@@ -217,7 +217,7 @@ pub fn acquire(session: &Mutex<Session>) -> Result<MutexGuard<'_, Session>, Sess
 
 /// Whether a call counts as user activity (resets the auto-lock timer).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Activity {
+pub(crate) enum Activity {
     /// A real user action (or `report_activity`).
     Touch,
     /// A read the front does on its own (e.g. status polling): must not postpone the auto-lock.
@@ -227,7 +227,7 @@ enum Activity {
 /// Runs `work` on the session in the blocking pool (`spawn_blocking`), never on the main thread
 /// nor on an async worker, since the mutex may be held for seconds by Argon2. A failed task maps
 /// to a generic error.
-async fn call<T: Send + 'static>(
+pub(crate) async fn call<T: Send + 'static>(
     session: &Arc<Mutex<Session>>,
     activity: Activity,
     work: impl FnOnce(&mut Session) -> Result<T, SessionError> + Send + 'static,

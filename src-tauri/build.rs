@@ -43,6 +43,15 @@ const COMMANDS: &[&str] = &[
     "copy_entry_field",
     "copy_generated",
     "open_entry_url",
+    "choose_backup",
+    "import_backup",
+    "open_backup",
+    "choose_csv",
+    "import_csv",
+    "cancel_import",
+    "open_import_folder",
+    "export_backup",
+    "export_csv",
 ];
 
 /// Commands of the `admin-test` feature only (development builds).
