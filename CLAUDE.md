@@ -99,6 +99,17 @@ propre coffre. Propriétaire : Macmaga (francophone).
   seule pendant 15 min (`keyAlone`, `keyAloneAt`). Commandes : `email_status` (sondée toutes les 2 s,
   passive), `send_verification_email` (mot de passe maître exigé pour remplacer une adresse),
   `send_reset_email`. Front : `useEmailStatus`, `EmailSetup`, `EmailCard`, `ForgotPassword`.
+- Import et export : `transfer` (CSV en mémoire : Chrome, Firefox, Bitwarden ; 20 Mo et 20 000 lignes
+  au plus), `files` (lecture bornée, écriture atomique, dossier du coffre refusé), `import_export`
+  (commandes et boîtes de fichier, `tauri-plugin-dialog` appelé **uniquement depuis Rust**, **aucune
+  permission `dialog:*`**, jamais avec le verrou de session tenu). Le fichier choisi attend dans
+  `Session` (`pending_import`), oublié à l'annulation et au verrouillage ; le front ne reçoit que le
+  nom du fichier, des nombres et des numéros de ligne. Une sauvegarde importée ajoute les éléments
+  absents (par identifiant), n'en remplace aucun ; `open_backup` n'est accepté que sans coffre ni
+  `.bak`. Ses essais de mot de passe ont leur propre ralentissement (`import_throttle`). L'export en
+  clair exige le mot de passe maître à chaque fois (`export_grant`, un seul usage). Limite : les
+  petits tampons internes de la bibliothèque `csv` ne sont pas effacés. Front : `TransferSection`
+  (Réglages › Import et export), `OpenBackup` (écran de bienvenue).
 - Barre de titre : 32 px (`--titlebar-height`), boutons `WindowButtons` au choix
   (`windows` à droite, `apple` à gauche ;
   l’icône « Restaurer » suit `onResized`) ; macOS garde ses boutons natifs. Les feuilles s’ouvrent

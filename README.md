@@ -5,7 +5,7 @@ localement et protégé par un mot de passe maître. Son interface s'inspire des
 Chaque personne crée son propre coffre sur son ordinateur : l'application est partagée, jamais
 les données.
 
-**Statut : en développement (phases 1 à 7 terminées : fenêtre, coffre chiffré, écrans, générateur et presse-papiers, réglages, thèmes, raccourcis et i18n).** Pas encore utilisable.
+**Statut : en développement (phases 1 à 8 terminées : fenêtre, coffre chiffré, écrans, générateur et presse-papiers, réglages, thèmes, raccourcis, i18n, import et export).** Pas encore utilisable.
 
 ## Fonctionnalités
 
@@ -18,6 +18,8 @@ les données.
 - Réglages : délai de verrouillage automatique et d'effacement du presse-papiers, verrouillage à la
   réduction, bouton fermer qui quitte ou masque Cipher dans la zone de notification, changement du
   mot de passe maître, emplacement du coffre.
+- Sauvegarde chiffrée à exporter et à rouvrir sur un autre ordinateur, import des mots de passe de
+  Chrome, Firefox et Bitwarden (CSV), export en clair après avertissements.
 - Apparence : thème clair, sombre ou celui du système, fonds et couleurs d'accent au choix
   (contraste lisible garanti), fenêtre transparente ou opaque.
 - Raccourcis clavier (`Ctrl` sous Windows et Linux, `⌘` sur macOS) : `N` nouvel élément,

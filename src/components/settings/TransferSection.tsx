@@ -235,7 +235,7 @@ function CsvCard() {
         </>
       )}
       <Messages error={error} done={result === null ? null : resultText(result)} />
-      {preview !== null || result !== null ? (
+      {result !== null || preview?.newEntries === 0 ? (
         <>
           <p className={sectionStyles.error}>{t.settings.transfer.csvDelete}</p>
           <div className={styles.actions}>

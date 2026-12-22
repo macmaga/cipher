@@ -75,6 +75,7 @@ describe("csv import", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Lignes illisibles, ignorées : 5.")).toBeInTheDocument();
     expect(spy).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Supprimez-le/)).toBeNull();
     await click("Importer");
     expect(await screen.findByText("Éléments ajoutés : 1. Déjà présents : 2.")).toBeInTheDocument();
     expect(await screen.findByText("Élément importé")).toBeInTheDocument();
@@ -96,6 +97,7 @@ describe("csv import", () => {
     await click("Choisir un fichier CSV…");
     expect(await screen.findByText(/2, 3, 4, .*11 et 3 autres/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Importer" })).toBeDisabled();
+    expect(screen.getByText(/Supprimez-le/)).toBeInTheDocument();
   });
 
   it("cancelling_or_leaving_forgets_the_file", async () => {
