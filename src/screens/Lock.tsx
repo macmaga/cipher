@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { KeyRound } from "lucide-react";
 import { format, t } from "../i18n";
 import { useClient } from "../lib/ClientContext";
@@ -6,6 +6,7 @@ import { isApiError } from "../lib/api";
 import { errorMessage, retryAfter } from "../lib/errors";
 import { Button } from "../components/ui/Button";
 import { TextField } from "../components/ui/TextField";
+import { ForgotPassword } from "./ForgotPassword";
 import onboarding from "./Onboarding.module.css";
 import styles from "./Lock.module.css";
 
@@ -22,6 +23,12 @@ export function Lock({ onUnlocked, passwordChanged = false }: LockProps) {
   const [error, setError] = useState<string | null>(null);
   const [shake, setShake] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(0);
+  const [forgot, setForgot] = useState(false);
+  const [reset, setReset] = useState(false);
+  const lockedAfterReset = useCallback(() => {
+    setForgot(false);
+    setReset(true);
+  }, []);
 
   const inFlight = useRef(false);
   const fieldWrap = useRef<HTMLDivElement>(null);
@@ -65,6 +72,16 @@ export function Lock({ onUnlocked, passwordChanged = false }: LockProps) {
     }
   }
 
+  if (forgot) {
+    return (
+      <ForgotPassword
+        onBack={() => setForgot(false)}
+        onLocked={lockedAfterReset}
+        onDone={onUnlocked}
+      />
+    );
+  }
+
   return (
     <main className={onboarding.screen}>
       <form
@@ -79,7 +96,7 @@ export function Lock({ onUnlocked, passwordChanged = false }: LockProps) {
         </div>
         <h1 className={onboarding.title}>{t.lock.title}</h1>
         <p className={onboarding.subtitle}>{t.lock.subtitle}</p>
-        {passwordChanged ? (
+        {passwordChanged || reset ? (
           <p role="status" className={styles.notice}>
             {t.lock.passwordChanged}
           </p>
@@ -121,6 +138,17 @@ export function Lock({ onUnlocked, passwordChanged = false }: LockProps) {
           className={onboarding.submit}
         >
           {t.lock.unlock}
+        </Button>
+        <Button
+          variant="plain"
+          className={styles.forgot}
+          onClick={() => {
+            setPassword("");
+            setError(null);
+            setForgot(true);
+          }}
+        >
+          {t.lock.forgot}
         </Button>
       </form>
     </main>

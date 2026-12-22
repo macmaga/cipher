@@ -45,3 +45,8 @@
   text-align: center;
   color: var(--success-strong);
 }
+
+.forgot {
+  align-self: center;
+  margin-top: 10px;
+}

@@ -6,6 +6,7 @@ import { errorMessage } from "../lib/errors";
 import { passwordScore } from "../lib/strength";
 import { Button } from "../components/ui/Button";
 import { TextField } from "../components/ui/TextField";
+import { RecoveryKeyPanel } from "../components/vault/RecoveryKeyPanel";
 import { StrengthMeter } from "../components/vault/StrengthMeter";
 import styles from "./Onboarding.module.css";
 
@@ -18,6 +19,9 @@ export function Onboarding({ onCreated }: { onCreated: () => void }) {
   const [understood, setUnderstood] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  /** Set once the vault exists: the key step replaces the form. */
+  const [recoveryKey, setRecoveryKey] = useState<string | null>(null);
 
   const inFlight = useRef(false);
   const hintId = useId();
@@ -38,7 +42,12 @@ export function Onboarding({ onCreated }: { onCreated: () => void }) {
       await client.createVault(value);
       setPassword("");
       setConfirmation("");
-      onCreated();
+      try {
+        setRecoveryKey(await client.beginRecoveryKey(null));
+      } catch {
+        // The vault exists: open it, the vault screen says that a key is missing.
+        onCreated();
+      }
     } catch (err) {
       setPassword("");
       setConfirmation("");
@@ -48,6 +57,20 @@ export function Onboarding({ onCreated }: { onCreated: () => void }) {
       inFlight.current = false;
       setPending(false);
     }
+  }
+
+  if (recoveryKey !== null) {
+    return (
+      <main className={styles.screen}>
+        <div className={styles.card}>
+          <div className={styles.icon} aria-hidden="true">
+            <KeyRound size={28} strokeWidth={2} />
+          </div>
+          <h1 className={`${styles.title} ${styles.titleSpaced}`}>{t.recoveryKey.title}</h1>
+          <RecoveryKeyPanel recoveryKey={recoveryKey} onConfirmed={onCreated} />
+        </div>
+      </main>
+    );
   }
 
   return (

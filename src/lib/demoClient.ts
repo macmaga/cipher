@@ -33,6 +33,7 @@ const MESSAGES: Record<string, string> = {
   already_exists: "Un coffre existe déjà",
   locked: "Le coffre est verrouillé",
   wrong_password: "Mot de passe incorrect ou coffre endommagé",
+  wrong_recovery_key: "Clé de récupération incorrecte ou coffre endommagé",
   too_many_attempts: "Trop de tentatives, patientez avant de réessayer",
   password_too_short: "Le mot de passe maître doit contenir au moins 8 caractères",
   not_found: "Entrée introuvable",
@@ -101,6 +102,15 @@ function generateDemo(options: GeneratorOptions): { password: string; entropyBit
   return { password: parts.join(SEPARATORS[options.separator]), entropyBits };
 }
 
+const KEY_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+const demoKey = () =>
+  Array.from({ length: 8 }, () =>
+    Array.from({ length: 4 }, () => pick(KEY_ALPHABET)).join(""),
+  ).join("-");
+/** Same tolerance as Rust: case, spaces, dashes, O/0, I/L/1. */
+const normalizeKey = (text: string) =>
+  text.replace(/[\s-]/g, "").toUpperCase().replace(/O/g, "0").replace(/[IL]/g, "1");
+
 function fail(code: ApiErrorCode, retryAfterMs?: number): never {
   const err: ApiError = { code, message: MESSAGES[code] ?? "Une erreur est survenue" };
   if (retryAfterMs !== undefined) err.retryAfterMs = retryAfterMs;
@@ -125,6 +135,9 @@ export function createDemoClient(options: DemoOptions = {}): ApiClient {
   let status: VaultStatus = masterPassword === null ? "no_vault" : "locked";
   let failures = 0;
   let blockedUntil = 0;
+  let recoveryKey: string | null = null;
+  let pendingKey: string | null = null;
+  let recoveryGrant = false;
   let nextId = 1;
   const entries = new Map<string, Stored>();
   const listeners = new Set<() => void>();
@@ -207,9 +220,33 @@ export function createDemoClient(options: DemoOptions = {}): ApiClient {
     };
   }
 
+  /** Throttled check of a secret, like Rust. */
+  function verify(ok: boolean, code: ApiErrorCode) {
+    const t = now();
+    if (t < blockedUntil) fail("too_many_attempts", blockedUntil - t);
+    if (!ok) {
+      failures += 1;
+      blockedUntil = t + Math.min(2 ** (failures - 1) * 1000, MAX_THROTTLE_MS);
+      fail(code);
+    }
+    failures = 0;
+    blockedUntil = 0;
+  }
+
+  /** A new master password retires the recovery key and allows making another one. */
+  function setMaster(password: string) {
+    masterPassword = password;
+    recoveryKey = null;
+    pendingKey = null;
+    recoveryGrant = true;
+    status = "unlocked";
+  }
+
   function lock() {
     if (status !== "unlocked") return;
     status = "locked";
+    pendingKey = null;
+    recoveryGrant = false;
     listeners.forEach((cb) => cb());
   }
 
@@ -219,21 +256,12 @@ export function createDemoClient(options: DemoOptions = {}): ApiClient {
       call(() => {
         if (masterPassword !== null) fail("already_exists");
         if ([...password].length < MIN_PASSWORD_LENGTH) fail("password_too_short");
-        masterPassword = password;
-        status = "unlocked";
+        setMaster(password);
       }),
     unlockVault: (password) =>
       call(() => {
         if (masterPassword === null) fail("no_vault");
-        const t = now();
-        if (t < blockedUntil) fail("too_many_attempts", blockedUntil - t);
-        if (password !== masterPassword) {
-          failures += 1;
-          blockedUntil = t + Math.min(2 ** (failures - 1) * 1000, MAX_THROTTLE_MS);
-          fail("wrong_password");
-        }
-        failures = 0;
-        blockedUntil = 0;
+        verify(password === masterPassword, "wrong_password");
         status = "unlocked";
       }),
     lockVault: () => call(lock),
@@ -242,16 +270,50 @@ export function createDemoClient(options: DemoOptions = {}): ApiClient {
       call(() => {
         requireUnlocked();
         if ([...next].length < MIN_PASSWORD_LENGTH) fail("password_too_short");
-        const t = now();
-        if (t < blockedUntil) fail("too_many_attempts", blockedUntil - t);
-        if (current !== masterPassword) {
-          failures += 1;
-          blockedUntil = t + Math.min(2 ** (failures - 1) * 1000, MAX_THROTTLE_MS);
-          fail("wrong_password");
+        verify(current === masterPassword, "wrong_password");
+        setMaster(next);
+      }),
+    hasRecoveryKey: () => call(() => recoveryKey !== null),
+    beginRecoveryKey: (current) =>
+      call(() => {
+        requireUnlocked();
+        if (!recoveryGrant) {
+          if (current === null) fail("wrong_password");
+          verify(current === masterPassword, "wrong_password");
         }
+        pendingKey = demoKey();
+        return pendingKey;
+      }),
+    confirmRecoveryKey: (typed) =>
+      call(() => {
+        requireUnlocked();
+        if (pendingKey === null || normalizeKey(typed) !== normalizeKey(pendingKey).slice(-8)) {
+          fail("invalid_input");
+        }
+        recoveryKey = pendingKey;
+        pendingKey = null;
+        recoveryGrant = false;
+      }),
+    recoverVault: (key, next) =>
+      call(() => {
+        if (status !== "locked") fail("invalid_input");
+        if ([...next].length < MIN_PASSWORD_LENGTH) fail("password_too_short");
+        if (normalizeKey(key).length !== 32) fail("wrong_recovery_key");
+        verify(
+          recoveryKey !== null && normalizeKey(key) === normalizeKey(recoveryKey),
+          "wrong_recovery_key",
+        );
+        setMaster(next);
+      }),
+    archiveVault: () =>
+      call(() => {
+        if (status !== "locked") fail("invalid_input");
+        masterPassword = null;
+        recoveryKey = null;
+        entries.clear();
         failures = 0;
         blockedUntil = 0;
-        masterPassword = next;
+        status = "no_vault";
       }),
     // Approximation: the demo has no backups, so this only re-locks an existing vault.
     restoreBackup: () =>

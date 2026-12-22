@@ -7,13 +7,14 @@ import { useVault } from "../../store/VaultStore";
 import { Button } from "../ui/Button";
 import { TextField } from "../ui/TextField";
 import { StrengthMeter } from "../vault/StrengthMeter";
+import { RecoveryCard } from "./RecoveryCard";
 import sectionStyles from "./Section.module.css";
 import styles from "./SecuritySection.module.css";
 
 const MIN_SCORE = 3;
 
 /**
- * Master password change. The three fields live only in this component's state: they are
+ * Master password change and recovery key. The three fields live only in this component's state: they are
  * emptied after every submit and vanish when the panel closes or the vault locks (unmount).
  */
 export function SecuritySection() {
@@ -25,6 +26,7 @@ export function SecuritySection() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const [newKey, setNewKey] = useState<string | null>(null);
   const inFlight = useRef(false);
   const hintId = useId();
 
@@ -46,6 +48,9 @@ export function SecuritySection() {
       // Recorded in the store too: a lock can unmount this panel before the message shows.
       markPasswordChanged();
       setDone(true);
+      // The change retired the recovery key: show the next one at once. On failure (vault
+      // locked meanwhile), the recovery card says that there is none.
+      setNewKey(await client.beginRecoveryKey(null).catch(() => null));
     } catch (err) {
       setError(isApiError(err) && err.message ? err.message : t.settings.security.genericError);
     } finally {
@@ -64,8 +69,8 @@ export function SecuritySection() {
   } as const;
 
   return (
-    <form className={sectionStyles.section} onSubmit={(e) => void submit(e)}>
-      <div className={styles.card}>
+    <div className={sectionStyles.section}>
+      <form className={styles.card} onSubmit={(e) => void submit(e)}>
         <h4 className={styles.title}>{t.settings.security.changePassword}</h4>
         <TextField
           {...field}
@@ -116,7 +121,7 @@ export function SecuritySection() {
             {t.settings.security.submit}
           </Button>
         </div>
-      </div>
+      </form>
       {error !== null ? (
         <p role="alert" className={sectionStyles.error}>
           {error}
@@ -127,6 +132,7 @@ export function SecuritySection() {
           {t.settings.security.success}
         </p>
       ) : null}
-    </form>
+      <RecoveryCard keyAfterChange={newKey} onKeyAfterChangeDone={() => setNewKey(null)} />
+    </div>
   );
 }

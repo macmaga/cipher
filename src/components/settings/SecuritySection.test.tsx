@@ -32,6 +32,48 @@ async function fill(user: ReturnType<typeof userEvent.setup>, current: string, n
 
 const submitButton = () => screen.getByRole("button", { name: "Changer le mot de passe" });
 
+describe("recovery key", () => {
+  it("wrong_password_makes_no_key", async () => {
+    const user = userEvent.setup();
+    const { client } = await setup();
+    await client.lockVault();
+    await client.unlockVault(CURRENT);
+    await user.type(field("Mot de passe maître"), "faux-mot-de-passe");
+    await user.click(await screen.findByRole("button", { name: "Créer une clé" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("incorrect");
+    expect(field("Mot de passe maître").value).toBe("");
+    expect(screen.queryByTestId("recovery-key")).toBeNull();
+  });
+
+  it("wrong_check_keeps_the_key_inactive_and_lets_the_user_see_it_again", async () => {
+    const user = userEvent.setup();
+    const { client } = await setup();
+    await user.type(field("Mot de passe maître"), CURRENT);
+    await user.click(await screen.findByRole("button", { name: "Créer une clé" }));
+    const key = (await screen.findByTestId("recovery-key")).textContent;
+    await user.click(screen.getByRole("button", { name: "Je l’ai notée" }));
+    // Hidden while the user copies the end from their paper.
+    expect(screen.queryByTestId("recovery-key")).toBeNull();
+    await user.type(field("8 derniers caractères"), "UUUU-UUUU");
+    await user.click(screen.getByRole("button", { name: "Terminer" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("ne correspondent pas");
+    expect(await client.hasRecoveryKey()).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Revoir la clé" }));
+    expect(screen.getByTestId("recovery-key").textContent).toBe(key);
+  });
+
+  it("changing_the_password_shows_a_new_key_at_once", async () => {
+    const user = userEvent.setup();
+    const { client } = await setup();
+    const old = await client.beginRecoveryKey(null);
+    await client.confirmRecoveryKey(old.slice(-9));
+    await fill(user, CURRENT, NEXT);
+    await user.click(submitButton());
+    expect((await screen.findByTestId("recovery-key")).textContent).not.toBe(old);
+    expect(screen.getByText(/l’ancienne clé ne fonctionne plus/)).toBeInTheDocument();
+  });
+});
+
 describe("SecuritySection", () => {
   it("change_password_requires_strength_and_match", async () => {
     const user = userEvent.setup();

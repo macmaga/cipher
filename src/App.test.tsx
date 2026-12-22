@@ -129,6 +129,15 @@ async function unlockedSeededClient(): Promise<ApiClient> {
   return client;
 }
 
+/** Goes through the "note your key" step and returns the key. */
+async function confirmShownKey(user: ReturnType<typeof userEvent.setup>): Promise<string> {
+  const key = (await screen.findByTestId("recovery-key")).textContent;
+  await user.click(screen.getByRole("button", { name: "Je l’ai notée" }));
+  await user.type(screen.getByLabelText("8 derniers caractères"), key.slice(-9));
+  await user.click(screen.getByRole("button", { name: "Terminer" }));
+  return key;
+}
+
 const nav = (hidden = false) => screen.queryByRole("navigation", { hidden });
 
 describe("screens", () => {
@@ -141,6 +150,7 @@ describe("screens", () => {
     await user.type(screen.getByLabelText("Confirmer le mot de passe"), MASTER);
     await user.click(screen.getByRole("checkbox", { name: "J'ai compris" }));
     await user.click(screen.getByRole("button", { name: "Créer le coffre" }));
+    await confirmShownKey(user);
 
     expect(await screen.findByRole("navigation", { name: "Navigation du coffre" })).toBeVisible();
     expect(screen.getByText("Aucun élément")).toBeInTheDocument();
@@ -336,5 +346,109 @@ describe("vault load failures", () => {
     await user.click(within(alert).getByRole("button", { name: "Réessayer" }));
     expect(await screen.findByRole("option", { name: /Banque \(exemple\)/ })).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("recovery key", () => {
+  const NEW = "Cheval-Lampe-Orage-91?";
+
+  it("forgotten_password_is_reset_with_the_key_and_keeps_the_entries", async () => {
+    const user = userEvent.setup();
+    const client = await unlockedSeededClient();
+    const key = await client.beginRecoveryKey(null);
+    await client.confirmRecoveryKey(key.slice(-9));
+    await client.lockVault();
+    renderApp(fakeApi(), client);
+
+    await user.click(await screen.findByRole("button", { name: "Mot de passe oublié ?" }));
+    await user.click(await screen.findByLabelText("Clé de récupération"));
+    await user.paste(key.toLowerCase());
+    await user.type(screen.getByLabelText("Nouveau mot de passe"), NEW);
+    await user.type(screen.getByLabelText("Confirmer le nouveau mot de passe"), NEW);
+    await user.click(screen.getByRole("button", { name: "Réinitialiser le mot de passe" }));
+
+    const next = await confirmShownKey(user);
+    expect(next).not.toBe(key);
+    expect(await screen.findByRole("option", { name: /Banque \(exemple\)/ })).toBeInTheDocument();
+    await client.lockVault();
+    await client.unlockVault(NEW);
+  });
+
+  it("lock_during_the_new_key_step_returns_to_the_lock_screen", async () => {
+    const user = userEvent.setup();
+    const client = await unlockedSeededClient();
+    const key = await client.beginRecoveryKey(null);
+    await client.confirmRecoveryKey(key.slice(-9));
+    await client.lockVault();
+    renderApp(fakeApi(), client);
+    await user.click(await screen.findByRole("button", { name: "Mot de passe oublié ?" }));
+    await user.click(await screen.findByLabelText("Clé de récupération"));
+    await user.paste(key);
+    await user.type(screen.getByLabelText("Nouveau mot de passe"), NEW);
+    await user.type(screen.getByLabelText("Confirmer le nouveau mot de passe"), NEW);
+    await user.click(screen.getByRole("button", { name: "Réinitialiser le mot de passe" }));
+    await screen.findByTestId("recovery-key");
+
+    await act(() => client.lockVault());
+    expect(await screen.findByRole("button", { name: "Déverrouiller" })).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("Mot de passe maître modifié");
+    expect(screen.queryByTestId("recovery-key")).toBeNull();
+  });
+
+  it("without_the_key_an_empty_vault_needs_a_double_confirmation", async () => {
+    const user = userEvent.setup();
+    const client = await unlockedSeededClient();
+    await client.lockVault();
+    const archive = vi.spyOn(client, "archiveVault");
+    renderApp(fakeApi(), client);
+    await user.click(await screen.findByRole("button", { name: "Mot de passe oublié ?" }));
+    expect(await screen.findByText(/n’a pas de clé de récupération/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Je n’ai pas ma clé" }));
+
+    const erase = screen.getByRole("button", { name: "Créer un coffre vide" });
+    expect(erase).toBeDisabled();
+    await user.click(screen.getByRole("checkbox", { name: /Je comprends/ }));
+    expect(erase).toBeDisabled();
+    await user.type(screen.getByLabelText("Tapez EFFACER pour confirmer"), "EFFACER");
+    expect(archive).not.toHaveBeenCalled();
+    await user.click(erase);
+    await screen.findByRole("heading", { name: "Bienvenue dans Cipher" });
+  });
+
+  it("wrong_key_shows_the_error_and_keeps_the_typed_key", async () => {
+    const user = userEvent.setup();
+    const client = await unlockedSeededClient();
+    const key = await client.beginRecoveryKey(null);
+    await client.confirmRecoveryKey(key.slice(-9));
+    await client.lockVault();
+    renderApp(fakeApi(), client);
+    await user.click(await screen.findByRole("button", { name: "Mot de passe oublié ?" }));
+    const wrong = "0000-".repeat(7) + "0000";
+    await user.click(await screen.findByLabelText("Clé de récupération"));
+    await user.paste(wrong);
+    await user.type(screen.getByLabelText("Nouveau mot de passe"), NEW);
+    await user.type(screen.getByLabelText("Confirmer le nouveau mot de passe"), NEW);
+    await user.click(screen.getByRole("button", { name: "Réinitialiser le mot de passe" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Clé de récupération incorrecte");
+    // A single mistyped character should not mean typing 32 again.
+    expect(screen.getByLabelText("Clé de récupération")).toHaveValue(wrong);
+    expect(screen.getByLabelText("Nouveau mot de passe")).toHaveValue("");
+  });
+
+  it("existing_vault_without_key_is_told_and_can_create_one", async () => {
+    const user = userEvent.setup();
+    const client = await unlockedSeededClient();
+    await client.lockVault();
+    await client.unlockVault(MASTER);
+    renderApp(fakeApi(), client);
+
+    await user.click(await screen.findByRole("button", { name: "Créer une clé" }));
+    const panel = await screen.findByRole("dialog", { name: "Réglages" });
+    await user.type(within(panel).getByLabelText("Mot de passe maître"), MASTER);
+    await user.click(within(panel).getByRole("button", { name: "Créer une clé" }));
+    await confirmShownKey(user);
+    expect(await within(panel).findByText("Clé de récupération active.")).toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "Terminé" }));
+    await waitFor(() => expect(screen.queryByText(/Ce coffre n’a pas de clé/)).toBeNull());
   });
 });

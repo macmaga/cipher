@@ -1,6 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
+  archiveVault,
+  beginRecoveryKey,
+  confirmRecoveryKey,
+  hasRecoveryKey,
+  recoverVault,
   changeMasterPassword,
   createEntry,
   createVault,
@@ -52,6 +57,11 @@ const cases: [string, () => Promise<unknown>, string, Record<string, unknown>?][
     "change_master_password",
     { current: "a", next: "b" },
   ],
+  ["hasRecoveryKey", () => hasRecoveryKey(), "has_recovery_key"],
+  ["beginRecoveryKey", () => beginRecoveryKey(null), "begin_recovery_key", { current: null }],
+  ["confirmRecoveryKey", () => confirmRecoveryKey("t"), "confirm_recovery_key", { typed: "t" }],
+  ["recoverVault", () => recoverVault("k", "n"), "recover_vault", { key: "k", next: "n" }],
+  ["archiveVault", () => archiveVault(), "archive_vault"],
   ["restoreBackup", () => restoreBackup(), "restore_backup"],
   ["reportActivity", () => reportActivity(), "report_activity"],
   ["listEntries", () => listEntries(), "list_entries"],

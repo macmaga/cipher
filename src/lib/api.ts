@@ -55,6 +55,7 @@ export type ApiErrorCode =
   | "already_exists"
   | "locked"
   | "wrong_password"
+  | "wrong_recovery_key"
   | "too_many_attempts"
   | "unsupported_version"
   | "password_too_short"
@@ -82,6 +83,21 @@ export const unlockVault = (password: string) => invoke<void>("unlock_vault", { 
 export const lockVault = () => invoke<void>("lock_vault");
 export const changeMasterPassword = (current: string, next: string) =>
   invoke<void>("change_master_password", { current, next });
+/** Unlocked: whether the vault has a recovery key. Locked: whether its file says so. */
+export const hasRecoveryKey = () => invoke<boolean>("has_recovery_key");
+/**
+ * Returns a new recovery key, to show once; inactive until `confirmRecoveryKey`. `current` may
+ * be null only right after the master password was set (creation, change, recovery).
+ */
+export const beginRecoveryKey = (current: string | null) =>
+  invoke<string>("begin_recovery_key", { current });
+/** `typed`: the last two groups of the key just shown. */
+export const confirmRecoveryKey = (typed: string) =>
+  invoke<void>("confirm_recovery_key", { typed });
+export const recoverVault = (key: string, next: string) =>
+  invoke<void>("recover_vault", { key, next });
+/** Moves the locked vault aside (nothing is deleted) so that an empty one can be created. */
+export const archiveVault = () => invoke<void>("archive_vault");
 export const restoreBackup = () => invoke<void>("restore_backup");
 export const reportActivity = () => invoke<void>("report_activity");
 

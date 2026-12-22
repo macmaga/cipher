@@ -47,6 +47,10 @@
   font-weight: 600;
 }
 
+.titleSpaced {
+  margin-bottom: 12px;
+}
+
 .subtitle {
   margin: 6px 0 18px;
   text-align: center;

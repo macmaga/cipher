@@ -8,6 +8,8 @@ export default defineConfig(() => ({
   plugins: [react()],
 
   test: {
+    // Simulated typing is slow on a loaded machine or a small CI runner.
+    testTimeout: 15_000,
     environment: "jsdom",
     setupFiles: ["./vitest.setup.ts"],
     globals: true,

@@ -45,7 +45,7 @@ describe("Onboarding", () => {
     setup();
     expect(
       screen.getByText(
-        "Si vous oubliez ce mot de passe, vos données sont perdues. Personne ne peut le récupérer.",
+        /seule la clé de récupération affichée à l’étape suivante pourra rouvrir le coffre/,
       ),
     ).toBeInTheDocument();
     await userEvent.type(first(), STRONG);
@@ -69,8 +69,27 @@ describe("Onboarding", () => {
     await user.type(confirm(), STRONG);
     await user.click(screen.getByRole("checkbox", { name: /J'ai compris/ }));
     await user.click(create());
-    await vi.waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
+    // The recovery key comes next: the vault screen waits for it.
+    const key = (await screen.findByTestId("recovery-key")).textContent;
     expect(spy).toHaveBeenCalledWith(STRONG);
+    expect(onCreated).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Je l’ai notée" }));
+    await user.type(screen.getByLabelText("8 derniers caractères"), key.slice(-9));
+    await user.click(screen.getByRole("button", { name: "Terminer" }));
+    await vi.waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
+    expect(await client.hasRecoveryKey()).toBe(true);
+  });
+
+  it("key_creation_failure_still_opens_the_created_vault", async () => {
+    const client = createDemoClient({ delayMs: 0 });
+    vi.spyOn(client, "beginRecoveryKey").mockRejectedValue({ code: "locked", message: "x" });
+    const { onCreated } = setup(client);
+    const user = userEvent.setup();
+    await user.type(first(), STRONG);
+    await user.type(confirm(), STRONG);
+    await user.click(screen.getByRole("checkbox", { name: /J'ai compris/ }));
+    await user.click(create());
+    await vi.waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
   });
 
   it("create_error_is_shown_and_fields_cleared", async () => {

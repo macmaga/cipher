@@ -27,7 +27,7 @@
     "password": "Mot de passe maître",
     "confirm": "Confirmer le mot de passe",
     "mismatch": "Les mots de passe ne correspondent pas.",
-    "warning": "Si vous oubliez ce mot de passe, vos données sont perdues. Personne ne peut le récupérer.",
+    "warning": "Si vous oubliez ce mot de passe, seule la clé de récupération affichée à l’étape suivante pourra rouvrir le coffre. Sans elle, vos données sont perdues.",
     "understood": "J'ai compris",
     "create": "Créer le coffre",
     "strengthHint": "Le niveau « Bon » est le minimum requis : allongez ou variez le mot de passe."
@@ -39,7 +39,45 @@
     "unlock": "Déverrouiller",
     "retryIn": "Réessayez dans {seconds} s",
     "tooMany": "Trop de tentatives. Patientez avant de réessayer.",
-    "passwordChanged": "Mot de passe maître modifié. Déverrouillez avec le nouveau."
+    "passwordChanged": "Mot de passe maître modifié. Déverrouillez avec le nouveau.",
+    "forgot": "Mot de passe oublié ?"
+  },
+  "recoveryKey": {
+    "title": "Votre clé de récupération",
+    "body": "Notez-la sur papier et gardez-la en lieu sûr. Elle ne sera plus jamais affichée.",
+    "keyLabel": "Clé de récupération",
+    "warning": "Avec cette clé et votre fichier de coffre, n’importe qui peut lire vos données. Ne la gardez pas à côté de l’ordinateur.",
+    "written": "Je l’ai notée",
+    "checkBody": "Pour vérifier, recopiez les 8 derniers caractères de la clé depuis votre papier.",
+    "checkLabel": "8 derniers caractères",
+    "confirm": "Terminer",
+    "showAgain": "Revoir la clé",
+    "mismatch": "Ces caractères ne correspondent pas à la fin de la clé."
+  },
+  "forgot": {
+    "title": "Mot de passe oublié",
+    "subtitle": "Saisissez votre clé de récupération et choisissez un nouveau mot de passe maître. Vos données sont conservées.",
+    "key": "Clé de récupération",
+    "next": "Nouveau mot de passe",
+    "confirm": "Confirmer le nouveau mot de passe",
+    "submit": "Réinitialiser le mot de passe",
+    "back": "Retour",
+    "noKey": "Je n’ai pas ma clé",
+    "unavailable": "Ce coffre n’a pas de clé de récupération. Sans le mot de passe maître, ses données ne peuvent pas être lues.",
+    "erase": {
+      "title": "Recommencer avec un coffre vide",
+      "warning": "Sans mot de passe maître ni clé, vos données restent illisibles, pour vous comme pour tout le monde.",
+      "kept": "L’ancien coffre n’est pas supprimé : il est rangé dans un dossier « archive » à côté du nouveau.",
+      "understood": "Je comprends que je n’aurai plus accès à mes mots de passe",
+      "typeLabel": "Tapez {word} pour confirmer",
+      "word": "EFFACER",
+      "submit": "Créer un coffre vide"
+    }
+  },
+  "recoveryBanner": {
+    "text": "Ce coffre n’a pas de clé de récupération : un mot de passe oublié ferait perdre vos données.",
+    "create": "Créer une clé",
+    "later": "Rappeler plus tard"
   },
   "restore": {
     "title": "Sauvegarde trouvée",
@@ -261,7 +299,18 @@
       "strengthHint": "Le niveau « Bon » est le minimum requis : allongez ou variez le mot de passe.",
       "submit": "Changer le mot de passe",
       "success": "Mot de passe maître modifié. Utilisez-le au prochain déverrouillage.",
-      "genericError": "Impossible de changer le mot de passe maître."
+      "genericError": "Impossible de changer le mot de passe maître.",
+      "recovery": {
+        "title": "Clé de récupération",
+        "present": "Une clé est active. En créer une nouvelle désactive l’ancienne.",
+        "absent": "Aucune clé : si vous oubliez le mot de passe maître, vos données sont perdues.",
+        "afterChange": "Le mot de passe a changé : l’ancienne clé ne fonctionne plus. Notez la nouvelle.",
+        "current": "Mot de passe maître",
+        "create": "Créer une clé",
+        "replace": "Remplacer la clé",
+        "done": "Clé de récupération active.",
+        "loadError": "Impossible de lire l’état de la clé."
+      }
     },
     "about": {
       "version": "Version",

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "../i18n";
 import type { EntryDetail } from "../lib/api";
+import { useClient } from "../lib/ClientContext";
 import { filterEntries, searchEntries } from "../lib/entries";
 import { errorMessage } from "../lib/errors";
 import { hasTextSelection, useGlobalShortcuts } from "../lib/shortcuts";
@@ -8,9 +9,11 @@ import { DetailPane, type DetailPaneHandle } from "../components/layout/DetailPa
 import { ItemList } from "../components/layout/ItemList";
 import { Sidebar } from "../components/layout/Sidebar";
 import { AlertBanner } from "../components/ui/AlertBanner";
+import type { SettingsSectionId } from "../components/settings/sections";
 import { SettingsPanel } from "../components/settings/SettingsPanel";
 import { ToastProvider } from "../components/ui/Toast";
 import { EntrySheet, type EntrySheetMode } from "../components/vault/EntrySheet";
+import { RecoveryBanner } from "../components/vault/RecoveryBanner";
 import { GeneratorSheet } from "../components/vault/GeneratorSheet";
 import { useVault } from "../store/VaultStore";
 import styles from "./Main.module.css";
@@ -21,6 +24,10 @@ export function Main() {
   const [open, setOpen] = useState(false);
   const [generatorOpen, setGeneratorOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<SettingsSectionId>("general");
+  const [keyMissing, setKeyMissing] = useState(false);
+  const [keyDismissed, setKeyDismissed] = useState(false);
+  const client = useClient();
   const [prevStatus, setPrevStatus] = useState(status);
   // Leaving "unlocked" closes the sheets: Main stays mounted during the lock animation,
   // and a sheet left open would reappear after the next unlock.
@@ -30,6 +37,8 @@ export function Main() {
       setGeneratorOpen(false);
       setSettingsOpen(false);
       setOpen(false);
+      setKeyMissing(false);
+      setKeyDismissed(false);
     }
   }
   const [mode, setMode] = useState<EntrySheetMode>({ kind: "create" });
@@ -72,6 +81,25 @@ export function Main() {
     });
   }, [status, loadEntries, focusListLater]);
 
+  // Asked again when the settings close: the key may have been added there. An unreadable
+  // answer hides the banner, the settings show the error.
+  useEffect(() => {
+    if (status !== "unlocked" || settingsOpen) return;
+    let alive = true;
+    client.hasRecoveryKey().then(
+      (has) => alive && setKeyMissing(!has),
+      () => alive && setKeyMissing(false),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [client, status, settingsOpen]);
+
+  function openSettings(section: SettingsSectionId = "general") {
+    setSettingsSection(section);
+    setSettingsOpen(true);
+  }
+
   function openSheet(next: EntrySheetMode) {
     setMode(next);
     setOpen(true);
@@ -98,7 +126,7 @@ export function Main() {
       copyUsername: () =>
         focusInEntries() && !hasTextSelection() && (detailRef.current?.copy("username") ?? false),
       generator: () => setGeneratorOpen(true),
-      settings: () => setSettingsOpen(true),
+      settings: () => openSettings(),
       trash: () => focusInEntries() && (detailRef.current?.trash() ?? false),
     },
     status === "unlocked",
@@ -127,7 +155,7 @@ export function Main() {
           />
         ) : null}
         <div className={styles.main}>
-          <Sidebar onOpenSettings={() => setSettingsOpen(true)} onFilterSelected={focusListLater} />
+          <Sidebar onOpenSettings={() => openSettings()} onFilterSelected={focusListLater} />
           <ItemList
             onCreate={() => openSheet({ kind: "create" })}
             onOpenGenerator={() => setGeneratorOpen(true)}
@@ -136,6 +164,12 @@ export function Main() {
           />
           <DetailPane ref={detailRef} onEdit={(entry) => openSheet({ kind: "edit", entry })} />
         </div>
+        {status === "unlocked" && keyMissing && !keyDismissed ? (
+          <RecoveryBanner
+            onCreate={() => openSettings("security")}
+            onDismiss={() => setKeyDismissed(true)}
+          />
+        ) : null}
         {/* Unmounted (not just closed) once locked: the typed form leaves the DOM at once. */}
         {status === "unlocked" ? (
           <EntrySheet
@@ -162,6 +196,7 @@ export function Main() {
         {status === "unlocked" ? (
           <SettingsPanel
             open={settingsOpen}
+            initialSection={settingsSection}
             onClose={() => {
               setSettingsOpen(false);
               focusListLater();
