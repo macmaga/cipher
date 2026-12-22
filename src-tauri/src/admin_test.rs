@@ -3,9 +3,13 @@
 //!
 //! It gives no access to any vault: its commands only rebuild or delete the throwaway vault of
 //! [`data_dir`], a fixed folder of the source tree, and leave it locked. Opening that vault takes
-//! its password, like any other. The password is random, made on this machine, and written with
+//! its password, like any other. It also plays the email service (`fake_mail`): its links confirm
+//! an email, they open nothing without the recovery key. The password is random, made on this machine, and written with
 //! the recovery key in a git-ignored file: test data only.
 
+mod fake_mail;
+
+use self::fake_mail::{FakeMail, Mail, PageState};
 use crate::commands::{self, SessionState};
 use crate::crypto;
 use crate::dto::SessionError;
@@ -77,8 +81,9 @@ fn rebuild(session: &mut Session, filled: bool) -> Result<(), SessionError> {
 fn wipe(session: &mut Session) -> Result<(), SessionError> {
     ensure_test_vault(session.dir())?;
     session.lock();
+    session.forget_email();
     let dir = session.dir();
-    let mut files = vec![storage::vault_path(dir)];
+    let mut files = vec![storage::vault_path(dir), dir.join(storage::EMAIL_FILE)];
     files.extend((1..=storage::BACKUP_COUNT).map(|n| storage::backup_path(dir, n)));
     for file in files {
         match fs::remove_file(file) {
@@ -153,6 +158,9 @@ fn all_errors() -> Vec<SessionError> {
         SessionError::SaveFailed,
         SessionError::ReadFailed,
         SessionError::ClipboardUnavailable,
+        SessionError::InvalidEmail,
+        SessionError::EmailUnavailable,
+        SessionError::EmailLinkRequired,
     ]
 }
 
@@ -370,6 +378,29 @@ pub fn admin_errors() -> Vec<SessionError> {
     all_errors()
 }
 
+/// Emails received by the fake mailbox, newest first.
+#[tauri::command]
+pub fn admin_mailbox(mail: State<'_, FakeMail>) -> Vec<Mail> {
+    mail.mailbox()
+}
+
+/// Opens an emailed link; `confirm` presses the button of its page.
+#[tauri::command]
+pub fn admin_open_link(mail: State<'_, FakeMail>, link: String, confirm: bool) -> PageState {
+    mail.open(&link, confirm, Instant::now())
+}
+
+#[tauri::command]
+pub fn admin_expire_links(mail: State<'_, FakeMail>) {
+    mail.expire_links();
+}
+
+/// Simulates an email service that does not answer.
+#[tauri::command]
+pub fn admin_mail_down(mail: State<'_, FakeMail>, down: bool) {
+    mail.set_down(down);
+}
+
 /// Opens the credentials file in the default text editor (path fixed in Rust).
 #[tauri::command]
 pub async fn admin_open_credentials(app: AppHandle) -> Result<(), SessionError> {
@@ -391,8 +422,8 @@ async fn run(
         .map_err(|_| SessionError::Locked)?
 }
 
-/// Session of the test mode, on [`data_dir`] only.
-pub fn session(auto_lock_after: std::time::Duration) -> Session {
+/// Session of the test mode, on [`data_dir`] only, and its mailbox.
+pub fn session(auto_lock_after: std::time::Duration) -> (Session, FakeMail) {
     let mut session = Session::new(
         data_dir(),
         auto_lock_after,
@@ -403,7 +434,9 @@ pub fn session(auto_lock_after: std::time::Duration) -> Session {
         // The code only: never a secret.
         eprintln!("test vault not ready: {}", e.code());
     }
-    session
+    let mail = FakeMail::default();
+    session.set_link_service(Box::new(mail.clone()));
+    (session, mail)
 }
 
 #[cfg(test)]
@@ -539,5 +572,38 @@ mod tests {
     fn errors_are_all_different() {
         let codes: std::collections::HashSet<_> = all_errors().iter().map(|e| e.code()).collect();
         assert_eq!(codes.len(), all_errors().len());
+    }
+
+    #[test]
+    fn an_emailed_link_and_the_key_reset_the_test_vault() {
+        let (_root, mut s) = test_session();
+        prepare(&mut s).unwrap();
+        let mail = FakeMail::default();
+        s.set_link_service(Box::new(mail.clone()));
+        let dir = s.dir().to_path_buf();
+        let now = Instant::now();
+        s.unlock(&credential(&dir, PASSWORD_LABEL), now).unwrap();
+        s.send_verification_email("test@exemple.test", None, now)
+            .unwrap();
+        mail.open(&mail.mailbox()[0].link, true, now);
+        assert!(s.email_status(now).unwrap().address.is_some());
+        s.lock();
+
+        let key = credential(&dir, "Clé de récupération : ");
+        let next = SecretText::new("another password");
+        assert!(matches!(
+            s.recover(&key, &next, now),
+            Err(SessionError::EmailLinkRequired)
+        ));
+        let now = now + Duration::from_secs(60);
+        s.send_reset_email(now).unwrap();
+        mail.open(&mail.mailbox()[0].link, true, now);
+        s.email_status(now).unwrap();
+        s.recover(&key, &next, now).unwrap();
+        assert!(s.list_entries().unwrap().len() > 120, "data kept");
+        // A first run forgets the address.
+        wipe(&mut s).unwrap();
+        assert_eq!(s.email_status(now).unwrap().address, None);
+        assert!(!dir.join(storage::EMAIL_FILE).exists());
     }
 }

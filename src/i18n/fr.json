@@ -83,6 +83,24 @@
     "create": "Créer une clé",
     "later": "Rappeler plus tard"
   },
+  "email": {
+    "title": "Votre adresse email",
+    "intro": "En cas d’oubli du mot de passe maître, Cipher enverra un lien à cette adresse. Il faudra ce lien et votre clé de récupération : l’email seul n’ouvre jamais le coffre.",
+    "address": "Adresse email",
+    "current": "Mot de passe maître (pour changer d’adresse)",
+    "send": "Envoyer le lien",
+    "waiting": "Un email est parti vers {address}. Ouvrez son lien dans les 15 minutes : cette page avance toute seule.",
+    "expired": "Le lien envoyé à {address} a expiré. Demandez-en un nouveau.",
+    "again": "Renvoyer ou changer d’adresse",
+    "resend": "Renvoyer le lien",
+    "later": "Plus tard",
+    "resetIntro": "Étape 1 sur 2 : ouvrez le lien envoyé à {address}. La clé de récupération sera demandée ensuite.",
+    "resetConfirmed": "Lien confirmé. Étape 2 sur 2 : votre clé de récupération.",
+    "registered": "Adresse vérifiée : {address}",
+    "none": "Aucune adresse vérifiée.",
+    "bannerText": "Ajoutez une adresse email pour pouvoir réinitialiser un mot de passe maître oublié.",
+    "bannerAction": "Ajouter une adresse"
+  },
   "restore": {
     "title": "Sauvegarde trouvée",
     "body": "Le coffre principal est introuvable ou illisible, mais une sauvegarde a été trouvée. Vous pouvez la restaurer.",

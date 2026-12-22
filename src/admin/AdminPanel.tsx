@@ -5,13 +5,10 @@ import { useDialogFocus } from "../components/ui/useDialogFocus";
 import type { ApiError } from "../lib/api";
 import { useClient } from "../lib/ClientContext";
 import { errorMessage } from "../lib/errors";
-import { ForgotPassword } from "../screens/ForgotPassword";
 import onboarding from "../screens/Onboarding.module.css";
-import type { AdminApi } from "./adminApi";
+import type { AdminApi, LinkPage, Mail } from "./adminApi";
 import { s } from "./strings";
 import styles from "./AdminPanel.module.css";
-
-type LinkState = keyof typeof s.link;
 
 interface AdminPanelProps {
   api: AdminApi;
@@ -26,7 +23,9 @@ export function AdminPanel({ api, restart }: AdminPanelProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errors, setErrors] = useState<ApiError[] | null>(null);
-  const [link, setLink] = useState<LinkState | null>(null);
+  const [mails, setMails] = useState<Mail[]>([]);
+  const [down, setDown] = useState(false);
+  const [page, setPage] = useState<{ link: string; state: LinkPage } | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   useDialogFocus(open, panelRef, () => setOpen(false));
 
@@ -58,21 +57,30 @@ export function AdminPanel({ api, restart }: AdminPanelProps) {
       setOpen(false);
     });
 
-  const simulateLink = (state: LinkState) =>
+  const readMails = () => run(async () => setMails(await api.mailbox()));
+
+  const openLink = (link: string, confirm: boolean) =>
     void run(async () => {
-      // A link is only used from the lock screen.
-      await client.lockVault();
+      setPage({ link, state: await api.openLink(link, confirm) });
       setOpen(false);
-      setLink(state);
     });
+
+  function toggle() {
+    setOpen(!open);
+    if (!open) void readMails();
+  }
 
   return (
     <>
-      <button type="button" className={styles.badge} onClick={() => setOpen((o) => !o)}>
+      <button type="button" className={styles.badge} onClick={toggle}>
         {s.open}
       </button>
-      {link !== null ? (
-        <LinkSimulation state={link} onBack={() => setLink(null)} onDone={restart} />
+      {page !== null ? (
+        <WebPage
+          state={page.state}
+          onConfirm={() => openLink(page.link, true)}
+          onBack={() => setPage(null)}
+        />
       ) : null}
       {open ? (
         <div
@@ -130,20 +138,49 @@ export function AdminPanel({ api, restart }: AdminPanelProps) {
           <h2 className={styles.heading}>{s.session}</h2>
           <Action label={s.autoLock} hint={s.autoLockHint} disabled={busy} onClick={autoLock} />
 
-          <h2 className={styles.heading}>{s.forgot}</h2>
-          <p className={styles.hint}>{s.forgotHint}</p>
+          <h2 className={styles.heading}>{s.mail}</h2>
+          <p className={styles.hint}>{s.mailHint}</p>
           <div className={styles.row}>
-            {(Object.keys(s.link) as LinkState[]).map((state) => (
+            <Button variant="secondary" disabled={busy} onClick={() => void readMails()}>
+              {s.mailRefresh}
+            </Button>
+            <Button variant="secondary" disabled={busy} onClick={() => void run(api.expireLinks)}>
+              {s.mailExpire}
+            </Button>
+            <label className={styles.check}>
+              <input
+                type="checkbox"
+                checked={down}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  void run(async () => {
+                    await api.mailDown(next);
+                    setDown(next);
+                  });
+                }}
+              />
+              {s.mailDown}
+            </label>
+          </div>
+          {mails.length === 0 ? <p className={styles.hint}>{s.mailEmpty}</p> : null}
+          {mails.map((mail) => (
+            <article key={mail.link} className={styles.mail} aria-label={mail.subject}>
+              <p className={styles.hint}>
+                {s.mailFrom} : {mail.from}
+                <br />
+                {s.mailTo} : {mail.to}
+              </p>
+              <h3 className={styles.heading}>{mail.subject}</h3>
+              <p className={styles.mailBody}>{mail.body}</p>
               <Button
-                key={state}
                 variant="secondary"
                 disabled={busy}
-                onClick={() => simulateLink(state)}
+                onClick={() => openLink(mail.link, false)}
               >
-                {s.link[state]}
+                {s.mailOpen}
               </Button>
-            ))}
-          </div>
+            </article>
+          ))}
 
           <h2 className={styles.heading}>{s.errors}</h2>
           <div className={styles.row}>
@@ -189,42 +226,38 @@ function Action({ label, hint, disabled, onClick }: ActionProps) {
   );
 }
 
-interface LinkSimulationProps {
-  state: LinkState;
+interface WebPageProps {
+  state: LinkPage;
+  onConfirm: () => void;
   onBack: () => void;
-  onDone: () => void;
 }
 
-/** What opening the emailed link will show. A valid one leads to the real reset, with the key. */
-function LinkSimulation({ state, onBack, onDone }: LinkSimulationProps) {
-  const [accepted, setAccepted] = useState(false);
-  const text = { valid: s.linkValid, expired: s.linkExpired, used: s.linkUsed }[state];
+/** What the browser will show behind an emailed link. */
+function WebPage({ state, onConfirm, onBack }: WebPageProps) {
+  const text = s.page[state];
+  const good = state === "valid" || state === "confirmed";
   return (
     <div className={styles.cover}>
-      {accepted ? (
-        <ForgotPassword onBack={onBack} onLocked={onDone} onDone={onDone} />
-      ) : (
-        <main className={onboarding.screen}>
-          <div className={onboarding.card}>
-            <div className={onboarding.icon} aria-hidden="true">
-              {state === "valid" ? <KeyRound size={28} /> : <TriangleAlert size={28} />}
-            </div>
-            <h1 className={onboarding.title}>{s.link[state]}</h1>
-            <p className={styles.simulated}>{s.linkBadge}</p>
-            <p className={onboarding.subtitle}>{text}</p>
-            <div className={styles.column}>
-              {state === "valid" ? (
-                <Button variant="primary" onClick={() => setAccepted(true)}>
-                  {s.linkContinue}
-                </Button>
-              ) : null}
-              <Button variant={state === "valid" ? "plain" : "primary"} onClick={onBack}>
-                {s.linkBack}
-              </Button>
-            </div>
+      <main className={onboarding.screen}>
+        <div className={onboarding.card}>
+          <div className={onboarding.icon} aria-hidden="true">
+            {good ? <KeyRound size={28} /> : <TriangleAlert size={28} />}
           </div>
-        </main>
-      )}
+          <h1 className={onboarding.title}>{text.title}</h1>
+          <p className={styles.simulated}>{s.pageBadge}</p>
+          <p className={onboarding.subtitle}>{text.text}</p>
+          <div className={styles.column}>
+            {state === "valid" ? (
+              <Button variant="primary" onClick={onConfirm}>
+                {s.pageConfirm}
+              </Button>
+            ) : null}
+            <Button variant={state === "valid" ? "plain" : "primary"} onClick={onBack}>
+              {s.pageBack}
+            </Button>
+          </div>
+        </div>
+      </main>
     </div>
   );
 }

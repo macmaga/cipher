@@ -7,6 +7,7 @@ import type { ApiClient } from "../lib/client";
 import { createDemoClient, seedDemoEntries } from "../lib/demoClient";
 import { PreferencesProvider } from "../lib/PreferencesContext";
 import { DEFAULT_PREFERENCES } from "../lib/theme";
+import { withEmail } from "../test/emailStub";
 import { VaultProvider, useVault, type VaultContextValue } from "../store/VaultStore";
 import { Main } from "./Main";
 
@@ -48,6 +49,20 @@ function renderMain(client: ApiClient) {
 }
 
 describe("Main", () => {
+  it("offers_to_add_an_address_once_the_vault_has_a_key", async () => {
+    const user = userEvent.setup();
+    const client = await seededClient();
+    withEmail(client);
+    await client.confirmRecoveryKey(await client.beginRecoveryKey(null));
+    renderMain(client);
+    await user.click(await screen.findByRole("button", { name: "Ajouter une adresse" }));
+    const panel = await screen.findByRole("dialog", { name: "Réglages" });
+    expect(await within(panel).findByLabelText("Adresse email")).toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "Terminé" }));
+    await user.click(await screen.findByRole("button", { name: "Rappeler plus tard" }));
+    expect(screen.queryByRole("button", { name: "Ajouter une adresse" })).toBeNull();
+  });
+
   it("edit_from_detail_saves_refreshes_and_keeps_selection", async () => {
     const user = userEvent.setup();
     renderMain(await seededClient());

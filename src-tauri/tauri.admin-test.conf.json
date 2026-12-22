@@ -25,7 +25,11 @@
             "allow-admin-first-run",
             "allow-admin-auto-lock",
             "allow-admin-errors",
-            "allow-admin-open-credentials"
+            "allow-admin-open-credentials",
+            "allow-admin-mailbox",
+            "allow-admin-open-link",
+            "allow-admin-expire-links",
+            "allow-admin-mail-down"
           ]
         }
       ]

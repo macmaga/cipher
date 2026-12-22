@@ -219,6 +219,12 @@ pub enum SessionError {
     ReadFailed,
     #[error("Impossible d'accéder au presse-papiers.")]
     ClipboardUnavailable,
+    #[error("Adresse email invalide")]
+    InvalidEmail,
+    #[error("Impossible d'envoyer l'email pour le moment")]
+    EmailUnavailable,
+    #[error("Ouvrez d'abord le lien reçu par email")]
+    EmailLinkRequired,
 }
 
 impl SessionError {
@@ -237,6 +243,9 @@ impl SessionError {
             Self::SaveFailed => "save_failed",
             Self::ReadFailed => "read_failed",
             Self::ClipboardUnavailable => "clipboard_unavailable",
+            Self::InvalidEmail => "invalid_email",
+            Self::EmailUnavailable => "email_unavailable",
+            Self::EmailLinkRequired => "email_link_required",
         }
     }
 }
@@ -396,6 +405,9 @@ mod tests {
             (SessionError::SaveFailed, "save_failed"),
             (SessionError::ReadFailed, "read_failed"),
             (SessionError::ClipboardUnavailable, "clipboard_unavailable"),
+            (SessionError::InvalidEmail, "invalid_email"),
+            (SessionError::EmailUnavailable, "email_unavailable"),
+            (SessionError::EmailLinkRequired, "email_link_required"),
         ];
         for (err, code) in codes {
             assert_eq!(serde_json::to_value(&err).unwrap()["code"], code);

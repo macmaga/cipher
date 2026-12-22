@@ -24,6 +24,9 @@ const COMMANDS: &[&str] = &[
     "copy_recovery_key",
     "recover_vault",
     "archive_vault",
+    "email_status",
+    "send_verification_email",
+    "send_reset_email",
     "restore_backup",
     "report_activity",
     "list_entries",
@@ -49,6 +52,10 @@ const ADMIN_COMMANDS: &[&str] = &[
     "admin_auto_lock",
     "admin_errors",
     "admin_open_credentials",
+    "admin_mailbox",
+    "admin_open_link",
+    "admin_expire_links",
+    "admin_mail_down",
 ];
 
 /// tauri-build keeps the permissions of a previous build: a normal build must not inherit those

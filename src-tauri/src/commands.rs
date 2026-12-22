@@ -20,6 +20,7 @@ use crate::dto::{
     AppInfoDto, CopyField, CopyResult, EntryDetail, EntryInput, EntrySummary, GeneratedDto,
     PreferencesDto, SessionError, VaultStatus,
 };
+use crate::email::EmailStatus;
 use crate::generator::{self, GeneratorOptions};
 use crate::preferences::{self, CloseBehavior, Preferences, PreferencesPatch, WindowStyle};
 use crate::session::{self, Session};
@@ -420,6 +421,35 @@ pub async fn recover_vault(
 pub async fn archive_vault(state: State<'_, SessionState>) -> Result<(), SessionError> {
     call(&state.0, Activity::Passive, |s| {
         s.archive_vault(now_millis())
+    })
+    .await
+}
+
+/// Polled while the user looks for the email: passive, so that it never postpones the auto-lock.
+#[tauri::command]
+pub async fn email_status(state: State<'_, SessionState>) -> Result<EmailStatus, SessionError> {
+    call(&state.0, Activity::Passive, |s| {
+        s.email_status(Instant::now())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn send_verification_email(
+    state: State<'_, SessionState>,
+    address: String,
+    current: Option<SecretText>,
+) -> Result<(), SessionError> {
+    call(&state.0, Activity::Passive, move |s| {
+        s.send_verification_email(&address, current.as_ref(), Instant::now())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn send_reset_email(state: State<'_, SessionState>) -> Result<(), SessionError> {
+    call(&state.0, Activity::Passive, |s| {
+        s.send_reset_email(Instant::now())
     })
     .await
 }

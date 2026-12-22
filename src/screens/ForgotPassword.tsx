@@ -2,7 +2,9 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "rea
 import { KeyRound, TriangleAlert } from "lucide-react";
 import { format, t } from "../i18n";
 import { useClient } from "../lib/ClientContext";
+import { isApiError, type EmailStatus } from "../lib/api";
 import { errorMessage } from "../lib/errors";
+import { useEmailStatus } from "../lib/useEmailStatus";
 import { passwordScore } from "../lib/strength";
 import { Button } from "../components/ui/Button";
 import { TextField } from "../components/ui/TextField";
@@ -30,6 +32,8 @@ export function ForgotPassword({ onBack, onLocked, onDone }: ForgotPasswordProps
   // While Rust resets the password, leaving would lose the new key and the open session.
   const [resetting, setResetting] = useState(false);
   const wasReset = useRef(false);
+  const { status: email, refresh: refreshEmail } = useEmailStatus();
+  const needsLink = email !== null && email.address !== null && !email.resetConfirmed;
 
   useEffect(() => {
     let alive = true;
@@ -82,9 +86,18 @@ export function ForgotPassword({ onBack, onLocked, onDone }: ForgotPasswordProps
           <p className={onboarding.subtitle}>{t.forgot.unavailable}</p>
         ) : (
           <>
-            <p className={onboarding.subtitle}>{t.forgot.subtitle}</p>
-            {available ? (
+            {needsLink ? null : <p className={onboarding.subtitle}>{t.forgot.subtitle}</p>}
+            {email?.resetConfirmed ? (
+              <p role="status" className={styles.kept}>
+                {t.email.resetConfirmed}
+              </p>
+            ) : null}
+            {available && email !== null && needsLink ? (
+              <LinkStep status={email} refresh={refreshEmail} />
+            ) : null}
+            {available && email !== null && !needsLink ? (
               <ResetForm
+                onLinkNeeded={refreshEmail}
                 onPending={setResetting}
                 onReset={() => (wasReset.current = true)}
                 onNewKey={setNewKey}
@@ -117,12 +130,59 @@ export function ForgotPassword({ onBack, onLocked, onDone }: ForgotPasswordProps
   );
 }
 
+/** First step when an address is registered: the emailed link. */
+function LinkStep({ status, refresh }: { status: EmailStatus; refresh: () => Promise<void> }) {
+  const client = useClient();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const link = status.pending?.purpose === "reset" ? status.pending : null;
+  const text =
+    link === null ? t.email.resetIntro : link.expired ? t.email.expired : t.email.waiting;
+
+  async function send() {
+    setPending(true);
+    setError(null);
+    try {
+      await client.sendResetEmail();
+      await refresh();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <>
+      <p role="status" className={onboarding.subtitle}>
+        {format(text, { address: status.address ?? "" })}
+      </p>
+      {error !== null ? (
+        <p role="alert" className={onboarding.error}>
+          {error}
+        </p>
+      ) : null}
+      <Button
+        variant={link === null || link.expired ? "primary" : "secondary"}
+        className={onboarding.submit}
+        disabled={pending}
+        onClick={() => void send()}
+      >
+        {link === null ? t.email.send : t.email.resend}
+      </Button>
+    </>
+  );
+}
+
 function ResetForm({
+  onLinkNeeded,
   onPending,
   onReset,
   onNewKey,
   onDone,
 }: {
+  /** The confirmed link is too old: back to the first step. */
+  onLinkNeeded: () => Promise<void>;
   onPending: (pending: boolean) => void;
   onReset: () => void;
   onNewKey: (key: string) => void;
@@ -157,6 +217,7 @@ function ResetForm({
       inFlight.current = false;
       setPending(false);
       onPending(false);
+      if (isApiError(err) && err.code === "email_link_required") void onLinkNeeded();
       return;
     } finally {
       setNext("");

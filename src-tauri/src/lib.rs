@@ -4,6 +4,7 @@ pub mod clipboard;
 pub mod commands;
 pub mod crypto;
 pub mod dto;
+pub mod email;
 pub mod format;
 pub mod generator;
 pub mod preferences;
@@ -78,6 +79,9 @@ pub fn run() {
             commands::copy_recovery_key,
             commands::recover_vault,
             commands::archive_vault,
+            commands::email_status,
+            commands::send_verification_email,
+            commands::send_reset_email,
             commands::restore_backup,
             commands::report_activity,
             commands::list_entries,
@@ -103,7 +107,15 @@ pub fn run() {
             #[cfg(feature = "admin-test")]
             admin_test::admin_errors,
             #[cfg(feature = "admin-test")]
-            admin_test::admin_open_credentials
+            admin_test::admin_open_credentials,
+            #[cfg(feature = "admin-test")]
+            admin_test::admin_mailbox,
+            #[cfg(feature = "admin-test")]
+            admin_test::admin_open_link,
+            #[cfg(feature = "admin-test")]
+            admin_test::admin_expire_links,
+            #[cfg(feature = "admin-test")]
+            admin_test::admin_mail_down
         ])
         .setup(|app| {
             let prefs = preferences::load(&preferences::preferences_path(app.handle()));
@@ -111,7 +123,11 @@ pub fn run() {
             app.manage(commands::CurrentWindowStyle(style));
 
             #[cfg(feature = "admin-test")]
-            let session = admin_test::session(prefs.auto_lock_after());
+            let session = {
+                let (session, mail) = admin_test::session(prefs.auto_lock_after());
+                app.manage(mail);
+                session
+            };
             #[cfg(not(feature = "admin-test"))]
             let session = session::Session::new(
                 data_dir(app.handle())?,

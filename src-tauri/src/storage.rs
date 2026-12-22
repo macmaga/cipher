@@ -6,6 +6,8 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 pub const VAULT_FILE: &str = "vault.cipher";
+/// Address used for the reset emails (see `email`).
+pub const EMAIL_FILE: &str = "email.json";
 pub const BACKUP_COUNT: usize = 3;
 const TMP_FILE: &str = "vault.cipher.tmp";
 
@@ -137,6 +139,14 @@ pub fn restore_latest_backup(dir: &Path) -> io::Result<()> {
     Err(io::ErrorKind::NotFound.into())
 }
 
+/// Removes the registered email address; an absent file is success.
+pub fn remove_email(dir: &Path) -> io::Result<()> {
+    match fs::remove_file(dir.join(EMAIL_FILE)) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
 /// Removes backup `n`; an absent file is success.
 pub fn remove_backup(dir: &Path, n: usize) -> io::Result<()> {
     match fs::remove_file(backup_path(dir, n)) {
@@ -153,6 +163,7 @@ pub fn archive_vault(dir: &Path, name: &str) -> io::Result<()> {
     fs::create_dir(&target)?;
     let moved = (1..=BACKUP_COUNT)
         .try_for_each(|n| rename_if_exists(&backup_path(dir, n), &backup_path(&target, n)))
+        .and_then(|()| rename_if_exists(&dir.join(EMAIL_FILE), &target.join(EMAIL_FILE)))
         .and_then(|()| fs::rename(vault_path(dir), vault_path(&target)));
     if let Err(e) = moved {
         // Best effort: the backups go back beside the vault. `remove_dir` only removes an
@@ -160,6 +171,7 @@ pub fn archive_vault(dir: &Path, name: &str) -> io::Result<()> {
         for n in 1..=BACKUP_COUNT {
             let _ = rename_if_exists(&backup_path(&target, n), &backup_path(dir, n));
         }
+        let _ = rename_if_exists(&target.join(EMAIL_FILE), &dir.join(EMAIL_FILE));
         let _ = fs::remove_dir(&target);
         return Err(e);
     }

@@ -39,6 +39,9 @@ const MESSAGES: Record<string, string> = {
   not_found: "Entrée introuvable",
   invalid_input: "Saisie invalide",
   clipboard_unavailable: "Impossible d’accéder au presse-papiers.",
+  invalid_email: "Adresse email invalide",
+  email_unavailable: "Impossible d’envoyer l’email pour le moment",
+  email_link_required: "Ouvrez d’abord le lien reçu par email",
 };
 
 const LOWER = "abcdefghijklmnopqrstuvwxyz";
@@ -327,6 +330,11 @@ export function createDemoClient(options: DemoOptions = {}): ApiClient {
         blockedUntil = 0;
         status = "no_vault";
       }),
+    // Like a release: no email service.
+    emailStatus: () =>
+      call(() => ({ available: false, address: null, pending: null, resetConfirmed: false })),
+    sendVerificationEmail: () => call(() => fail("email_unavailable")),
+    sendResetEmail: () => call(() => fail("email_unavailable")),
     // Approximation: the demo has no backups, so this only re-locks an existing vault.
     restoreBackup: () =>
       call(() => {

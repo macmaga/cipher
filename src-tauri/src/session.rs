@@ -7,6 +7,7 @@ use crate::crypto::KdfParams;
 use crate::dto::{
     EntryDetail, EntryFieldsInput, EntryInput, EntrySummary, SessionError, VaultStatus,
 };
+use crate::email::{EmailGate, EmailStatus, Purpose};
 use crate::format::{self, UnlockedVault};
 use crate::recovery::RecoveryKey;
 use crate::storage;
@@ -114,11 +115,13 @@ pub struct Session {
     /// The master password was just set (creation, change, recovery): a recovery key may be made
     /// once without asking for it again. Cleared by that key or a lock.
     recovery_grant: bool,
+    email: EmailGate,
 }
 
 impl Session {
     pub fn new(dir: PathBuf, auto_lock_after: Duration, kdf: KdfProvider, now: Instant) -> Self {
         Self {
+            email: EmailGate::load(&dir),
             dir,
             auto_lock_after,
             kdf,
@@ -158,6 +161,9 @@ impl Session {
         }
         let vault = format::create_vault(password.expose().as_bytes(), (self.kdf)())?;
         let bytes = vault.to_bytes().map_err(|_| SessionError::SaveFailed)?;
+        // An address left by a vault removed by hand is not this one's.
+        storage::remove_email(&self.dir).map_err(|_| SessionError::SaveFailed)?;
+        self.email.forget();
         storage::write_vault(&self.dir, &bytes).map_err(|_| SessionError::SaveFailed)?;
         self.vault = Some(vault);
         self.recovery_grant = true;
@@ -180,6 +186,7 @@ impl Session {
                 self.vault = Some(vault);
                 self.last_activity = now;
                 self.throttle.reset();
+                self.email.end_reset();
                 Ok(())
             }
             Err(e) => {
@@ -390,6 +397,8 @@ impl Session {
         if next.expose().chars().count() < MIN_PASSWORD_CHARS {
             return Err(SessionError::PasswordTooShort);
         }
+        // The link AND the key, when an address is registered.
+        self.email.check_reset(now)?;
         // Not a well-formed key: refused for free, and not counted as an attempt.
         let key = RecoveryKey::parse(key.expose()).ok_or(SessionError::WrongRecoveryKey)?;
         self.throttle.check(now)?;
@@ -408,6 +417,7 @@ impl Session {
             vault.reencrypt_backup_with_recovery(old, &key)
         })?;
         self.throttle.reset();
+        self.email.end_reset();
         self.vault = Some(vault);
         self.recovery_grant = true;
         self.last_activity = now;
@@ -422,8 +432,52 @@ impl Session {
         }
         storage::archive_vault(&self.dir, &format!("archive-{now_millis}"))
             .map_err(|_| SessionError::SaveFailed)?;
+        self.email.forget();
         self.throttle.reset();
         Ok(())
+    }
+
+    #[cfg(any(test, feature = "admin-test"))]
+    pub fn set_link_service(&mut self, service: Box<dyn crate::email::LinkService>) {
+        self.email.set_service(service);
+    }
+
+    #[cfg(feature = "admin-test")]
+    pub fn forget_email(&mut self) {
+        self.email.forget();
+    }
+
+    /// State of the email part, after asking the service about the pending link.
+    pub fn email_status(&mut self, now: Instant) -> Result<EmailStatus, SessionError> {
+        self.email.refresh(&self.dir, now)
+    }
+
+    /// Emails a link to check `address`. Replacing an address asks for the master password: an
+    /// open session left alone must not redirect the reset emails.
+    pub fn send_verification_email(
+        &mut self,
+        address: &str,
+        current: Option<&SecretText>,
+        now: Instant,
+    ) -> Result<(), SessionError> {
+        self.vault()?;
+        if self.email.address().is_some() {
+            self.verify_current(current.ok_or(SessionError::WrongPassword)?, now)?;
+        }
+        self.email.send(Purpose::Verify, address, now)
+    }
+
+    /// Password forgotten: emails a link to the registered address.
+    pub fn send_reset_email(&mut self, now: Instant) -> Result<(), SessionError> {
+        if self.status() != VaultStatus::Locked {
+            return Err(SessionError::InvalidInput);
+        }
+        let address = self
+            .email
+            .address()
+            .ok_or(SessionError::EmailUnavailable)?
+            .to_string();
+        self.email.send(Purpose::Reset, &address, now)
     }
 
     /// The unlocked vault, or `Locked`. Shared by the entry operations.
@@ -656,6 +710,8 @@ impl Session {
 mod tests {
     use super::*;
     use crate::crypto::KdfParams;
+    use crate::email::testing::Scripted;
+    use crate::email::{self, LinkState};
     use tempfile::TempDir;
 
     fn kdf() -> KdfParams {
@@ -1764,5 +1820,127 @@ mod tests {
                 assert_eq!(old_password.is_ok(), step == "key", "{step} bak{n}");
             }
         }
+    }
+
+    fn with_email(dir: &TempDir, now: Instant) -> (Session, SecretText, Scripted) {
+        let mut s = new_session(dir, now);
+        let service = Scripted::default();
+        s.set_link_service(Box::new(service.clone()));
+        s.create(&pw("correct horse"), now).unwrap();
+        let key = s.begin_recovery_key(None, now).unwrap();
+        s.confirm_recovery_key(&key, now).unwrap();
+        s.send_verification_email("marie@exemple.com", None, now)
+            .unwrap();
+        service.answer(LinkState::Confirmed);
+        assert!(s.email_status(now).unwrap().address.is_some());
+        (s, key, service)
+    }
+
+    #[test]
+    fn a_reset_needs_the_link_and_the_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = Instant::now();
+        let (mut s, key, service) = with_email(&dir, now);
+        s.lock();
+        let before = storage::read_vault(dir.path()).unwrap();
+        let next = pw("another horse");
+        // The key alone.
+        assert!(matches!(
+            s.recover(&key, &next, now),
+            Err(SessionError::EmailLinkRequired)
+        ));
+        let later = now + email::RESEND_DELAY;
+        s.send_reset_email(later).unwrap();
+        assert!(s.recover(&key, &next, later).is_err(), "sent, not opened");
+        service.answer(LinkState::Confirmed);
+        assert!(s.email_status(later).unwrap().reset_confirmed);
+        // The link alone.
+        let other = RecoveryKey::generate().to_text();
+        assert!(matches!(
+            s.recover(&other, &next, later),
+            Err(SessionError::WrongRecoveryKey)
+        ));
+        assert_eq!(s.status(), VaultStatus::Locked);
+        assert_eq!(storage::read_vault(dir.path()).unwrap(), before);
+        // Both. A mistyped key did not cost the link.
+        let later = later + Duration::from_secs(60);
+        s.recover(&key, &next, later).unwrap();
+        // The link is spent.
+        assert!(!s.email_status(later).unwrap().reset_confirmed);
+    }
+
+    #[test]
+    fn unlocking_cancels_a_reset_request() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = Instant::now();
+        let (mut s, _key, service) = with_email(&dir, now);
+        s.lock();
+        let later = now + email::RESEND_DELAY;
+        s.send_reset_email(later).unwrap();
+        s.unlock(&pw("correct horse"), later).unwrap();
+        service.answer(LinkState::Confirmed);
+        s.lock();
+        let status = s.email_status(later).unwrap();
+        assert!(status.pending.is_none() && !status.reset_confirmed);
+    }
+
+    #[test]
+    fn changing_the_address_asks_for_the_password() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = Instant::now();
+        let (mut s, _key, service) = with_email(&dir, now);
+        let later = now + email::RESEND_DELAY;
+        assert!(matches!(
+            s.send_verification_email("autre@exemple.com", None, later),
+            Err(SessionError::WrongPassword)
+        ));
+        assert!(matches!(
+            s.send_verification_email("autre@exemple.com", Some(&pw("wrong one")), later),
+            Err(SessionError::WrongPassword)
+        ));
+        assert_eq!(service.0.lock().unwrap().sent.len(), 1);
+        let later = later + Duration::from_secs(60);
+        s.send_verification_email("autre@exemple.com", Some(&pw("correct horse")), later)
+            .unwrap();
+        // The old address stays until the new one is confirmed.
+        assert_eq!(
+            s.email_status(later).unwrap().address.as_deref(),
+            Some("m…@exemple.com")
+        );
+        service.answer(LinkState::Confirmed);
+        assert_eq!(
+            s.email_status(later).unwrap().address.as_deref(),
+            Some("a…@exemple.com")
+        );
+    }
+
+    #[test]
+    fn emails_are_refused_in_the_wrong_state() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = Instant::now();
+        let (mut s, _key, _service) = with_email(&dir, now);
+        let later = now + email::RESEND_DELAY;
+        assert!(matches!(
+            s.send_reset_email(later),
+            Err(SessionError::InvalidInput)
+        ));
+        s.lock();
+        assert!(matches!(
+            s.send_verification_email("autre@exemple.com", Some(&pw("correct horse")), later),
+            Err(SessionError::Locked)
+        ));
+    }
+
+    #[test]
+    fn an_empty_vault_starts_without_the_old_address() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = Instant::now();
+        let (mut s, _key, _service) = with_email(&dir, now);
+        s.lock();
+        s.archive_vault(1).unwrap();
+        assert!(dir.path().join("archive-1").join("email.json").exists());
+        assert!(!dir.path().join("email.json").exists());
+        s.create(&pw("correct horse"), now).unwrap();
+        assert_eq!(s.email_status(now).unwrap().address, None);
     }
 }

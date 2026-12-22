@@ -63,7 +63,10 @@ export type ApiErrorCode =
   | "invalid_input"
   | "save_failed"
   | "read_failed"
-  | "clipboard_unavailable";
+  | "clipboard_unavailable"
+  | "invalid_email"
+  | "email_unavailable"
+  | "email_link_required";
 
 export interface ApiError {
   code: ApiErrorCode;
@@ -100,6 +103,23 @@ export const recoverVault = (key: string, next: string) =>
   invoke<void>("recover_vault", { key, next });
 /** Moves the locked vault aside (nothing is deleted) so that an empty one can be created. */
 export const archiveVault = () => invoke<void>("archive_vault");
+
+/** Email part of the reset. Addresses are masked ("m…@exemple.com"). */
+export interface EmailStatus {
+  /** False when this build cannot send emails: show nothing about them. */
+  available: boolean;
+  address: string | null;
+  pending: { purpose: "verify" | "reset"; address: string; expired: boolean } | null;
+  /** A reset link was opened: the recovery key may now be used. */
+  resetConfirmed: boolean;
+}
+/** Also applies a link opened since the last call. */
+export const emailStatus = () => invoke<EmailStatus>("email_status");
+/** `current` (master password) is needed only to replace an address. */
+export const sendVerificationEmail = (address: string, current: string | null) =>
+  invoke<void>("send_verification_email", { address, current });
+/** Lock screen: emails a reset link to the registered address. */
+export const sendResetEmail = () => invoke<void>("send_reset_email");
 export const restoreBackup = () => invoke<void>("restore_backup");
 export const reportActivity = () => invoke<void>("report_activity");
 

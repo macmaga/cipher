@@ -2,6 +2,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
   archiveVault,
+  emailStatus,
+  sendResetEmail,
+  sendVerificationEmail,
   beginRecoveryKey,
   confirmRecoveryKey,
   copyRecoveryKey,
@@ -64,6 +67,14 @@ const cases: [string, () => Promise<unknown>, string, Record<string, unknown>?][
   ["copyRecoveryKey", () => copyRecoveryKey(), "copy_recovery_key"],
   ["recoverVault", () => recoverVault("k", "n"), "recover_vault", { key: "k", next: "n" }],
   ["archiveVault", () => archiveVault(), "archive_vault"],
+  ["emailStatus", () => emailStatus(), "email_status"],
+  [
+    "sendVerificationEmail",
+    () => sendVerificationEmail("a@b.fr", null),
+    "send_verification_email",
+    { address: "a@b.fr", current: null },
+  ],
+  ["sendResetEmail", () => sendResetEmail(), "send_reset_email"],
   ["restoreBackup", () => restoreBackup(), "restore_backup"],
   ["reportActivity", () => reportActivity(), "report_activity"],
   ["listEntries", () => listEntries(), "list_entries"],

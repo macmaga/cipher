@@ -2,19 +2,22 @@ import { t } from "../../i18n";
 import { Button } from "../ui/Button";
 import styles from "./RecoveryBanner.module.css";
 
-/** Unlocked vault without a recovery key: one line at the bottom, dismissed until next unlock. */
+/** Unlocked vault with something missing for a reset: one line at the bottom, until next unlock. */
 export function RecoveryBanner({
-  onCreate,
+  missing,
+  onOpen,
   onDismiss,
 }: {
-  onCreate: () => void;
+  missing: "key" | "email";
+  onOpen: () => void;
   onDismiss: () => void;
 }) {
+  const key = missing === "key";
   return (
     <div className={styles.banner}>
-      <p className={styles.text}>{t.recoveryBanner.text}</p>
-      <Button variant="secondary" onClick={onCreate}>
-        {t.recoveryBanner.create}
+      <p className={styles.text}>{key ? t.recoveryBanner.text : t.email.bannerText}</p>
+      <Button variant="secondary" onClick={onOpen}>
+        {key ? t.recoveryBanner.create : t.email.bannerAction}
       </Button>
       <Button variant="plain" onClick={onDismiss}>
         {t.recoveryBanner.later}

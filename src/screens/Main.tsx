@@ -25,8 +25,9 @@ export function Main() {
   const [generatorOpen, setGeneratorOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSectionId>("general");
-  const [keyMissing, setKeyMissing] = useState(false);
-  const [keyDismissed, setKeyDismissed] = useState(false);
+  /** What a forgotten password would need and this vault lacks. */
+  const [missing, setMissing] = useState<"key" | "email" | null>(null);
+  const [dismissed, setDismissed] = useState<"key" | "email" | null>(null);
   const client = useClient();
   const [prevStatus, setPrevStatus] = useState(status);
   // Leaving "unlocked" closes the sheets: Main stays mounted during the lock animation,
@@ -37,8 +38,8 @@ export function Main() {
       setGeneratorOpen(false);
       setSettingsOpen(false);
       setOpen(false);
-      setKeyMissing(false);
-      setKeyDismissed(false);
+      setMissing(null);
+      setDismissed(null);
     }
   }
   const [mode, setMode] = useState<EntrySheetMode>({ kind: "create" });
@@ -81,19 +82,20 @@ export function Main() {
     });
   }, [status, loadEntries, focusListLater]);
 
-  // Asked again when the settings close: the key may have been added there. An unreadable
+  // Asked again when the settings close: it may have been added there. An unreadable
   // answer hides the banner, the settings show the error.
   useEffect(() => {
     if (status !== "unlocked" || settingsOpen) return;
     let alive = true;
-    client.hasRecoveryKey().then(
-      (has) => {
+    Promise.all([client.hasRecoveryKey(), client.emailStatus()]).then(
+      ([hasKey, email]) => {
         if (!alive) return;
-        setKeyMissing(!has);
+        if (!hasKey) setMissing("key");
+        else setMissing(email.available && email.address === null ? "email" : null);
         // A key lost later (password change) must be reported again.
-        if (has) setKeyDismissed(false);
+        if (hasKey) setDismissed((d) => (d === "key" ? null : d));
       },
-      () => alive && setKeyMissing(false),
+      () => alive && setMissing(null),
     );
     return () => {
       alive = false;
@@ -169,10 +171,11 @@ export function Main() {
           />
           <DetailPane ref={detailRef} onEdit={(entry) => openSheet({ kind: "edit", entry })} />
         </div>
-        {status === "unlocked" && keyMissing && !keyDismissed ? (
+        {status === "unlocked" && missing !== null && missing !== dismissed ? (
           <RecoveryBanner
-            onCreate={() => openSettings("security")}
-            onDismiss={() => setKeyDismissed(true)}
+            missing={missing}
+            onOpen={() => openSettings("security")}
+            onDismiss={() => setDismissed(missing)}
           />
         ) : null}
         {/* Unmounted (not just closed) once locked: the typed form leaves the DOM at once. */}

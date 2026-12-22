@@ -7,6 +7,7 @@ import { useVault } from "../../store/VaultStore";
 import { Button } from "../ui/Button";
 import { TextField } from "../ui/TextField";
 import { StrengthMeter } from "../vault/StrengthMeter";
+import { EmailCard } from "./EmailCard";
 import { RecoveryCard } from "./RecoveryCard";
 import sectionStyles from "./Section.module.css";
 import styles from "./SecuritySection.module.css";
@@ -133,6 +134,7 @@ export function SecuritySection() {
         </p>
       ) : null}
       <RecoveryCard keyAfterChange={newKey} onKeyAfterChangeDone={() => setNewKey(null)} />
+      <EmailCard />
     </div>
   );
 }

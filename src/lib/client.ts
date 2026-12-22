@@ -13,6 +13,9 @@ export interface ApiClient {
   copyRecoveryKey: typeof api.copyRecoveryKey;
   recoverVault: typeof api.recoverVault;
   archiveVault: typeof api.archiveVault;
+  emailStatus: typeof api.emailStatus;
+  sendVerificationEmail: typeof api.sendVerificationEmail;
+  sendResetEmail: typeof api.sendResetEmail;
   restoreBackup: typeof api.restoreBackup;
   reportActivity: typeof api.reportActivity;
   listEntries: typeof api.listEntries;
@@ -51,6 +54,9 @@ export const realClient: ApiClient = {
   copyRecoveryKey: api.copyRecoveryKey,
   recoverVault: api.recoverVault,
   archiveVault: api.archiveVault,
+  emailStatus: api.emailStatus,
+  sendVerificationEmail: api.sendVerificationEmail,
+  sendResetEmail: api.sendResetEmail,
   restoreBackup: api.restoreBackup,
   reportActivity: api.reportActivity,
   listEntries: api.listEntries,

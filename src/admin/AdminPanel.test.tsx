@@ -3,7 +3,15 @@ import userEvent from "@testing-library/user-event";
 import { ClientProvider } from "../lib/ClientContext";
 import { createDemoClient } from "../lib/demoClient";
 import { AdminPanel } from "./AdminPanel";
-import type { AdminApi } from "./adminApi";
+import type { AdminApi, LinkPage } from "./adminApi";
+
+const MAIL = {
+  from: "Cipher <no-reply@cipher.test>",
+  to: "marie@exemple.test",
+  subject: "Réinitialiser votre mot de passe maître",
+  body: "Ouvrez ce lien",
+  link: "https://cipher.test/lien/1",
+};
 
 async function setup() {
   const client = createDemoClient({ delayMs: 0 });
@@ -17,6 +25,12 @@ async function setup() {
       { code: "save_failed", message: "Impossible d'enregistrer" },
     ]),
     openCredentials: vi.fn().mockResolvedValue(undefined),
+    mailbox: vi.fn().mockResolvedValue([MAIL]),
+    openLink: vi.fn((_link: string, confirm: boolean) =>
+      Promise.resolve<LinkPage>(confirm ? "confirmed" : "valid"),
+    ),
+    expireLinks: vi.fn().mockResolvedValue(undefined),
+    mailDown: vi.fn().mockResolvedValue(undefined),
   };
   const api: AdminApi = spies;
   const restart = vi.fn();
@@ -72,23 +86,36 @@ describe("AdminPanel", () => {
     expect(screen.getByText("Mot de passe incorrect")).toBeInTheDocument();
   });
 
-  it.each([
-    ["Lien expiré", /a expiré/],
-    ["Lien déjà utilisé", /a déjà servi/],
-  ])("%s_locks_and_offers_no_reset", async (name, text) => {
-    const { client, click } = await setup();
-    await click(name);
-    expect(await screen.findByText(text)).toBeInTheDocument();
-    expect(await client.vaultStatus()).toBe("locked");
-    expect(screen.queryByRole("button", { name: "Continuer" })).not.toBeInTheDocument();
+  it("shows_the_received_emails_and_confirms_a_link_from_its_page", async () => {
+    const { spies, click } = await setup();
+    expect(await screen.findByText(/marie@exemple.test/)).toBeInTheDocument();
+    await click("Ouvrir le lien");
+    expect(spies.openLink).toHaveBeenLastCalledWith(MAIL.link, false);
+    await screen.findByRole("heading", { name: "Confirmer la demande" });
+    await click("Confirmer");
+    expect(spies.openLink).toHaveBeenLastCalledWith(MAIL.link, true);
+    expect(await screen.findByRole("heading", { name: "C’est confirmé" })).toBeInTheDocument();
+    await click("Retour à Cipher");
+    expect(screen.queryByRole("heading", { name: "C’est confirmé" })).toBeNull();
   });
 
-  it("a_valid_link_still_asks_for_the_recovery_key", async () => {
-    const { client, click } = await setup();
-    const key = await client.beginRecoveryKey(null);
-    await client.confirmRecoveryKey(key);
-    await click("Lien valide");
-    await click("Continuer");
-    expect(await screen.findByLabelText("Clé de récupération")).toBeInTheDocument();
+  it.each([
+    ["expired", "Lien expiré"],
+    ["used", "Lien déjà utilisé"],
+  ] as const)("a_link_that_is_%s_cannot_be_confirmed", async (state, title) => {
+    const { spies, click } = await setup();
+    await screen.findByText(/marie@exemple.test/);
+    spies.openLink.mockResolvedValue(state);
+    await click("Ouvrir le lien");
+    expect(await screen.findByRole("heading", { name: title })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Confirmer" })).toBeNull();
+  });
+
+  it("can_expire_links_and_simulate_an_outage", async () => {
+    const { spies, click } = await setup();
+    await click("Faire expirer les liens");
+    expect(spies.expireLinks).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole("checkbox", { name: "Simuler une panne d’envoi" }));
+    expect(spies.mailDown).toHaveBeenCalledWith(true);
   });
 });
