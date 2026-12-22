@@ -82,6 +82,23 @@ Un nom de domaine, un compte Resend (expéditeur `no-reply@<domaine>`) et un com
 - **Création sans Internet** : par défaut, l'email peut être ajouté plus tard ; la clé reste
   obligatoire.
 
+### État (2026-12-22, branche `reinitialisation-email`)
+
+Fait, avec un **faux envoi local** réservé au mode de test : saisie et vérification de l'adresse
+(première connexion, bandeau, Réglages › Sécurité), lien de 15 minutes à usage unique, lien **et** clé
+exigés en Rust, renvoi au plus toutes les 30 s, panne d'envoi. Sans service d'envoi (version finale
+actuelle), rien n'est proposé ni exigé : la clé suffit, comme avant.
+
+Reste à faire, une fois le domaine et les comptes choisis :
+
+1. Le Worker : `POST /demandes` (adresse, but, empreinte de l'app), page du lien avec bouton
+   « Confirmer », `POST /etat` (secret de l'app). Il ne garde que des empreintes et une date. Limites
+   par adresse IP et par destinataire. Modèles des emails : ceux de `fake_mail.rs`.
+2. Un `LinkService` HTTPS en Rust. **Ne pas** faire la requête en tenant le verrou de la session
+   (comme aujourd'hui avec le faux service, instantané) : préparer, libérer, envoyer, appliquer.
+3. Une seule adresse de serveur, fixée dans le code ; mettre à jour la règle « zéro réseau ».
+4. Décider du cas « serveur en panne » (voir plus haut), avant d'activer l'exigence du lien.
+
 ## Hors périmètre
 
 Synchronisation, compte en ligne, envoi de la clé par email, impression ou export de la clé.

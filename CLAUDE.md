@@ -89,6 +89,14 @@ propre coffre. Propriétaire : Macmaga (francophone).
   retours à la ligne et tirets de toute sorte sont ignorés (`is_noise`).
   Front : `RecoveryKeyPanel`, `ForgotPassword`, `RecoveryCard` (Réglages › Sécurité),
   `RecoveryBanner` (coffre sans clé). `tests/fixtures/vault-v1.bin` : coffre de **test**.
+- `email` : adresse vérifiée et lien de réinitialisation (15 min, usage unique), exigé par
+  `Session::recover` **en plus** de la clé si une adresse est enregistrée. Ce n'est pas une protection
+  cryptographique. Envoi par le trait `LinkService` ; **seul le mode de test en a un** : dans la
+  version finale `email_status` répond `available: false`, l'interface ne montre rien et il n'y a
+  aucun réseau. Adresse dans `email.json` (à côté du coffre, masquée pour le front, déplacée avec
+  l'archive) ; demandes en mémoire seulement. Commandes : `email_status` (sondée toutes les 2 s,
+  passive), `send_verification_email` (mot de passe maître exigé pour remplacer une adresse),
+  `send_reset_email`. Front : `useEmailStatus`, `EmailSetup`, `EmailCard`, `ForgotPassword`.
 - Barre de titre : 32 px (`--titlebar-height`), boutons `WindowButtons` au choix
   (`windows` à droite, `apple` à gauche ;
   l’icône « Restaurer » suit `onResized`) ; macOS garde ses boutons natifs. Les feuilles s’ouvrent
@@ -117,7 +125,9 @@ propre coffre. Propriétaire : Macmaga (francophone).
   une trace du mode de test ou de la démo est dans `dist/` ; avec un chemin, il lit aussi un
   programme compilé. Ajouter un marqueur pour chaque nouvelle commande de test.
 - Exception i18n : textes dans `src/admin/strings.ts`, car `fr.json` part dans la version finale.
-- Lien email valide / expiré / utilisé : **simulation d'écran**, l'envoi d'emails n'existe pas encore.
+- Emails : `admin_test/fake_mail.rs` joue le serveur **et** la boîte de réception, en mémoire, sans
+  réseau. Le panneau montre les emails, ouvre leur lien (fausse page web avec « Confirmer »), peut
+  faire expirer les liens et simuler une panne.
 
 ## Règles de sécurité NON NÉGOCIABLES
 

@@ -94,7 +94,7 @@
     "again": "Renvoyer ou changer d’adresse",
     "resend": "Renvoyer le lien",
     "later": "Plus tard",
-    "resetIntro": "Étape 1 sur 2 : ouvrez le lien envoyé à {address}. La clé de récupération sera demandée ensuite.",
+    "resetIntro": "Étape 1 sur 2 : recevez un lien à {address}, puis ouvrez-le. La clé de récupération sera demandée ensuite.",
     "resetConfirmed": "Lien confirmé. Étape 2 sur 2 : votre clé de récupération.",
     "registered": "Adresse vérifiée : {address}",
     "none": "Aucune adresse vérifiée.",
