@@ -112,7 +112,7 @@ pub struct Session {
     /// Recovery key shown to the user, active only once they typed its end back.
     pending_recovery: Option<RecoveryKey>,
     /// The master password was just set (creation, change, recovery): a recovery key may be made
-    /// without asking for it again. Cleared by a confirmation or a lock.
+    /// once without asking for it again. Cleared by that key or a lock.
     recovery_grant: bool,
 }
 
@@ -294,23 +294,29 @@ impl Session {
         Ok(self.vault()?.has_recovery_key())
     }
 
-    /// Whether the vault file says it has a recovery key (lock screen).
-    pub fn recovery_available(&self) -> bool {
-        storage::read_vault(&self.dir).is_ok_and(|bytes| format::file_has_recovery_key(&bytes))
+    /// Whether the vault file says it has a recovery key (lock screen). An unreadable file is an
+    /// error, never "no key".
+    pub fn recovery_available(&self) -> Result<bool, SessionError> {
+        let bytes = storage::read_vault(&self.dir).map_err(|_| SessionError::ReadFailed)?;
+        Ok(format::file_has_recovery_key(&bytes)?)
     }
 
     /// Makes a new recovery key and returns its text, to show once. Nothing is saved until
     /// `confirm_recovery_key`; the previous key, if any, keeps working until then. `current` may
-    /// be omitted only right after the master password was set.
+    /// be omitted only once, right after the master password was set.
     pub fn begin_recovery_key(
         &mut self,
         current: Option<&SecretText>,
         now: Instant,
     ) -> Result<SecretText, SessionError> {
         self.vault()?;
-        if !self.recovery_grant {
-            self.verify_current(current.ok_or(SessionError::WrongPassword)?, now)?;
+        match current {
+            // A given password is always checked, even when it could have been omitted.
+            Some(current) => self.verify_current(current, now)?,
+            None if self.recovery_grant => {}
+            None => return Err(SessionError::WrongPassword),
         }
+        self.recovery_grant = false;
         let key = RecoveryKey::generate();
         let text = key.to_text();
         self.pending_recovery = Some(key);
@@ -335,7 +341,6 @@ impl Session {
         self.save_with_new_keys(&updated, |old| updated.reencrypt_backup_of(old, previous))?;
         self.vault = Some(updated);
         self.pending_recovery = None;
-        self.recovery_grant = false;
         self.last_activity = now;
         Ok(())
     }
@@ -1477,13 +1482,13 @@ mod tests {
         assert!(!s.has_recovery_key().unwrap());
         let key = s.begin_recovery_key(None, now).unwrap();
         // Not active before the confirmation.
-        assert!(!s.has_recovery_key().unwrap() && !s.recovery_available());
+        assert!(!s.has_recovery_key().unwrap() && !s.recovery_available().unwrap());
         assert!(matches!(
             s.confirm_recovery_key(&pw("0000-0000"), now),
             Err(SessionError::InvalidInput)
         ));
         s.confirm_recovery_key(&last_groups(&key), now).unwrap();
-        assert!(s.has_recovery_key().unwrap() && s.recovery_available());
+        assert!(s.has_recovery_key().unwrap() && s.recovery_available().unwrap());
         // The grant is used up.
         assert!(s.begin_recovery_key(None, now).is_err());
         assert!(s.confirm_recovery_key(&last_groups(&key), now).is_err());
@@ -1645,5 +1650,88 @@ mod tests {
         assert!(format::unlock(&old, b"correct horse").is_ok());
         s.create(&pw("empty vault"), now).unwrap();
         assert!(s.list_entries().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_given_password_is_always_checked_and_the_grant_works_once() {
+        let dir = TempDir::new().unwrap();
+        let now = Instant::now();
+        let mut s = new_session(&dir, now);
+        s.create(&pw("correct horse"), now).unwrap();
+        assert!(matches!(
+            s.begin_recovery_key(Some(&pw("wrong horse")), now),
+            Err(SessionError::WrongPassword)
+        ));
+        s.begin_recovery_key(None, now).unwrap();
+        assert!(s.begin_recovery_key(None, now).is_err());
+    }
+
+    #[test]
+    fn unreadable_vault_is_not_reported_as_having_no_key() {
+        let dir = TempDir::new().unwrap();
+        let now = Instant::now();
+        let (mut s, _) = with_key(&dir, now);
+        s.lock();
+        std::fs::write(storage::vault_path(dir.path()), b"damaged").unwrap();
+        assert!(s.recovery_available().is_err());
+    }
+
+    #[test]
+    fn failed_writes_change_neither_the_secrets_nor_the_session() {
+        let dir = TempDir::new().unwrap();
+        let now = Instant::now();
+        let (mut s, key) = with_key(&dir, now);
+        let next = s
+            .begin_recovery_key(Some(&pw("correct horse")), now)
+            .unwrap();
+        // A folder in place of the temp file makes every vault write fail.
+        let tmp = dir.path().join("vault.cipher.tmp");
+        std::fs::create_dir(&tmp).unwrap();
+        assert!(matches!(
+            s.confirm_recovery_key(&last_groups(&next), now),
+            Err(SessionError::SaveFailed)
+        ));
+        s.lock();
+        assert!(matches!(
+            s.recover(&key, &pw("brand new pass"), now),
+            Err(SessionError::SaveFailed)
+        ));
+        assert!(!s.is_unlocked());
+        std::fs::remove_dir(&tmp).unwrap();
+        s.unlock(&pw("correct horse"), now).unwrap();
+        s.lock();
+        s.recover(&key, &pw("brand new pass"), now).unwrap();
+    }
+
+    #[test]
+    fn backups_drop_the_old_secrets_as_soon_as_the_keys_change() {
+        let now = Instant::now();
+        for step in ["recover", "password", "key"] {
+            let dir = TempDir::new().unwrap();
+            let (mut s, key) = with_key(&dir, now);
+            add_note(&mut s, "Note 2");
+            let old_key = RecoveryKey::parse(key.expose()).unwrap();
+            match step {
+                "recover" => {
+                    s.lock();
+                    s.recover(&key, &pw("brand new pass"), now).unwrap();
+                }
+                "password" => s
+                    .change_master_password(&pw("correct horse"), &pw("brand new pass"), now)
+                    .unwrap(),
+                _ => {
+                    let next = s
+                        .begin_recovery_key(Some(&pw("correct horse")), now)
+                        .unwrap();
+                    s.confirm_recovery_key(&last_groups(&next), now).unwrap();
+                }
+            }
+            for n in 1..=storage::BACKUP_COUNT {
+                let bytes = std::fs::read(storage::backup_path(dir.path(), n)).unwrap();
+                assert!(format::recover(&bytes, &old_key, b"x", kdf()).is_err());
+                let old_password = format::unlock(&bytes, b"correct horse");
+                assert_eq!(old_password.is_ok(), step == "key", "{step} bak{n}");
+            }
+        }
     }
 }

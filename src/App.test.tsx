@@ -451,4 +451,66 @@ describe("recovery key", () => {
     await user.click(within(panel).getByRole("button", { name: "Terminé" }));
     await waitFor(() => expect(screen.queryByText(/Ce coffre n’a pas de clé/)).toBeNull());
   });
+
+  async function openReset(user: ReturnType<typeof userEvent.setup>, client: ApiClient) {
+    const key = await client.beginRecoveryKey(null);
+    await client.confirmRecoveryKey(key.slice(-9));
+    await client.lockVault();
+    renderApp(fakeApi(), client);
+    await user.click(await screen.findByRole("button", { name: "Mot de passe oublié ?" }));
+    await user.click(await screen.findByLabelText("Clé de récupération"));
+    await user.paste(key);
+  }
+
+  it("cannot_leave_the_form_while_the_reset_runs", async () => {
+    const user = userEvent.setup();
+    const client = await unlockedSeededClient();
+    let finish = () => {};
+    const real = client.recoverVault.bind(client);
+    client.recoverVault = async (key, next) => {
+      await new Promise<void>((r) => (finish = r));
+      await real(key, next);
+    };
+    await openReset(user, client);
+    await user.type(screen.getByLabelText("Nouveau mot de passe"), NEW);
+    await user.type(screen.getByLabelText("Confirmer le nouveau mot de passe"), NEW);
+    await user.click(screen.getByRole("button", { name: "Réinitialiser le mot de passe" }));
+    expect(screen.getByRole("button", { name: "Retour" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Je n’ai pas ma clé" })).toBeDisabled();
+    act(() => finish());
+    expect(await screen.findByTestId("recovery-key")).toBeInTheDocument();
+  });
+
+  it("lock_event_before_the_reset_announces_no_password_change", async () => {
+    const user = userEvent.setup();
+    const client = await unlockedSeededClient();
+    const listeners: (() => void)[] = [];
+    const listen = client.onVaultLocked.bind(client);
+    client.onVaultLocked = (cb) => {
+      listeners.push(cb);
+      return listen(cb);
+    };
+    await openReset(user, client);
+    act(() => listeners.forEach((cb) => cb()));
+    expect(screen.queryByText(/Mot de passe maître modifié/)).toBeNull();
+  });
+
+  it("dismissed_banner_returns_when_the_key_is_lost_again", async () => {
+    const user = userEvent.setup();
+    const client = await unlockedSeededClient();
+    renderApp(fakeApi(), client);
+    await user.click(await screen.findByRole("button", { name: "Rappeler plus tard" }));
+    const reopen = async () => {
+      await user.click(screen.getByRole("button", { name: "Réglages" }));
+      const panel = await screen.findByRole("dialog", { name: "Réglages" });
+      await user.click(within(panel).getByRole("button", { name: "Terminé" }));
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Réglages" })).toBeNull());
+    };
+    const key = await client.beginRecoveryKey(null);
+    await client.confirmRecoveryKey(key.slice(-9));
+    await reopen();
+    await client.changeMasterPassword(MASTER, NEW);
+    await reopen();
+    expect(await screen.findByText(/Ce coffre n’a pas de clé/)).toBeInTheDocument();
+  });
 });

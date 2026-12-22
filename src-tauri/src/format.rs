@@ -223,8 +223,8 @@ pub fn recover(
 }
 
 /// True when the file says it has a recovery key (shown on the lock screen; not authenticated).
-pub fn file_has_recovery_key(bytes: &[u8]) -> bool {
-    parse(bytes).is_ok_and(|f| f.recovery.is_some())
+pub fn file_has_recovery_key(bytes: &[u8]) -> Result<bool, VaultError> {
+    Ok(parse(bytes)?.recovery.is_some())
 }
 
 impl UnlockedVault {
@@ -849,7 +849,7 @@ mod tests {
         assert!(!v.has_recovery_key());
         let bytes = v.to_bytes().unwrap();
         assert_eq!(bytes.get(4..6), Some(&1u16.to_le_bytes()[..]));
-        assert!(!file_has_recovery_key(&bytes));
+        assert!(!file_has_recovery_key(&bytes).unwrap());
         let key = RecoveryKey::generate();
         assert!(is_generic(&recover(&bytes, &key, b"new-master", params())));
     }
@@ -859,7 +859,7 @@ mod tests {
         let (v, key) = with_recovery();
         let bytes = v.to_bytes().unwrap();
         assert_eq!(bytes.get(4..6), Some(&2u16.to_le_bytes()[..]));
-        assert!(file_has_recovery_key(&bytes));
+        assert!(file_has_recovery_key(&bytes).unwrap());
         let back = unlock(&bytes, PASSWORD).unwrap();
         assert_eq!(back.data(), v.data());
         assert!(back.has_recovery_key());

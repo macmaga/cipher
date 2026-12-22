@@ -353,8 +353,7 @@ pub async fn change_master_password(
 #[tauri::command]
 pub async fn has_recovery_key(state: State<'_, SessionState>) -> Result<bool, SessionError> {
     call(&state.0, Activity::Passive, |s| {
-        Ok(s.has_recovery_key()
-            .unwrap_or_else(|_| s.recovery_available()))
+        s.has_recovery_key().or_else(|_| s.recovery_available())
     })
     .await
 }

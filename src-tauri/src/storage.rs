@@ -151,10 +151,18 @@ pub fn archive_vault(dir: &Path, name: &str) -> io::Result<()> {
     let target = dir.join(name);
     // Fails when it already exists: an older archive is never overwritten.
     fs::create_dir(&target)?;
-    for n in 1..=BACKUP_COUNT {
-        rename_if_exists(&backup_path(dir, n), &backup_path(&target, n))?;
+    let moved = (1..=BACKUP_COUNT)
+        .try_for_each(|n| rename_if_exists(&backup_path(dir, n), &backup_path(&target, n)))
+        .and_then(|()| fs::rename(vault_path(dir), vault_path(&target)));
+    if let Err(e) = moved {
+        // Best effort: the backups go back beside the vault. `remove_dir` only removes an
+        // empty folder, so nothing can be lost here.
+        for n in 1..=BACKUP_COUNT {
+            let _ = rename_if_exists(&backup_path(&target, n), &backup_path(dir, n));
+        }
+        let _ = fs::remove_dir(&target);
+        return Err(e);
     }
-    fs::rename(vault_path(dir), vault_path(&target))?;
     sync_dir(Some(&target));
     sync_dir(Some(dir));
     Ok(())
@@ -342,5 +350,17 @@ mod tests {
         assert!(archive_vault(dir.path(), "archive-1").is_err());
         assert_eq!(read_vault(dir.path()).unwrap(), b"two");
         assert_eq!(read_vault(&dir.path().join("archive-1")).unwrap(), b"one");
+    }
+
+    #[test]
+    fn failed_archive_puts_the_backups_back() {
+        let dir = tempfile::tempdir().unwrap();
+        write_vault(dir.path(), b"one").unwrap();
+        write_vault(dir.path(), b"two").unwrap();
+        fs::remove_file(vault_path(dir.path())).unwrap();
+        // No live vault: its move fails after the backups were moved.
+        assert!(archive_vault(dir.path(), "archive-1").is_err());
+        assert_eq!(fs::read(backup_path(dir.path(), 1)).unwrap(), b"one");
+        assert!(!dir.path().join("archive-1").exists());
     }
 }

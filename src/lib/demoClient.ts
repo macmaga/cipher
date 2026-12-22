@@ -277,10 +277,9 @@ export function createDemoClient(options: DemoOptions = {}): ApiClient {
     beginRecoveryKey: (current) =>
       call(() => {
         requireUnlocked();
-        if (!recoveryGrant) {
-          if (current === null) fail("wrong_password");
-          verify(current === masterPassword, "wrong_password");
-        }
+        if (current !== null) verify(current === masterPassword, "wrong_password");
+        else if (!recoveryGrant) fail("wrong_password");
+        recoveryGrant = false;
         pendingKey = demoKey();
         return pendingKey;
       }),
@@ -292,7 +291,6 @@ export function createDemoClient(options: DemoOptions = {}): ApiClient {
         }
         recoveryKey = pendingKey;
         pendingKey = null;
-        recoveryGrant = false;
       }),
     recoverVault: (key, next) =>
       call(() => {

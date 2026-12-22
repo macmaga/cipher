@@ -79,7 +79,8 @@ propre coffre. Propriétaire : Macmaga (francophone).
   `confirm_recovery_key` (8 derniers caractères retapés ⇒ active), `recover_vault` (clé + nouveau
   mot de passe, écran de verrouillage, ralentie comme le déverrouillage), `archive_vault` (coffre
   et `.bak` **déplacés** dans `archive-<ms>`, jamais supprimés). `begin_recovery_key(null)` n'est
-  accepté que juste après la définition du mot de passe maître, jusqu'au verrouillage.
+  accepté qu'une fois, juste après la définition du mot de passe maître ; un mot de passe fourni
+  est toujours vérifié. La clé n'est pas copiable (presse-papiers natif sans formats d'exclusion).
   Front : `RecoveryKeyPanel`, `ForgotPassword`, `RecoveryCard` (Réglages › Sécurité),
   `RecoveryBanner` (coffre sans clé). `tests/fixtures/vault-v1.bin` : coffre de **test**.
 - Bouton rouge : commande `close_main_window` (verrouille, vide le presse-papiers, puis quitte ou

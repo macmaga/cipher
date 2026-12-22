@@ -30,7 +30,8 @@
   width: 100%;
   box-sizing: border-box;
   align-self: center;
-  user-select: text;
+  /* The native copy would reach the clipboard history: the key is to be written down. */
+  user-select: none;
 }
 
 .warning {

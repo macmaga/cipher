@@ -44,7 +44,7 @@
   },
   "recoveryKey": {
     "title": "Votre clé de récupération",
-    "body": "Notez-la sur papier et gardez-la en lieu sûr. Elle ne sera plus jamais affichée.",
+    "body": "Notez-la sur papier et gardez-la en lieu sûr. Elle ne sera plus jamais affichée, et ne marchera qu’après la vérification de l’étape suivante.",
     "keyLabel": "Clé de récupération",
     "warning": "Avec cette clé et votre fichier de coffre, n’importe qui peut lire vos données. Ne la gardez pas à côté de l’ordinateur.",
     "written": "Je l’ai notée",

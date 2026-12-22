@@ -27,6 +27,9 @@ export function ForgotPassword({ onBack, onLocked, onDone }: ForgotPasswordProps
   const [available, setAvailable] = useState<boolean | null>(null);
   const [erasing, setErasing] = useState(false);
   const [newKey, setNewKey] = useState<string | null>(null);
+  // While Rust resets the password, leaving would lose the new key and the open session.
+  const [resetting, setResetting] = useState(false);
+  const wasReset = useRef(false);
 
   useEffect(() => {
     let alive = true;
@@ -44,7 +47,11 @@ export function ForgotPassword({ onBack, onLocked, onDone }: ForgotPasswordProps
   useEffect(() => {
     let alive = true;
     let unlisten: (() => void) | null = null;
-    client.onVaultLocked(onLocked).then(
+    // The event also comes when the vault was locked already: nothing to say then.
+    const onEvent = () => {
+      if (wasReset.current) onLocked();
+    };
+    client.onVaultLocked(onEvent).then(
       (fn) => {
         if (alive) unlisten = fn;
         else fn();
@@ -76,14 +83,21 @@ export function ForgotPassword({ onBack, onLocked, onDone }: ForgotPasswordProps
         ) : (
           <>
             <p className={onboarding.subtitle}>{t.forgot.subtitle}</p>
-            {available ? <ResetForm onNewKey={setNewKey} onDone={onDone} /> : null}
+            {available ? (
+              <ResetForm
+                onPending={setResetting}
+                onReset={() => (wasReset.current = true)}
+                onNewKey={setNewKey}
+                onDone={onDone}
+              />
+            ) : null}
           </>
         )}
         <div className={styles.links}>
-          <Button variant="plain" onClick={onBack}>
+          <Button variant="plain" disabled={resetting} onClick={onBack}>
             {t.forgot.back}
           </Button>
-          <Button variant="plain" onClick={() => setErasing(true)}>
+          <Button variant="plain" disabled={resetting} onClick={() => setErasing(true)}>
             {t.forgot.noKey}
           </Button>
         </div>
@@ -103,7 +117,17 @@ export function ForgotPassword({ onBack, onLocked, onDone }: ForgotPasswordProps
   );
 }
 
-function ResetForm({ onNewKey, onDone }: { onNewKey: (key: string) => void; onDone: () => void }) {
+function ResetForm({
+  onPending,
+  onReset,
+  onNewKey,
+  onDone,
+}: {
+  onPending: (pending: boolean) => void;
+  onReset: () => void;
+  onNewKey: (key: string) => void;
+  onDone: () => void;
+}) {
   const client = useClient();
   const [key, setKey] = useState("");
   const [next, setNext] = useState("");
@@ -122,14 +146,17 @@ function ResetForm({ onNewKey, onDone }: { onNewKey: (key: string) => void; onDo
     if (!valid || inFlight.current) return;
     inFlight.current = true;
     setPending(true);
+    onPending(true);
     setError(null);
     try {
       await client.recoverVault(key, next);
+      onReset();
     } catch (err) {
       // The key stays: one mistyped character should not mean typing 32 again.
       setError(errorMessage(err));
       inFlight.current = false;
       setPending(false);
+      onPending(false);
       return;
     } finally {
       setNext("");

@@ -87,7 +87,12 @@ export function Main() {
     if (status !== "unlocked" || settingsOpen) return;
     let alive = true;
     client.hasRecoveryKey().then(
-      (has) => alive && setKeyMissing(!has),
+      (has) => {
+        if (!alive) return;
+        setKeyMissing(!has);
+        // A key lost later (password change) must be reported again.
+        if (has) setKeyDismissed(false);
+      },
       () => alive && setKeyMissing(false),
     );
     return () => {
