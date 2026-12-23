@@ -12,6 +12,7 @@ import { AlertBanner } from "../components/ui/AlertBanner";
 import type { SettingsSectionId } from "../components/settings/sections";
 import { SettingsPanel } from "../components/settings/SettingsPanel";
 import { ToastProvider } from "../components/ui/Toast";
+import { BrowserRequestDialog } from "../components/vault/BrowserRequestDialog";
 import { EntrySheet, type EntrySheetMode } from "../components/vault/EntrySheet";
 import { OldBackupsBanner } from "../components/vault/OldBackupsBanner";
 import { RecoveryBanner } from "../components/vault/RecoveryBanner";
@@ -246,6 +247,7 @@ export function Main() {
             }}
           />
         ) : null}
+        {status === "unlocked" ? <BrowserRequestDialog /> : null}
       </ToastProvider>
     </div>
   );

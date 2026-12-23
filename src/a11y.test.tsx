@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import App from "./App";
 import { ClientProvider } from "./lib/ClientContext";
 import { startDemo } from "./lib/demoClient";
@@ -17,8 +17,11 @@ async function problems() {
   return violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html.slice(0, 120)).join(" ; ")}`);
 }
 
+let openedClient: Awaited<ReturnType<typeof startDemo>>;
+
 async function open(mode: "new" | "locked" | null) {
   const client = await startDemo(mode, "password-1", 0);
+  openedClient = client;
   render(
     <ClientProvider client={client}>
       <PreferencesProvider initial={DEFAULT_PREFERENCES}>
@@ -62,6 +65,26 @@ it("vault_and_its_sheets_are_accessible", async () => {
     await screen.findByRole("dialog");
     expect(await problems()).toEqual([]);
     await user.keyboard("{Escape}");
+  }
+});
+
+it("browser_settings_and_requests_are_accessible", async () => {
+  vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" });
+  try {
+    const user = await open(null);
+    await user.click(await screen.findByRole("button", { name: "Réglages" }));
+    await user.click(await screen.findByRole("button", { name: "Navigateurs" }));
+    await user.click(await screen.findByRole("switch"));
+    const link = await screen.findByRole("dialog", { name: "Relier Chrome ?" });
+    expect(await problems()).toEqual([]);
+    await user.click(within(link).getByRole("button", { name: "Relier" }));
+    await screen.findByRole("button", { name: "Retirer Chrome" });
+    expect(await problems()).toEqual([]);
+    await openedClient.setBrowserFill(true);
+    await screen.findByRole("dialog", { name: /sur cette page/ });
+    expect(await problems()).toEqual([]);
+  } finally {
+    vi.unstubAllGlobals();
   }
 });
 

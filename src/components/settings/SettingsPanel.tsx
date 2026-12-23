@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { t } from "../../i18n";
 import { Button } from "../ui/Button";
 import { useDialogFocus } from "../ui/useDialogFocus";
-import { SETTINGS_SECTIONS, type SettingsSectionId } from "./sections";
+import { settingsSections, type SettingsSectionId } from "./sections";
 import styles from "./SettingsPanel.module.css";
 
 interface SettingsPanelProps {
@@ -36,7 +36,8 @@ export function SettingsPanel({ open, onClose, initialSection = "general" }: Set
     contentRef.current?.scrollTo?.({ top: 0 });
   }, [section]);
 
-  const current = SETTINGS_SECTIONS.find((s) => s.id === section) ?? SETTINGS_SECTIONS[0];
+  const sections = settingsSections();
+  const current = sections.find((s) => s.id === section) ?? sections[0];
   const Current = current.Component;
   const rise = reduced ? { opacity: 0 } : { opacity: 0, y: 12 };
 
@@ -66,7 +67,7 @@ export function SettingsPanel({ open, onClose, initialSection = "general" }: Set
           </header>
           <div className={styles.body}>
             <nav className={styles.nav} aria-label={t.settings.sectionsLabel}>
-              {SETTINGS_SECTIONS.map((s) => (
+              {sections.map((s) => (
                 <button
                   key={s.id}
                   type="button"

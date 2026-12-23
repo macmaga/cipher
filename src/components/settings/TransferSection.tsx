@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { format, t } from "../../i18n";
 import type { CsvPreview, ImportResult } from "../../lib/api";
 import { useClient } from "../../lib/ClientContext";
-import { errorMessage } from "../../lib/errors";
 import { useVault } from "../../store/VaultStore";
 import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { TextField } from "../ui/TextField";
 import sectionStyles from "./Section.module.css";
 import styles from "./SecuritySection.module.css";
+import { useAction } from "./useAction";
 
 /** Rejected lines listed one by one, at most. */
 const SHOWN_LINES = 10;
@@ -25,28 +25,6 @@ export function TransferSection() {
       <PlainExportCard />
     </div>
   );
-}
-
-/** One action at a time, with its error. */
-function useAction() {
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const inFlight = useRef(false);
-  async function run(action: () => Promise<void>) {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setPending(true);
-    setError(null);
-    try {
-      await action();
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      inFlight.current = false;
-      setPending(false);
-    }
-  }
-  return { pending, error, run };
 }
 
 function Messages({ error, done }: { error: string | null; done: string | null }) {

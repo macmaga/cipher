@@ -1,0 +1,43 @@
+.message {
+  margin: 0 0 16px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.code {
+  margin: 0 0 18px;
+  font-size: 28px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.addresses {
+  margin: 0 0 18px;
+}
+
+.addresses dt {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.addresses dd {
+  margin: 2px 0 10px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.error {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--danger-text);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

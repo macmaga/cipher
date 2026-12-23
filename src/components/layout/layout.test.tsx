@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from "react";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ClientProvider } from "../../lib/ClientContext";
@@ -46,7 +46,8 @@ describe("Sidebar", () => {
   it("sidebar_shows_counts_and_tags", async () => {
     renderWith(await seededClient(), <Sidebar onOpenSettings={() => {}} />);
     const all = await screen.findByRole("button", { name: /Tous les éléments/ });
-    expect(all).toHaveTextContent("8");
+    // The entries load after the first render.
+    await waitFor(() => expect(all).toHaveTextContent("8"));
     expect(screen.getByRole("button", { name: /Favoris/ })).toHaveTextContent("2");
     expect(screen.getByRole("button", { name: /Identifiants/ })).toHaveTextContent("6");
     expect(screen.getByRole("button", { name: /Notes sécurisées/ })).toHaveTextContent("2");

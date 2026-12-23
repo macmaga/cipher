@@ -300,6 +300,18 @@
       "dawn": "Aube"
     }
   },
+  "browserRequest": {
+    "linkTitle": "Relier {name} ?",
+    "linkMessage": "Ce navigateur pourra vous proposer vos comptes et les remplir. Vérifiez qu’il affiche ce même code. Si vous n’avez rien demandé, refusez.",
+    "link": "Relier",
+    "siteTitle": "Utiliser « {title} » sur cette page ?",
+    "siteMessage": "Ce compte est enregistré pour une autre adresse du même site. Si vous reconnaissez la nouvelle adresse, elle remplacera l’ancienne dans Cipher.",
+    "from": "Adresse enregistrée",
+    "to": "Adresse de la page",
+    "replace": "Remplacer l’adresse",
+    "refuse": "Refuser",
+    "expired": "Cette demande n’est plus valable. Recommencez depuis le navigateur."
+  },
   "settings": {
     "title": "Réglages",
     "done": "Terminé",
@@ -310,6 +322,7 @@
       "security": "Sécurité",
       "appearance": "Apparence",
       "vault": "Coffre",
+      "browsers": "Navigateurs",
       "transfer": "Import et export",
       "shortcuts": "Raccourcis",
       "about": "À propos"
@@ -329,6 +342,25 @@
       "location": "Emplacement du coffre",
       "openFolder": "Ouvrir le dossier",
       "loadError": "Impossible de lire l’emplacement du coffre."
+    },
+    "browsers": {
+      "option": "Remplir dans le navigateur",
+      "optionHint": "Sur une page de connexion, l’extension Cipher propose vos comptes de ce site et remplit celui que vous choisissez. Cipher doit être ouvert et déverrouillé.",
+      "installTitle": "Installer l’extension",
+      "installSteps": [
+        "Dans le navigateur, ouvrez la page des extensions.",
+        "Activez le « Mode développeur ».",
+        "Choisissez « Charger l’extension non empaquetée », puis le dossier de l’extension.",
+        "Cliquez sur l’icône de Cipher dans le navigateur, puis sur « Relier à Cipher »."
+      ],
+      "openFolder": "Ouvrir le dossier de l’extension",
+      "linkedTitle": "Navigateurs reliés",
+      "none": "Aucun navigateur relié.",
+      "linkedAt": "Relié le {date}",
+      "remove": "Retirer",
+      "removeNamed": "Retirer {name}",
+      "removeTitle": "Retirer {name} ?",
+      "removeMessage": "Ce navigateur ne pourra plus demander vos comptes à Cipher, sauf si vous le reliez de nouveau."
     },
     "transfer": {
       "backupTitle": "Sauvegarde chiffrée",
