@@ -22,6 +22,7 @@ use crate::crypto::{
 };
 use crate::recovery::RecoveryKey;
 use crate::vault::VaultData;
+use serde::Serialize;
 use zeroize::Zeroizing;
 
 pub const MAGIC: &[u8; 4] = b"CPHR";
@@ -228,9 +229,14 @@ pub fn has_keys_of(bytes: &[u8], vault: &UnlockedVault) -> bool {
     parse(bytes).is_ok_and(|file| file.header == vault.header() && file.recovery == vault.recovery)
 }
 
-/// The readable JSON of the vault. Measured first, then written in one buffer of that size: a
-/// buffer that grows would leave unwiped copies behind.
+/// The readable JSON of the vault.
 fn to_json(data: &VaultData) -> Result<Zeroizing<Vec<u8>>, VaultError> {
+    sized_json(data).map_err(|_| VaultError::WrongPasswordOrCorrupted)
+}
+
+/// JSON holding secrets. Measured first, then written in one buffer of that size: a buffer that
+/// grows would leave unwiped copies behind.
+pub(crate) fn sized_json<T: Serialize>(value: &T) -> serde_json::Result<Zeroizing<Vec<u8>>> {
     struct Count(usize);
     impl std::io::Write for Count {
         fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
@@ -241,11 +247,10 @@ fn to_json(data: &VaultData) -> Result<Zeroizing<Vec<u8>>, VaultError> {
             Ok(())
         }
     }
-    let bad = |_| VaultError::WrongPasswordOrCorrupted;
     let mut size = Count(0);
-    serde_json::to_writer(&mut size, data).map_err(bad)?;
+    serde_json::to_writer(&mut size, value)?;
     let mut json = Zeroizing::new(Vec::with_capacity(size.0));
-    serde_json::to_writer(&mut *json, data).map_err(bad)?;
+    serde_json::to_writer(&mut *json, value)?;
     Ok(json)
 }
 
