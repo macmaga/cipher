@@ -1,6 +1,6 @@
 # Remplissage dans le navigateur (version 0.2.0)
 
-Date : 2026-12-23 · Statut : à valider par le propriétaire
+Date : 2026-12-23 · Statut : validé par le propriétaire le 2026-12-23
 
 ## But
 
@@ -117,21 +117,22 @@ exacte, permet toujours de voler son mot de passe après un clic.
 
 | Navigateur | Paquet | Ce qui est établi |
 |---|---|---|
-| Chrome | Chromium | Clé utilisateur du registre documentée |
-| Edge | Chromium | Lit la clé de Chrome ; accepte les extensions du Chrome Web Store |
+| Chrome | Chromium | **Essayé** (159) : la clé utilisateur suffit |
+| Edge | Chromium | **Essayé** (159) : lit la clé de Chrome ; accepte les extensions du Chrome Web Store |
 | Brave | Chromium | Utilise la clé de Chrome (code de KeePassXC) |
-| Opera, Opera GX | Chromium | Opera documente la clé de Chrome, mais seulement côté administrateur ; rien trouvé pour GX. **À essayer en premier** |
+| Opera GX | Chromium | **Essayé** (142) : lit la clé utilisateur de Chrome |
+| Opera | Chromium | Même famille que GX ; à essayer une fois installé |
 | Firefox | Firefox | Clé Mozilla. Une extension doit être signée par Mozilla pour rester installée |
 
 Installés sur l'ordinateur du propriétaire : Chrome, Edge et Opera GX. Brave, Opera et Firefox seront à
 installer pour les essais, par le propriétaire ou avec son accord.
 
-Si Opera ou GX ne lit pas la clé utilisateur, on revient vers le propriétaire avant de demander des droits
+Si Opera ne lit pas la clé utilisateur, on revient vers le propriétaire avant de demander des droits
 d'administrateur.
 
 ## Étapes
 
-1. **Essai Opera GX (puis Opera)** : extension et relais minimaux, sans coffre, jetés ensuite.
+1. **Essai Opera GX** : fait le 2026-12-23, réussi (extension et relais minimaux, sans coffre, jetés).
 2. **Cipher et relais** : demandes, liaison, Réglages › Navigateurs, tests d'abord.
 3. **Extension Chromium**, essayée dans les cinq navigateurs en mode développeur.
 4. **Firefox**.
