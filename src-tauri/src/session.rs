@@ -3,6 +3,8 @@
 //! The session owns the in-memory `UnlockedVault`. Time is injected (`Instant` arguments) so the
 //! throttle and the auto-lock are testable without sleeping.
 
+use crate::browser::protocol::Account;
+use crate::browser::site::{Origin, SiteMatch, match_site};
 use crate::crypto::KdfParams;
 use crate::dto::{
     CsvPreview, EntryDetail, EntryFieldsInput, EntryInput, EntrySummary, ImportResult,
@@ -114,6 +116,39 @@ enum PendingImport {
     Csv(Vec<Entry>),
 }
 
+/// Most accounts offered for one page, and longest text shown for each: an answer must stay small.
+const MAX_ACCOUNTS: usize = 30;
+const MAX_SHOWN: usize = 80;
+/// A question asked from the browser is forgotten after this long.
+const SITE_CHANGE_LIFETIME: Duration = Duration::from_secs(120);
+
+/// What a click on an account in the browser gives.
+#[derive(Debug)]
+pub enum Fill {
+    Credentials {
+        username: String,
+        password: SecretText,
+    },
+    /// Saved for another address of the same site: Cipher asks first.
+    NeedsConfirmation,
+}
+
+/// "Use this account on that address from now on?"
+#[derive(Clone, Debug)]
+pub struct SiteChange {
+    id: Uuid,
+    pub title: String,
+    pub from: String,
+    to: Origin,
+    since: Instant,
+}
+
+impl SiteChange {
+    pub fn to(&self) -> String {
+        self.to.to_url()
+    }
+}
+
 pub struct Session {
     dir: PathBuf,
     auto_lock_after: Duration,
@@ -133,6 +168,7 @@ pub struct Session {
     import_throttle: Throttle,
     /// The master password was just typed again: one readable export is allowed.
     export_grant: bool,
+    pending_site: Option<SiteChange>,
 }
 
 impl Session {
@@ -150,6 +186,7 @@ impl Session {
             pending_import: None,
             import_throttle: Throttle::default(),
             export_grant: false,
+            pending_site: None,
         }
     }
 
@@ -229,6 +266,7 @@ impl Session {
         self.export_grant = false;
         self.pending_recovery = None;
         self.recovery_grant = false;
+        self.pending_site = None;
     }
 
     pub fn touch(&mut self, now: Instant) {
@@ -261,7 +299,7 @@ impl Session {
     }
 
     /// Test mode: replaces the whole content of the open (test) vault.
-    #[cfg(feature = "admin-test")]
+    #[cfg(any(test, feature = "admin-test"))]
     pub fn replace_entries(&mut self, data: VaultData) -> Result<(), SessionError> {
         self.mutate(|vault| {
             *vault = data;
@@ -770,6 +808,112 @@ impl Session {
             EntryKind::Login { password, .. } => Ok(password.clone()),
             EntryKind::SecureNote { .. } => Err(SessionError::InvalidInput),
         }
+    }
+
+    /// The entries offered for a page: exact address first. No password, nothing from the trash.
+    pub fn accounts_for(&self, page: &Origin) -> Result<Vec<Account>, SessionError> {
+        let shown = |text: &str| text.chars().take(MAX_SHOWN).collect::<String>();
+        let mut found: Vec<(bool, String, Account)> = Vec::new();
+        for entry in &self.vault()?.data().entries {
+            let EntryKind::Login { url, username, .. } = &entry.kind else {
+                continue;
+            };
+            if entry.deleted_at.is_some() {
+                continue;
+            }
+            let Some(fit) = match_site(url, page) else {
+                continue;
+            };
+            let exact = fit == SiteMatch::Exact;
+            let account = Account {
+                id: entry.id,
+                title: shown(&entry.title),
+                username: shown(username),
+                url: shown(url),
+                exact,
+            };
+            found.push((!exact, entry.title.to_lowercase(), account));
+        }
+        found.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+        found.truncate(MAX_ACCOUNTS);
+        Ok(found.into_iter().map(|(_, _, account)| account).collect())
+    }
+
+    /// The user picked an entry on a page. The address is checked again here.
+    pub fn credentials_for(
+        &mut self,
+        id: Uuid,
+        page: &Origin,
+        now: Instant,
+    ) -> Result<Fill, SessionError> {
+        let entry = self.find(id)?;
+        if entry.deleted_at.is_some() {
+            return Err(SessionError::NotFound);
+        }
+        let EntryKind::Login {
+            url,
+            username,
+            password,
+            ..
+        } = &entry.kind
+        else {
+            return Err(SessionError::InvalidInput);
+        };
+        match match_site(url, page) {
+            None => return Err(SessionError::InvalidInput),
+            Some(SiteMatch::Exact) => {
+                let fill = Fill::Credentials {
+                    username: username.clone(),
+                    password: password.clone(),
+                };
+                self.touch(now);
+                return Ok(fill);
+            }
+            Some(SiteMatch::SameSite) => {}
+        }
+        self.pending_site = Some(SiteChange {
+            id,
+            title: entry.title.clone(),
+            from: url.clone(),
+            to: page.clone(),
+            since: now,
+        });
+        self.touch(now);
+        Ok(Fill::NeedsConfirmation)
+    }
+
+    /// The question waiting for an answer.
+    pub fn pending_site(&self, now: Instant) -> Option<&SiteChange> {
+        self.pending_site
+            .as_ref()
+            .filter(|ask| now.saturating_duration_since(ask.since) < SITE_CHANGE_LIFETIME)
+    }
+
+    pub fn answer_site_change(
+        &mut self,
+        accept: bool,
+        now: Instant,
+        wall_ms: i64,
+    ) -> Result<(), SessionError> {
+        let ask = self.pending_site(now).cloned();
+        self.pending_site = None;
+        let ask = ask.ok_or(SessionError::NotFound)?;
+        if !accept {
+            return Ok(());
+        }
+        self.mutate(|data| {
+            let entry = data
+                .entries
+                .iter_mut()
+                .find(|e| e.id == ask.id && e.deleted_at.is_none())
+                .ok_or(SessionError::NotFound)?;
+            match &mut entry.kind {
+                EntryKind::Login { url, .. } if *url == ask.from => *url = ask.to(),
+                _ => return Err(SessionError::NotFound),
+            }
+            entry.updated_at = wall_ms;
+            Ok(())
+        })
     }
 
     pub fn create_entry(
