@@ -24,7 +24,8 @@ propre coffre. Propriétaire : Macmaga (francophone).
   `?demo=big` ajoute 5 000 éléments (mesures de vitesse)
   (vérifier : `pnpm build` puis `grep -rl "(exemple)" dist/` ⇒ rien).
 - `pnpm admin` — **mode de test** (« Admin / Test ») : vraie app, coffre de test dans
-  `.admin-test/` (ignoré par git ; mot de passe et clé dans `identifiants.txt`). Voir plus bas.
+  `.admin-test/` (ignoré par git ; mot de passe et clé dans `identifiants.txt`). Voir plus bas. Construit aussi
+  le relais des navigateurs ; `pnpm tauri dev` ne le fait pas (`cargo build --bin cipher-bridge` avant).
 - `pnpm tauri build` — build de production
 - `pnpm test` — tests front (Vitest) ; `pnpm rust:test` — tests Rust
 - `pnpm lint` / `pnpm format` / `pnpm format:check` / `pnpm typecheck` — qualité front
@@ -123,6 +124,18 @@ propre coffre. Propriétaire : Macmaga (francophone).
   clair exige le mot de passe maître à chaque fois (`export_grant`, un seul usage). Limite : les
   petits tampons internes de la bibliothèque `csv` ne sont pas effacés. Front : `TransferSection`
   (Réglages › Import et export), `OpenBackup` (écran de bienvenue).
+- **Remplissage dans le navigateur** (`browser/`, Windows seulement, option éteinte par défaut ; version 0.2.0,
+  en cours) : l'extension parle au relais `cipher-bridge.exe` (`src/bin`, lancé par le navigateur), qui
+  transmet à Cipher par un canal nommé Windows réservé au compte de l'utilisateur (`channel`). Aucun port
+  réseau. `service` décide de tout ; `site` compare les adresses (seule l'adresse exacte est remplie, une
+  autre adresse du même site demande un oui dans Cipher) ; `links` garde les navigateurs reliés
+  (`browsers.json` : empreinte du jeton, jamais le jeton), déplacé avec l'archive du coffre ; `protocol` :
+  messages de 64 Kio au plus, champs inconnus refusés. `switch` : canal et inscription (`registration` :
+  deux clés HKCU et deux fichiers) n'existent que si l'option est allumée. Une réponse porte la clé de la
+  question affichée. Identifiants de l'extension : `extension/ids.json` (version finale et mode de test
+  différents). Front : `BrowsersSection`, `BrowserRequestDialog`. Commandes : `browser_status`,
+  `set_browser_fill`, `unlink_browser`, `browser_request`, `answer_browser_request`,
+  `open_extension_folder` ; événement `browser-request` (sans contenu).
 - **Fenêtre** (`window.rs`) : remplissage automatique du moteur web désactivé, navigation limitée aux
   pages de Cipher (`is_own_page`), aucune nouvelle fenêtre.
 - **Permissions** : jamais de `:default` dans `capabilities/default.json` ; `src/capabilities.test.ts`
@@ -302,4 +315,5 @@ tronqué/vide/version inconnue = erreur propre.
 - Récupération du coffre (clé, puis email) : [docs/superpowers/specs/2026-12-22-recuperation-coffre-design.md](docs/superpowers/specs/2026-12-22-recuperation-coffre-design.md)
 - Sécurité : [docs/SECURITY.md](docs/SECURITY.md) (à tenir à jour), audit : [docs/audit-2026-12-22.md](docs/audit-2026-12-22.md).
   GitHub Actions : actions fixées par empreinte ; `audit.yml` lance `pnpm audit` et `cargo audit`.
+- Remplissage dans le navigateur : [docs/superpowers/specs/2026-12-23-remplissage-navigateur-design.md](docs/superpowers/specs/2026-12-23-remplissage-navigateur-design.md)
 - Plans : [docs/superpowers/plans/](docs/superpowers/plans/)
