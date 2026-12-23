@@ -5,7 +5,7 @@ import tseslint from "typescript-eslint";
 import prettier from "eslint-config-prettier";
 
 export default tseslint.config(
-  { ignores: ["dist", "src-tauri", "coverage", ".claude", ".superpowers"] },
+  { ignores: ["dist", "extension/dist", "src-tauri", "coverage", ".claude", ".superpowers"] },
   js.configs.recommended,
   tseslint.configs.recommendedTypeChecked,
   reactHooks.configs.flat.recommended,
@@ -13,13 +13,20 @@ export default tseslint.config(
     languageOptions: {
       globals: { ...globals.browser },
       parserOptions: {
-        projectService: { allowDefaultProject: ["eslint.config.js", "scripts/*.mjs"] },
+        projectService: {
+          allowDefaultProject: [
+            "eslint.config.js",
+            "scripts/*.mjs",
+            "extension/*.mjs",
+            "extension/test-pages/*.mjs",
+          ],
+        },
         tsconfigRootDir: import.meta.dirname,
       },
     },
   },
   {
-    files: ["eslint.config.js", "scripts/*.mjs"],
+    files: ["eslint.config.js", "scripts/*.mjs", "extension/*.mjs", "extension/test-pages/*.mjs"],
     extends: [tseslint.configs.disableTypeChecked],
   },
   prettier,

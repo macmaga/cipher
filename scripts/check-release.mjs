@@ -1,4 +1,5 @@
-// Fails when anything from the test mode or the demo reaches a release.
+// Fails when anything from the test mode or the demo reaches a release, or when the extension could
+// use the network.
 //   node scripts/check-release.mjs                   scans dist/ (run by `pnpm build`)
 //   node scripts/check-release.mjs path/to/cipher    scans built programs too
 import { readdirSync, readFileSync } from "node:fs";
@@ -18,6 +19,7 @@ const MARKERS = [
   ["admin_mail_down", "src/admin/adminApi.ts"],
   ["admin_age_outage", "src/admin/adminApi.ts"],
   ["cipher.test", "src-tauri/src/admin_test/fake_mail.rs"],
+  ["ajidiandfokmpljfdikancmpaehjnmpi", "extension/ids.json"],
   ["Admin / Test", "src/admin/strings.ts"],
   ["identifiants.txt", "src-tauri/src/admin_test.rs"],
   [".admin-test", "src-tauri/src/admin_test.rs"],
@@ -50,12 +52,21 @@ for (const [where, found] of Object.entries(versions)) {
   if (found !== version) problems.push(`version ${found} in ${where}, ${version} in package.json`);
 }
 
-const files = [...walk("dist"), ...process.argv.slice(2)];
+const EXTENSION = "extension/dist/chromium";
+const files = [...walk("dist"), ...walk(EXTENSION), ...process.argv.slice(2)];
 for (const file of files) {
   const content = readFileSync(file);
   for (const [text] of MARKERS) {
     if (content.includes(text)) problems.push(`"${text}" found in ${file}`);
   }
+}
+
+// The extension only talks to Cipher, and runs no text as code.
+const FORBIDDEN =
+  /\bfetch\s*\(|XMLHttpRequest|WebSocket|WebTransport|EventSource|RTCPeerConnection|sendBeacon|importScripts|\beval\s*\(|new Function|innerHTML|new Image|["'`(]https?:\/\/\w/;
+for (const file of walk(EXTENSION).filter((name) => /\.(js|html|css)$/.test(name))) {
+  const found = FORBIDDEN.exec(readFileSync(file, "utf8"));
+  if (found) problems.push(`"${found[0]}" found in ${file}`);
 }
 
 if (problems.length > 0) {

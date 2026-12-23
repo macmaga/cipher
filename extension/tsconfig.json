@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["chrome", "vitest/globals", "node"]
+  },
+  "include": ["src", "test", "test-pages", "manifest.ts"],
+  "references": []
+}
