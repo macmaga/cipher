@@ -8,7 +8,7 @@
     "build": "tsc && vite build && node scripts/check-release.mjs",
     "preview": "vite preview",
     "tauri": "tauri",
-    "admin": "tauri dev --config src-tauri/tauri.admin-test.conf.json",
+    "admin": "cargo build --manifest-path src-tauri/Cargo.toml --bin cipher-bridge --features admin-test && tauri dev --config src-tauri/tauri.admin-test.conf.json",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

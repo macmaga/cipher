@@ -253,6 +253,8 @@ pub fn archive_vault(dir: &Path, name: &str) -> io::Result<()> {
             rename_if_exists(&staged_backup_path(dir, n), &staged_backup_path(&target, n))
         })
         .and_then(|()| rename_if_exists(&dir.join(EMAIL_FILE), &target.join(EMAIL_FILE)))
+        // The next vault must not be open to browsers linked to this one.
+        .and_then(|()| rename_if_exists(&dir.join(BROWSERS_FILE), &target.join(BROWSERS_FILE)))
         .and_then(|()| fs::rename(vault_path(dir), vault_path(&target)));
     if let Err(e) = moved {
         // Best effort: the backups go back beside the vault. `remove_dir` only removes an
@@ -262,6 +264,7 @@ pub fn archive_vault(dir: &Path, name: &str) -> io::Result<()> {
             let _ = rename_if_exists(&staged_backup_path(&target, n), &staged_backup_path(dir, n));
         }
         let _ = rename_if_exists(&target.join(EMAIL_FILE), &dir.join(EMAIL_FILE));
+        let _ = rename_if_exists(&target.join(BROWSERS_FILE), &dir.join(BROWSERS_FILE));
         let _ = fs::remove_dir(&target);
         return Err(e);
     }
@@ -457,9 +460,11 @@ mod tests {
         for b in [b"one", b"two", b"six"] {
             write_vault(dir.path(), b).unwrap();
         }
+        fs::write(dir.path().join(BROWSERS_FILE), "[]").unwrap();
         archive_vault(dir.path(), "archive-1").unwrap();
         assert!(!vault_exists(dir.path()) && !any_backup_exists(dir.path()));
         let old = dir.path().join("archive-1");
+        assert!(!dir.path().join(BROWSERS_FILE).exists() && old.join(BROWSERS_FILE).exists());
         assert_eq!(read_vault(&old).unwrap(), b"six");
         assert_eq!(fs::read(backup_path(&old, 1)).unwrap(), b"two");
         assert_eq!(fs::read(backup_path(&old, 2)).unwrap(), b"one");

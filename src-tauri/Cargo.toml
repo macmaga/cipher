@@ -66,7 +66,7 @@ tauri-plugin-single-instance = "2"
 
 # Already used by tauri: one message to keep the blur of an inactive window.
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Security_Authorization", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Security_Authorization", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
 # Local channel with the browser relay (named pipes); already used by tauri.
 tokio = { version = "1", features = ["io-util", "net", "rt", "time"] }
 

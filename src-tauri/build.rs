@@ -54,6 +54,12 @@ const COMMANDS: &[&str] = &[
     "open_import_folder",
     "export_backup",
     "export_csv",
+    "browser_status",
+    "set_browser_fill",
+    "unlink_browser",
+    "browser_request",
+    "answer_browser_request",
+    "open_extension_folder",
 ];
 
 /// Commands of the `admin-test` feature only (development builds).

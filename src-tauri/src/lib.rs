@@ -117,6 +117,12 @@ pub fn run() {
             import_export::open_import_folder,
             import_export::export_backup,
             import_export::export_csv,
+            browser::commands::browser_status,
+            browser::commands::set_browser_fill,
+            browser::commands::unlink_browser,
+            browser::commands::browser_request,
+            browser::commands::answer_browser_request,
+            browser::commands::open_extension_folder,
             #[cfg(feature = "admin-test")]
             admin_test::admin_reset,
             #[cfg(feature = "admin-test")]
@@ -161,6 +167,8 @@ pub fn run() {
             let session = Arc::new(Mutex::new(session));
             app.manage(SessionState(Arc::clone(&session)));
             app.manage(import_export::ImportFolder::default());
+            let fill = prefs.browser_fill.unwrap_or(false);
+            browser::commands::start(app.handle(), Arc::clone(&session), fill)?;
             // The real clipboard is only opened on the first copy.
             let clip = ClipboardState::new();
             clipboard::spawn_clearer(Arc::clone(&clip.0));

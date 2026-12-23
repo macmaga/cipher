@@ -70,7 +70,8 @@ export type ApiErrorCode =
   | "invalid_file"
   | "open_failed"
   | "export_failed"
-  | "export_in_vault_folder";
+  | "export_in_vault_folder"
+  | "browser_fill_failed";
 
 export interface ApiError {
   code: ApiErrorCode;
@@ -268,6 +269,38 @@ export type CloseOutcome = "quit" | "hidden" | "shown";
 
 /** Red button: Rust locks the vault, clears our clipboard copy, then quits or hides the window. */
 export const closeMainWindow = () => invoke<CloseOutcome>("close_main_window");
+
+export interface LinkedBrowser {
+  id: string;
+  name: string;
+  linkedAt: number;
+}
+
+export interface BrowserStatus {
+  /** Filling passwords in the browser is on, and works. */
+  enabled: boolean;
+  browsers: LinkedBrowser[];
+}
+
+/** A question asked from a browser. `key` goes back with the answer. */
+export type BrowserRequest =
+  | { kind: "link"; key: string; name: string; code: string }
+  | { kind: "site"; key: string; title: string; from: string; to: string };
+
+export const browserStatus = () => invoke<BrowserStatus>("browser_status");
+export const setBrowserFill = (enabled: boolean) =>
+  invoke<BrowserStatus>("set_browser_fill", { enabled });
+export const unlinkBrowser = (id: string) => invoke<BrowserStatus>("unlink_browser", { id });
+/** The question to show now; null while the vault is locked. */
+export const browserRequest = () => invoke<BrowserRequest | null>("browser_request");
+export const answerBrowserRequest = (key: string, accept: boolean) =>
+  invoke<void>("answer_browser_request", { key, accept });
+export const openExtensionFolder = () => invoke<void>("open_extension_folder");
+
+/** A question arrived or was answered: ask for the current one, and for the linked browsers. */
+export function onBrowserRequest(cb: () => void): Promise<() => void> {
+  return listen("browser-request", () => cb());
+}
 
 export function onVaultLocked(cb: () => void): Promise<() => void> {
   return listen("vault-locked", () => cb());

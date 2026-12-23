@@ -17,7 +17,7 @@ use crate::storage;
 use crate::transfer;
 use crate::vault::{Entry, EntryKind, SecretText, VaultData};
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -136,6 +136,8 @@ pub enum Fill {
 /// "Use this account on that address from now on?"
 #[derive(Clone, Debug)]
 pub struct SiteChange {
+    /// Tells this question from the next one.
+    pub key: Uuid,
     id: Uuid,
     pub title: String,
     pub from: String,
@@ -200,6 +202,11 @@ impl Session {
         } else {
             VaultStatus::NoVault
         }
+    }
+
+    /// Cipher's data folder.
+    pub fn dir(&self) -> &Path {
+        &self.dir
     }
 
     pub fn is_unlocked(&self) -> bool {
@@ -281,11 +288,6 @@ impl Session {
     pub fn should_auto_lock(&self, now: Instant) -> bool {
         self.vault.is_some()
             && now.saturating_duration_since(self.last_activity) >= self.auto_lock_after
-    }
-
-    #[cfg(feature = "admin-test")]
-    pub fn dir(&self) -> &std::path::Path {
-        &self.dir
     }
 
     /// Test mode: as if the last activity were one auto-lock delay ago.
@@ -872,6 +874,7 @@ impl Session {
             Some(SiteMatch::SameSite) => {}
         }
         self.pending_site = Some(SiteChange {
+            key: Uuid::new_v4(),
             id,
             title: entry.title.clone(),
             from: url.clone(),

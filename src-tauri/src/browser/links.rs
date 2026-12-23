@@ -283,8 +283,8 @@ fn from_hex(text: &str) -> Option<Zeroizing<[u8; 32]>> {
     }
     let digit = |c: u8| (c as char).to_digit(16).map(|d| d as u8);
     let mut out = Zeroizing::new([0u8; 32]);
-    for (byte, pair) in out.iter_mut().zip(text.chunks_exact(2)) {
-        *byte = digit(pair[0])? << 4 | digit(pair[1])?;
+    for (byte, [high, low]) in out.iter_mut().zip(text.as_chunks().0) {
+        *byte = digit(*high)? << 4 | digit(*low)?;
     }
     Some(out)
 }

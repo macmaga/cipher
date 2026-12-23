@@ -84,6 +84,12 @@ pub fn run_for_browser() -> io::Result<()> {
     Err(io::ErrorKind::Unsupported.into())
 }
 
+/// The relay installed beside this Cipher.
+pub fn program() -> io::Result<std::path::PathBuf> {
+    let name = format!("cipher-bridge{}", std::env::consts::EXE_SUFFIX);
+    Ok(std::env::current_exe()?.with_file_name(name))
+}
+
 /// Starts the Cipher installed beside the relay. Already running, it only shows its window.
 #[cfg(windows)]
 fn open_cipher() -> io::Result<()> {

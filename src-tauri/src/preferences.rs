@@ -113,6 +113,9 @@ pub struct Preferences {
     /// Delay before a copied secret is cleared from the clipboard. `None` or 0 means the default.
     #[serde(default, deserialize_with = "lenient")]
     pub clipboard_clear_seconds: Option<u32>,
+    /// Fill passwords in the browser. Changed by `set_browser_fill` only.
+    #[serde(default, deserialize_with = "lenient")]
+    pub browser_fill: Option<bool>,
 }
 
 /// Auto-lock delay used when the preference is missing or 0.
@@ -291,6 +294,14 @@ pub fn set_window_style_file(path: &Path, style: WindowStyle) -> std::io::Result
     save(path, &prefs)
 }
 
+/// Persists the browser option, under the same lock as `update_file`.
+pub fn set_browser_fill_file(path: &Path, enabled: bool) -> std::io::Result<()> {
+    let _guard = lock_prefs();
+    let mut prefs = load(path);
+    prefs.browser_fill = Some(enabled);
+    save(path, &prefs)
+}
+
 /// Unknown or malformed values become `None` instead of failing the whole file.
 fn lenient<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where
@@ -341,6 +352,17 @@ pub fn preferences_path(app: &AppHandle) -> PathBuf {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn browser_fill_is_off_until_chosen_and_changes_nothing_else() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("preferences.json");
+        fs::write(&path, r#"{"accent":"green","browser_fill":"yes"}"#).unwrap();
+        assert_eq!(load(&path).browser_fill, None);
+        set_browser_fill_file(&path, true).unwrap();
+        assert_eq!(load(&path).browser_fill, Some(true));
+        assert_eq!(load(&path).accent, Some(Accent::Green));
+    }
 
     #[test]
     fn load_returns_defaults_when_file_missing() {

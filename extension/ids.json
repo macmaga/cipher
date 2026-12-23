@@ -1,0 +1,12 @@
+{
+  "release": {
+    "chromium": "kbibfmipijonikhpimepgodglgcahdob",
+    "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuQH+PIIoCjEFcIy6c/Xw0oFlegOiVrEWSwuVPdtAsCNyVWfbxIZ38C9GcDV8ZnS5jFfzgaOApAWUOZrxur4wz4Uf8Q3MT85JNQDBjkPpP6+rdq+xNFurQm57U4kfQhvjGu4YVyx8DRKtyXKs577J7qdz/k+MdP7BVDlSb6MRLS4cRPPg4SlwT7O94kuF7y9R/UBfhnILO7xSqaG6qXyg6VZOJoTGTPnfE4bPNMtYY3fizm/dnSm0e3WXCCHjYvhfLoIYmgg0qcj+dR5O19Sczr5qFWjPK8DUGLr3Pnri5R4AQmRtGdVatMyoDgY2vC59Yg4ekoYkbHSMMxFisNuB0wIDAQAB",
+    "firefox": "cipher@macmaga"
+  },
+  "test": {
+    "chromium": "ajidiandfokmpljfdikancmpaehjnmpi",
+    "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvsdYOlr4k9p+RphCfiVfo1kCjTyptdpJl1PmAtVQmVUO8kL2+NQhw1rbkCeo7oBwbHyF4cGCZyjJQxkslL3ZzRAm/8EKiB30YS9ZWkl/qhVQ9k7T/P35YMes9onopsyIWj1wU/43iMj/a7UT65D7+6OS+SGc2kCIfcR5GCWuK4/OEUixUnY0vK4U6/YEt9PO7Pen3Q0vMCXN6WmvBr0yLXDBcnMpeRIvSniKc/QsYY3+hXenLqZzqCEBaGWrSi6CTWkGC0UcMWwbhlba4Xr07gtSuFMx63JNJkK+LgYRnjigTxc8LIW6cPlgYrwmTYrk5V1PUwzWt1GgNG795KqOdQIDAQAB",
+    "firefox": "cipher-test@macmaga"
+  }
+}

@@ -253,6 +253,8 @@ pub enum SessionError {
     ExportFailed,
     #[error("Choisissez un autre dossier que celui du coffre")]
     ExportInVaultFolder,
+    #[error("Impossible de modifier le remplissage dans le navigateur")]
+    BrowserFillFailed,
 }
 
 impl SessionError {
@@ -278,6 +280,7 @@ impl SessionError {
             Self::OpenFailed => "open_failed",
             Self::ExportFailed => "export_failed",
             Self::ExportInVaultFolder => "export_in_vault_folder",
+            Self::BrowserFillFailed => "browser_fill_failed",
         }
     }
 }

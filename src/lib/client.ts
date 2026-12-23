@@ -49,6 +49,13 @@ export interface ApiClient {
   vaultLocation: typeof api.vaultLocation;
   openVaultFolder: typeof api.openVaultFolder;
   openSourcePage: typeof api.openSourcePage;
+  browserStatus: typeof api.browserStatus;
+  setBrowserFill: typeof api.setBrowserFill;
+  unlinkBrowser: typeof api.unlinkBrowser;
+  browserRequest: typeof api.browserRequest;
+  answerBrowserRequest: typeof api.answerBrowserRequest;
+  openExtensionFolder: typeof api.openExtensionFolder;
+  onBrowserRequest: typeof api.onBrowserRequest;
   onVaultLocked: typeof api.onVaultLocked;
   closeMainWindow: typeof api.closeMainWindow;
 }
@@ -101,6 +108,13 @@ export const realClient: ApiClient = {
   vaultLocation: api.vaultLocation,
   openVaultFolder: api.openVaultFolder,
   openSourcePage: api.openSourcePage,
+  browserStatus: api.browserStatus,
+  setBrowserFill: api.setBrowserFill,
+  unlinkBrowser: api.unlinkBrowser,
+  browserRequest: api.browserRequest,
+  answerBrowserRequest: api.answerBrowserRequest,
+  openExtensionFolder: api.openExtensionFolder,
+  onBrowserRequest: api.onBrowserRequest,
   onVaultLocked: api.onVaultLocked,
   closeMainWindow: api.closeMainWindow,
 };

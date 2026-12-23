@@ -27,6 +27,37 @@ async function unlocked(clock = { t: 1000 }) {
 }
 
 describe("demoClient", () => {
+  it("demo_browser_requests", async () => {
+    const c = await unlocked();
+    await c.createEntry(login("A"));
+    const heard = vi.fn();
+    const stop = await c.onBrowserRequest(heard);
+    // Turned on: a browser asks to be linked. Never while locked.
+    expect((await c.setBrowserFill(true)).browsers).toEqual([]);
+    expect(heard).toHaveBeenCalledTimes(1);
+    await c.lockVault();
+    expect(await c.browserRequest()).toBeNull();
+    expect((await code(c.answerBrowserRequest("x", true))).code).toBe("locked");
+    await c.unlockVault("password-1");
+    const link = await c.browserRequest();
+    expect(link).toMatchObject({ kind: "link", name: "Chrome" });
+    expect((await code(c.answerBrowserRequest("other", true))).code).toBe("not_found");
+    await c.answerBrowserRequest(link!.key, true);
+    const { browsers } = await c.browserStatus();
+    expect(browsers).toHaveLength(1);
+    // Turned on again: it asks for a change of address.
+    await c.setBrowserFill(true);
+    const site = await c.browserRequest();
+    expect(site).toMatchObject({ kind: "site", title: "A", from: "https://a.example" });
+    await c.answerBrowserRequest(site!.key, true);
+    expect((await c.listEntries())[0].url).toBe("https://connexion.a.example");
+    expect((await c.unlinkBrowser(browsers[0].id)).browsers).toEqual([]);
+    await c.setBrowserFill(true);
+    expect((await c.setBrowserFill(false)).enabled).toBe(false);
+    expect(await c.browserRequest()).toBeNull();
+    stop();
+  });
+
   it("demo_enforces_min_length", async () => {
     const c = createDemoClient({ delayMs: 0 });
     expect(await c.vaultStatus()).toBe("no_vault");

@@ -5,6 +5,8 @@ import { isHttpUrl } from "./url";
 import type {
   ApiError,
   ApiErrorCode,
+  BrowserRequest,
+  BrowserStatus,
   EntryDetail,
   EntryInput,
   EntrySummary,
@@ -46,6 +48,7 @@ const MESSAGES: Record<string, string> = {
   open_failed: "L’ouverture a échoué. Vérifiez votre navigateur par défaut.",
   export_failed: "Impossible d’écrire le fichier",
   export_in_vault_folder: "Choisissez un autre dossier que celui du coffre",
+  browser_fill_failed: "Impossible de modifier le remplissage dans le navigateur",
 };
 
 const LOWER = "abcdefghijklmnopqrstuvwxyz";
@@ -153,6 +156,9 @@ export function createDemoClient(options: DemoOptions = {}): ApiClient {
   let nextId = 1;
   const entries = new Map<string, Stored>();
   const listeners = new Set<() => void>();
+  let browserStatus: BrowserStatus = { enabled: false, browsers: [] };
+  let browserRequest: BrowserRequest | null = null;
+  const requestListeners = new Set<() => void>();
   let preferences: Preferences = {
     theme: "system",
     accent: "blue",
@@ -262,6 +268,30 @@ export function createDemoClient(options: DemoOptions = {}): ApiClient {
     recoveryGrant = false;
     chosen = null;
     listeners.forEach((cb) => cb());
+  }
+
+  /** There is no real browser here: turning the option on plays the question it would ask. */
+  function playBrowserRequest() {
+    if (browserStatus.browsers.length === 0) {
+      browserRequest = {
+        kind: "link",
+        key: `demo-${nextId++}`,
+        name: "Chrome",
+        code: "471093",
+      };
+    } else {
+      const { summary } =
+        [...entries.values()].find((e) => e.summary.url?.startsWith("https://")) ?? {};
+      if (!summary?.url) return;
+      browserRequest = {
+        kind: "site",
+        key: `demo-${nextId++}`,
+        title: summary.title,
+        from: summary.url,
+        to: `https://connexion.${new URL(summary.url).host.replace(/^www\./, "")}`,
+      };
+    }
+    requestListeners.forEach((cb) => cb());
   }
 
   return {
@@ -581,6 +611,44 @@ export function createDemoClient(options: DemoOptions = {}): ApiClient {
         lock();
         return "shown" as const;
       }),
+    browserStatus: () => call(() => structuredClone(browserStatus)),
+    setBrowserFill: (enabled) =>
+      call(() => {
+        browserStatus = { ...browserStatus, enabled };
+        browserRequest = null;
+        if (enabled) playBrowserRequest();
+        return structuredClone(browserStatus);
+      }),
+    unlinkBrowser: (id) =>
+      call(() => {
+        const browsers = browserStatus.browsers.filter((b) => b.id !== id);
+        if (browsers.length === browserStatus.browsers.length) fail("not_found");
+        browserStatus = { ...browserStatus, browsers };
+        return structuredClone(browserStatus);
+      }),
+    browserRequest: () => call(() => (status === "unlocked" ? browserRequest : null)),
+    answerBrowserRequest: (key, accept) =>
+      call(() => {
+        requireUnlocked();
+        const asked = browserRequest;
+        if (asked?.key !== key) fail("not_found");
+        browserRequest = null;
+        if (accept && asked.kind === "link") {
+          const linked = { id: `demo-${nextId++}`, name: asked.name, linkedAt: now() };
+          browserStatus = { ...browserStatus, browsers: [...browserStatus.browsers, linked] };
+        } else if (accept && asked.kind === "site") {
+          const entry = [...entries.values()].find((e) => e.summary.title === asked.title);
+          if (entry) entry.summary = { ...entry.summary, url: asked.to, updatedAt: now() };
+        }
+        requestListeners.forEach((cb) => cb());
+      }),
+    openExtensionFolder: () => call(() => undefined),
+    onBrowserRequest: (cb) => {
+      requestListeners.add(cb);
+      return Promise.resolve(() => {
+        requestListeners.delete(cb);
+      });
+    },
     onVaultLocked: (cb) => {
       listeners.add(cb);
       return Promise.resolve(() => {

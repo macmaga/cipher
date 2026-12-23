@@ -64,6 +64,12 @@
     "allow-cancel-import",
     "allow-open-import-folder",
     "allow-export-backup",
-    "allow-export-csv"
+    "allow-export-csv",
+    "allow-browser-status",
+    "allow-set-browser-fill",
+    "allow-unlink-browser",
+    "allow-browser-request",
+    "allow-answer-browser-request",
+    "allow-open-extension-folder"
   ]
 }

@@ -6,6 +6,7 @@ use super::site::Origin;
 use crate::commands::acquire;
 use crate::dto::SessionError;
 use crate::session::{Fill, Session};
+use serde::Serialize;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 use uuid::Uuid;
@@ -13,6 +14,25 @@ use uuid::Uuid;
 /// Tells the user that a browser waits for an answer in Cipher.
 pub trait Notifier: Send + Sync {
     fn browser_request(&self);
+}
+
+/// A question for the user, shown in Cipher.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum BrowserRequest {
+    /// "Link this browser?" The extension shows the same code.
+    Link {
+        key: String,
+        name: String,
+        code: String,
+    },
+    /// "Use this account on that address from now on?"
+    Site {
+        key: String,
+        title: String,
+        from: String,
+        to: String,
+    },
 }
 
 pub struct Service {
@@ -103,7 +123,51 @@ impl Service {
         self.links().closed(conn);
     }
 
-    /// The linked browsers. Never taken while the session is held, nor the other way round.
+    /// What Cipher must ask the user now. Nothing while the vault is locked.
+    pub fn request(&self, session: &Session, now: Instant) -> Option<BrowserRequest> {
+        if !session.is_unlocked() {
+            return None;
+        }
+        if let Some(link) = self.links().pending(now) {
+            return Some(BrowserRequest::Link {
+                key: link.code.clone(),
+                name: link.name,
+                code: link.code,
+            });
+        }
+        session.pending_site(now).map(|ask| BrowserRequest::Site {
+            key: ask.key.to_string(),
+            title: ask.title.clone(),
+            from: ask.from.clone(),
+            to: ask.to(),
+        })
+    }
+
+    /// The user's answer to the request `key`; another one shown since then is left alone.
+    pub fn answer(
+        &self,
+        session: &mut Session,
+        key: &str,
+        accept: bool,
+        now: Instant,
+        wall_ms: i64,
+    ) -> Result<(), SessionError> {
+        if !session.is_unlocked() {
+            return Err(SessionError::Locked);
+        }
+        let mut links = self.links();
+        if links.pending(now).is_some_and(|link| link.code == key) {
+            return links.answer(accept, now, wall_ms);
+        }
+        drop(links);
+        let shown = session.pending_site(now).map(|ask| ask.key.to_string());
+        if shown.as_deref() != Some(key) {
+            return Err(SessionError::NotFound);
+        }
+        session.answer_site_change(accept, now, wall_ms)
+    }
+
+    /// The linked browsers. `handle` never holds them and the session together.
     pub fn links(&self) -> MutexGuard<'_, Links> {
         self.links.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -463,6 +527,56 @@ mod tests {
                 code: Refusal::TooMany
             }
         );
+    }
+
+    #[test]
+    fn link_can_only_be_accepted_when_unlocked() {
+        let b = bench();
+        let link = Request::Link {
+            browser: "Edge".into(),
+        };
+        let Response::LinkCode { code } = b.service.handle(CONN, link, b.now) else {
+            panic!()
+        };
+        let mut s = b.session();
+        s.lock();
+        assert_eq!(b.service.request(&s, b.now), None);
+        assert!(matches!(
+            b.service.answer(&mut s, &code, true, b.now, 2),
+            Err(SessionError::Locked)
+        ));
+        s.unlock(&SecretText::new("correct horse"), b.now).unwrap();
+        let expected = BrowserRequest::Link {
+            key: code.clone(),
+            name: "Edge".into(),
+            code: code.clone(),
+        };
+        assert_eq!(b.service.request(&s, b.now), Some(expected));
+        b.service.answer(&mut s, &code, true, b.now, 2).unwrap();
+        assert_eq!(b.service.request(&s, b.now), None);
+        assert_eq!(b.service.links().list().len(), 2);
+    }
+
+    #[test]
+    fn answer_only_counts_for_the_question_shown() {
+        let b = bench();
+        let id = b.add("A", "google.com");
+        b.fill(id, "https://accounts.google.com");
+        let mut s = b.session();
+        let Some(BrowserRequest::Site { key: old, .. }) = b.service.request(&s, b.now) else {
+            panic!()
+        };
+        drop(s);
+        b.fill(id, "https://mail.google.com");
+        s = b.session();
+        assert!(b.service.answer(&mut s, &old, true, b.now, 9).is_err());
+        let Some(BrowserRequest::Site { key, to, .. }) = b.service.request(&s, b.now) else {
+            panic!()
+        };
+        assert_eq!(to, "https://mail.google.com");
+        b.service.answer(&mut s, &key, true, b.now, 9).unwrap();
+        let url = s.get_entry(id).unwrap().summary.url;
+        assert_eq!(url.as_deref(), Some("https://mail.google.com"));
     }
 
     #[test]

@@ -423,9 +423,16 @@ pub async fn recover_vault(
 
 /// The front asks for a double confirmation first. Files are moved aside, not deleted.
 #[tauri::command]
-pub async fn archive_vault(state: State<'_, SessionState>) -> Result<(), SessionError> {
-    call(&state.0, Activity::Passive, |s| {
-        s.archive_vault(now_millis())
+pub async fn archive_vault(
+    state: State<'_, SessionState>,
+    browsers: State<'_, crate::browser::commands::BrowserState>,
+) -> Result<(), SessionError> {
+    let service = Arc::clone(&browsers.0.service);
+    call(&state.0, Activity::Passive, move |s| {
+        s.archive_vault(now_millis())?;
+        // Their file left with the vault: no browser stays linked.
+        *service.links() = crate::browser::links::Links::load(s.dir());
+        Ok(())
     })
     .await
 }
