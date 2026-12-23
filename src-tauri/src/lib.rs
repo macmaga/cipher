@@ -1,5 +1,6 @@
 #[cfg(feature = "admin-test")]
 pub mod admin_test;
+pub mod browser;
 pub mod clipboard;
 pub mod commands;
 pub mod crypto;

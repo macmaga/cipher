@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 pub const VAULT_FILE: &str = "vault.cipher";
 /// Address used for the reset emails (see `email`).
 pub const EMAIL_FILE: &str = "email.json";
+/// Browsers linked for filling passwords (fingerprints of their tokens).
+pub const BROWSERS_FILE: &str = "browsers.json";
 pub const BACKUP_COUNT: usize = 3;
 const TMP_FILE: &str = "vault.cipher.tmp";
 
