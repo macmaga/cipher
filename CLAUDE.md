@@ -136,6 +136,15 @@ propre coffre. Propriétaire : Macmaga (francophone).
   différents). Front : `BrowsersSection`, `BrowserRequestDialog`. Commandes : `browser_status`,
   `set_browser_fill`, `unlink_browser`, `browser_request`, `answer_browser_request`,
   `open_extension_folder` ; événement `browser-request` (sans contenu).
+- **Extension** (`extension/`, TypeScript sans React, textes dans `src/fr.json`) : `node extension/build.mjs`
+  (`pnpm ext:build`, lancé par `pnpm build`) écrit `extension/dist/chromium`, livré avec Cipher sous
+  Windows (`tauri.windows.conf.json`) ; avec `test`, `chromium-test` pour le mode de test. `background-core` :
+  un seul relais, une question à la fois, jeton jamais donné à une page ; l'adresse vient de `sender`. Le mot
+  de passe n'est envoyé qu'en réponse à la page qui le demande. `content/fields` cherche les champs (dans le
+  doute, rien), `content/menu` et `content/guard` : menu en racine fermée, vrai clic exigé, fermé si la page
+  le cache ou le couvre. Aucun appel réseau : vérifié par `check-release.mjs` et par la CSP du manifeste.
+  Essai réel : `node scripts/try-extension.mjs` dans un **terminal ordinaire** (Edge ne démarre pas depuis
+  l'application Claude), coffre de test seulement ; `--pages` sert les pages d'essai pour un essai à la main.
 - **Fenêtre** (`window.rs`) : remplissage automatique du moteur web désactivé, navigation limitée aux
   pages de Cipher (`is_own_page`), aucune nouvelle fenêtre.
 - **Permissions** : jamais de `:default` dans `capabilities/default.json` ; `src/capabilities.test.ts`
