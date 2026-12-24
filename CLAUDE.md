@@ -195,9 +195,12 @@ propre coffre. Propriétaire : Macmaga (francophone).
 
 ## Publier une version
 
-- `release.yml` : un tag `v*` fabrique les installateurs (Windows, macOS universel, Linux) et prépare une
-  version **en brouillon** ; une personne la publie. Lancé à la main, il les fabrique seulement
-  (`-f mac=macos-26-intel` si GitHub n'a pas de Mac à puce Apple libre). Il installe
+- `release.yml` : un tag `v*` fabrique les installateurs Windows et Linux et prépare une version **en
+  brouillon** ; une personne la publie. Lancé à la main, il fabrique seulement ; le Mac
+  universel se demande avec `-f mac=macos-latest` (puce Apple) ou `-f mac=macos-26-intel`. Le Mac est à part, car GitHub n'en a
+  pas toujours un de libre (décision du propriétaire pour la 0.2.0) : pour l'ajouter à une version, lancer
+  `release.yml` à la main sur son tag avec ce choix, puis une personne ajoute le `.dmg` et son empreinte dans
+  `SHA256SUMS.txt`, et corrige les textes « Sur Mac » (`README.md`, `CHANGELOG.md`). Il installe
   et ouvre Cipher sur chaque système (image de l’écran gardée 7 jours, `screen-*`). Aucun cache ;
   seule la tâche `draft` peut écrire, sans exécuter le code des bibliothèques.
 - Avant un tag : même version dans `package.json`, `tauri.conf.json` et `Cargo.toml` (vérifié par

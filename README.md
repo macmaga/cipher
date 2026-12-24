@@ -17,11 +17,15 @@ Téléchargez la dernière version sur la [page des versions](https://github.com
 | Système                        | Fichier                                        | État                       |
 | ------------------------------ | ---------------------------------------------- | -------------------------- |
 | Windows 10 et 11               | `Cipher_…_x64-setup.exe` (conseillé) ou `.msi` | Testé sous Windows 11      |
-| macOS (Intel et Apple Silicon) | `Cipher_…_universal.dmg`                       | Pas encore testé à la main |
+| macOS (Intel et Apple Silicon) | `Cipher_0.1.0_universal.dmg`, voir plus bas    | Pas encore testé à la main |
 | Linux                          | `.AppImage`, ou `.deb` pour Debian et Ubuntu   | Pas encore testé à la main |
 
+**Sur Mac**, la version à installer reste la
+[0.1.0](https://github.com/macmaga/cipher/releases/tag/v0.1.0). La 0.2.0 n'y ajoute rien de nouveau ; elle
+viendra quand elle aura pu être fabriquée et essayée sur un Mac.
+
 Cipher n'est pas signé par un certificat payant : votre système affiche un avertissement au premier
-lancement. Ne continuez que si le fichier vient bien de la page ci-dessus.
+lancement. Ne continuez que si le fichier vient bien d'une des pages ci-dessus.
 
 - **Windows :** « Windows a protégé votre ordinateur » → **Informations complémentaires** →
   **Exécuter quand même**.
@@ -39,7 +43,7 @@ Calculez son empreinte et comparez-la à celle du fichier `SHA256SUMS.txt` de la
 
 ```sh
 certutil -hashfile Cipher_0.2.0_x64-setup.exe SHA256   # Windows
-shasum -a 256 Cipher_0.2.0_universal.dmg               # macOS
+shasum -a 256 Cipher_0.1.0_universal.dmg               # macOS
 sha256sum Cipher_0.2.0_amd64.AppImage                  # Linux
 ```
 

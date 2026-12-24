@@ -4,9 +4,12 @@
 
 Cipher peut maintenant remplir vos mots de passe dans le navigateur, sous Windows.
 
-**Avant d'installer :** Cipher n'est pas signé par un certificat payant. Windows et macOS affichent donc un
+**Avant d'installer :** Cipher n'est pas signé par un certificat payant. Windows affiche donc un
 avertissement ; le [README](https://github.com/macmaga/cipher#installer) explique quoi faire. Installez
 cette version par-dessus l'ancienne : le coffre est conservé.
+
+**Sur Mac :** cette version n'est pas encore disponible, car elle n'a pas pu être essayée sur un Mac. Gardez la
+[0.1.0](https://github.com/macmaga/cipher/releases/tag/v0.1.0) : la 0.2.0 n'y ajoute rien de nouveau.
 
 ### Nouveau
 
@@ -26,7 +29,7 @@ cette version par-dessus l'ancienne : le coffre est conservé.
   de double authentification.
 - Si rien n'apparaît sous le champ, utilisez l'icône de Cipher dans la barre du navigateur. Certains sites
   décrivent mal leur page de connexion : copiez alors le mot de passe depuis Cipher.
-- Sous macOS et Linux, cette version n'apporte pas de nouveauté.
+- Sous Linux, cette version n'apporte pas de nouveauté.
 - Rien ne change dans le chiffrement ni dans le format du coffre.
 
 ## 0.1.0

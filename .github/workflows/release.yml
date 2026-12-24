@@ -2,6 +2,8 @@ name: Release
 
 # A tag v* builds the installers and prepares a DRAFT release: a person publishes it.
 # Started by hand, it only builds them (kept 7 days), to try them first.
+# The Mac is built by hand only: GitHub does not always have one free, and it would hold the release back.
+# To add it to a version: start this by hand on its tag with a Mac chosen, then a person adds the .dmg to the release.
 on:
   push:
     tags:
@@ -11,7 +13,9 @@ on:
       mac:
         description: Mac that builds and tries Cipher (Intel when GitHub has no other free)
         type: choice
+        default: none
         options:
+          - none
           - macos-latest
           - macos-26-intel
 
@@ -38,12 +42,8 @@ jobs:
             args: --bundles appimage,deb
             program: src-tauri/target/release/cipher
             out: src-tauri/target/release/bundle
-          - os: ${{ inputs.mac || 'macos-latest' }}
-            args: --bundles dmg --target universal-apple-darwin
-            program: src-tauri/target/universal-apple-darwin/release/cipher
-            out: src-tauri/target/universal-apple-darwin/release/bundle
-    steps:
-      # No cache here: what people install is built from the sources and the lock files only.
+    # No cache here: what people install is built from the sources and the lock files only.
+    steps: &steps
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
@@ -177,9 +177,23 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  build-mac:
+    name: build (${{ matrix.os }})
+    if: github.event_name == 'workflow_dispatch' && inputs.mac != 'none'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        include:
+          - os: ${{ inputs.mac || 'macos-latest' }}
+            args: --bundles dmg --target universal-apple-darwin
+            program: src-tauri/target/universal-apple-darwin/release/cipher
+            out: src-tauri/target/universal-apple-darwin/release/bundle
+    steps: *steps
+
   draft:
     name: draft release
-    if: github.ref_type == 'tag'
+    if: github.event_name == 'push'
     needs: build
     runs-on: ubuntu-22.04
     timeout-minutes: 10
@@ -207,7 +221,8 @@ jobs:
           awk -v v="## $version" 'index($0, "## ") == 1 { on = index($0, v) == 1; next } on' CHANGELOG.md > notes.md
           test -s notes.md
           cd installers
-          test "$(ls | wc -l)" -eq 5
+          # Windows: .exe and .msi. Linux: .AppImage and .deb.
+          test "$(ls | wc -l)" -eq 4
           sha256sum * > SHA256SUMS.txt
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
             --title "Cipher $version" --notes-file ../notes.md ./*
