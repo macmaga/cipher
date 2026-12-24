@@ -62,16 +62,21 @@ remplit. Cipher doit être ouvert et déverrouillé, et n'envoie jamais le formu
 1. Dans Cipher, ouvrez Réglages › **Navigateurs** et activez « Remplir dans le navigateur ».
 2. Installez l'extension :
    - **Chrome, Edge, Brave, Opera, Opera GX :** ouvrez la page des extensions, activez le « Mode
-     développeur », puis « Charger l'extension non empaquetée » et choisissez le dossier que montre Cipher.
+     développeur » (et laissez-le activé), puis « Charger l'extension non empaquetée » et choisissez le
+     dossier que montre Cipher.
    - **Firefox (140 ou plus récent) :** téléchargez le fichier `.xpi` de la même version sur la
      [page des versions](https://github.com/macmaga/cipher/releases/latest), puis « Extensions et thèmes »
-     › roue dentée › « Installer un module depuis un fichier… ».
-3. Cliquez sur l'icône de Cipher dans le navigateur, puis sur **Relier à Cipher**. Vérifiez que le code est
+     › roue dentée › « Installer un module depuis un fichier… ». Firefox annonce que l'extension utilise
+     votre activité de navigation : c'est l'adresse de la page de connexion, donnée à Cipher sur votre
+     ordinateur, jamais sur Internet.
+3. Cliquez sur l'icône de Cipher dans le navigateur (au besoin, dans le menu en forme de pièce de puzzle),
+   puis sur **Relier à Cipher**. Vérifiez que le code est
    le même des deux côtés et acceptez.
 
 L'extension est essayée avec Chrome, Edge, Opera GX et Firefox. Brave et Opera devraient marcher de la même
 façon, mais n'ont pas encore été essayés. Un formulaire placé dans un cadre, comme chez Apple, n'est pas
-rempli. Les protections et leurs limites sont expliquées dans [docs/SECURITY.md](docs/SECURITY.md).
+rempli. Si rien n'apparaît sous le champ, par exemple quand la connexion s'ouvre dans une fenêtre au milieu de
+la page, utilisez l'icône de Cipher dans la barre du navigateur. Les protections et leurs limites sont expliquées dans [docs/SECURITY.md](docs/SECURITY.md).
 
 Après une mise à jour de Cipher, relancez le navigateur. Dans Firefox, installez aussi le nouveau fichier
 `.xpi`.

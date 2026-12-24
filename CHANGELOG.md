@@ -22,6 +22,7 @@ cette version par-dessus l'ancienne : le coffre est conservé.
   demande d'abord votre accord.
 - Cipher n'enregistre pas encore les mots de passe tapés sur un site, et n'envoie jamais le formulaire.
 - Les formulaires placés dans un cadre, comme chez Apple, ne sont pas remplis.
+- Si rien n'apparaît sous le champ, utilisez l'icône de Cipher dans la barre du navigateur.
 - Rien ne change dans le chiffrement ni dans le format du coffre.
 
 ## 0.1.0

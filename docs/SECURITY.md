@@ -54,9 +54,10 @@ Ce que Cipher garantit :
   l'adresse : seule l'adresse exacte enregistrée est remplie. Pour une autre adresse du même site, il vous
   pose la question. Un compte enregistré en `https` n'est jamais rempli sur une page `http`.
 - **Coffre verrouillé, rien ne sort**, pas même la liste des comptes.
-- Le canal est réservé à votre compte Windows, et Cipher accepte dix remplissages par minute au plus.
-- Le menu se ferme si la page essaie de le cacher ou de le couvrir pour voler un clic. Dans le doute,
-  utilisez le bouton de Cipher dans la barre du navigateur.
+- Le canal est réservé à votre compte Windows, et chaque navigateur relié est limité à dix remplissages par
+  minute.
+- Le menu se ferme si la page essaie de le cacher, de le modifier ou de le couvrir pour voler un clic. Dans
+  le doute, utilisez le bouton de Cipher dans la barre du navigateur : la page ne peut pas y toucher.
 
 Ce que Cipher ne peut pas garantir :
 

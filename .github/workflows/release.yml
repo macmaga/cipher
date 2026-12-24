@@ -114,6 +114,20 @@ jobs:
           if ($extension.version -ne (Get-Content package.json | ConvertFrom-Json).version) { throw "Wrong extension" }
           Stop-Process $app
           Start-Sleep 2
+          # An update while a browser keeps its relay running.
+          $start = New-Object System.Diagnostics.ProcessStartInfo "$env:LOCALAPPDATA/Cipher/cipher-bridge.exe"
+          $start.RedirectStandardInput = $true
+          $start.UseShellExecute = $false
+          $relay = [System.Diagnostics.Process]::Start($start)
+          Start-Sleep 1
+          if ($relay.HasExited) { throw "The relay did not wait for its browser" }
+          $update = Start-Process $setup /S -Wait -PassThru
+          if ($update.ExitCode -ne 0 -or -not $relay.HasExited) { throw "The update failed: $($update.ExitCode)" }
+          node scripts/check-relay.mjs "$env:LOCALAPPDATA/Cipher/cipher-bridge.exe"
+          if ($LASTEXITCODE -ne 0) { throw "The updated relay does not answer" }
+          # What the option writes for the browsers.
+          $keys = "Google/Chrome", "Mozilla" | ForEach-Object { "HKCU:/Software/$_/NativeMessagingHosts/com.macmaga.cipher" }
+          $keys | ForEach-Object { New-Item -Force $_ | Out-Null }
           # Removing Cipher keeps the vault, unless the person asks otherwise.
           $vault = "$env:APPDATA/com.macmaga.cipher/vault.cipher"
           New-Item -Force $vault -Value "not a real vault" | Out-Null
@@ -122,6 +136,7 @@ jobs:
           if (Test-Path "$env:LOCALAPPDATA/Cipher/cipher.exe") { throw "Cipher is still there" }
           if (-not (Test-Path $vault)) { throw "The vault was removed" }
           if (Test-Path "$env:LOCALAPPDATA/Cipher/cipher-bridge.exe") { throw "The relay is still there" }
+          if ($keys | Where-Object { Test-Path $_ }) { throw "Browsers still look for the relay" }
 
       - name: Try it (Linux)
         if: runner.os == 'Linux'
