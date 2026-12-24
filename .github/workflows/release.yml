@@ -7,6 +7,13 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      mac:
+        description: Mac that builds and tries Cipher (Intel when GitHub has no other free)
+        type: choice
+        options:
+          - macos-latest
+          - macos-26-intel
 
 permissions:
   contents: read
@@ -31,7 +38,7 @@ jobs:
             args: --bundles appimage,deb
             program: src-tauri/target/release/cipher
             out: src-tauri/target/release/bundle
-          - os: macos-latest
+          - os: ${{ inputs.mac || 'macos-latest' }}
             args: --bundles dmg --target universal-apple-darwin
             program: src-tauri/target/universal-apple-darwin/release/cipher
             out: src-tauri/target/universal-apple-darwin/release/bundle

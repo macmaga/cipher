@@ -196,7 +196,8 @@ propre coffre. Propriétaire : Macmaga (francophone).
 ## Publier une version
 
 - `release.yml` : un tag `v*` fabrique les installateurs (Windows, macOS universel, Linux) et prépare une
-  version **en brouillon** ; une personne la publie. Lancé à la main, il les fabrique seulement. Il installe
+  version **en brouillon** ; une personne la publie. Lancé à la main, il les fabrique seulement
+  (`-f mac=macos-26-intel` si GitHub n'a pas de Mac à puce Apple libre). Il installe
   et ouvre Cipher sur chaque système (image de l’écran gardée 7 jours, `screen-*`). Aucun cache ;
   seule la tâche `draft` peut écrire, sans exécuter le code des bibliothèques.
 - Avant un tag : même version dans `package.json`, `tauri.conf.json` et `Cargo.toml` (vérifié par
