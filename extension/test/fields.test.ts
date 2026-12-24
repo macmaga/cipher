@@ -31,6 +31,16 @@ describe("findLogin", () => {
     expect(findLogin(el("s"))).toBeNull();
   });
 
+  it("a_search_box_never_gets_the_user_name", () => {
+    page(`<header><input id="s" name="q"></header><div><input id="p" type="password"></div>`);
+    expect(findLogin(el("p"))).toEqual({ password: el("p") });
+    page(`<div role="search"><input id="s"></div><div><input id="p" type="password"></div>`);
+    expect(findLogin(el("p"))).toEqual({ password: el("p") });
+    // Nor the field of another form.
+    page(`<form><input id="s" name="city"></form><div><input id="p" type="password"></div>`);
+    expect(findLogin(el("p"))).toEqual({ password: el("p") });
+  });
+
   it("no_menu_on_new_password_fields", () => {
     page(`<form><input id="u" autocomplete="username">
       <input id="p" type="password" autocomplete="new-password"></form>`);

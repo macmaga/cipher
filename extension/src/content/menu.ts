@@ -69,7 +69,9 @@ export function openMenu(
     margin: "0",
     padding: "0",
     border: "0",
-    display: "block",
+    // Not a block: "::first-line" in the style of the page would blank the first title.
+    display: "grid",
+    "grid-template-columns": "100%",
     background: "transparent",
     overflow: "visible",
     "color-scheme": "light dark",
@@ -110,22 +112,22 @@ export function openMenu(
     for (const detail of item.details) {
       row.append(line(detail, { "font-size": "12px", color: colors.soft }));
     }
-    row.addEventListener("mousemove", () => highlight(index));
+    row.addEventListener("mousemove", () => paint(index));
     row.addEventListener("click", (event) => pick(index, event));
     panel.append(row);
     return row;
   });
   root.append(panel);
 
-  function highlight(index: number) {
-    active = index;
+  /** Only shows the row. `active` is the one Enter takes: chosen with the arrows, never by passing over. */
+  function paint(index: number) {
     rows.forEach((row, i) => {
       row.setAttribute("aria-selected", String(i === index));
       css(row, { background: i === index ? colors.on : "transparent" });
     });
   }
 
-  const shown: Shown = { host, rect: { left, top: 0, width }, seen: null };
+  const shown: Shown = { host, rect: { left, top: 0, width, height: 0 }, style: null, seen: null };
   const stops: (() => void)[] = [];
   const menu: Menu = {
     host,
@@ -166,9 +168,10 @@ export function openMenu(
     const { key } = event as KeyboardEvent;
     const step = { ArrowDown: 1, ArrowUp: -1 }[key];
     if (key === "Escape") menu.close();
-    else if (step !== undefined) {
+    else if (step !== undefined && rows.length > 0) {
       const start = active === -1 && step === -1 ? 0 : active;
-      highlight((start + step + rows.length) % rows.length);
+      active = (start + step + rows.length) % rows.length;
+      paint(active);
       rows[active].scrollIntoView?.({ block: "nearest" });
     } else if (key === "Enter" && active !== -1) pick(active, event);
     else return;
@@ -178,6 +181,10 @@ export function openMenu(
   });
   listen(window, "pointerdown", (event) => {
     if (event.target !== host && event.target !== anchor) menu.close();
+  });
+  // Typed by hand: the menu is not wanted.
+  listen(window, "input", (event) => {
+    if (events.isReal(event)) menu.close();
   });
   listen(window, "scroll", menu.close);
   listen(window, "resize", menu.close);
@@ -193,6 +200,8 @@ export function openMenu(
   const fits = below + height <= innerHeight - MARGIN;
   shown.rect.top = fits ? below : Math.max(MARGIN, field.top - MARGIN - height);
   css(host, { top: `${shown.rect.top}px` });
+  shown.rect.height = height;
+  shown.style = host.getAttribute("style");
   const shownAt = performance.now();
   current = menu;
 

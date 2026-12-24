@@ -11,6 +11,8 @@ const LOGIN_WORDS =
 const OTHER_WORDS =
   /search|recherche|newsletter|subscri|abonn|coupon|promo|captcha|sign.?up|regist|inscri/i;
 
+const SEARCH_NAME = /^(q|query|s)$/i;
+
 const autocomplete = (input: HTMLInputElement) =>
   (input.getAttribute("autocomplete") ?? "").toLowerCase().split(/\s+/);
 const has = (input: HTMLInputElement, ...tokens: string[]) =>
@@ -43,11 +45,17 @@ const isPassword = (input: HTMLInputElement) => input.type === "password";
 const isName = (input: HTMLInputElement) =>
   NAME_TYPES.includes(input.type) &&
   input.getAttribute("role") !== "searchbox" &&
+  input.closest("[role=search], search") === null &&
+  !SEARCH_NAME.test(input.name) &&
   !has(input, "one-time-code", "new-password") &&
   !OTHER_WORDS.test(`${input.name} ${input.id}`);
 
 const inputsIn = (scope: ParentNode) =>
   [...scope.querySelectorAll("input")].filter((i) => (isPassword(i) || isName(i)) && isUsable(i));
+
+/** The fields that go with `from`: never those of another form. */
+const inputsWith = (from: HTMLInputElement, scope: ParentNode) =>
+  inputsIn(scope).filter((i) => i.form === from.form);
 
 /** The form, or without one the smallest part of the page that holds a password and a name. */
 function scopeOf(from: HTMLInputElement): ParentNode {
@@ -55,7 +63,7 @@ function scopeOf(from: HTMLInputElement): ParentNode {
   let scope: Element = from;
   for (let el = from.parentElement; el !== null; el = el.parentElement) {
     scope = el;
-    const inputs = inputsIn(el);
+    const inputs = inputsWith(from, el);
     if (inputs.some(isPassword) && inputs.some(isName)) break;
   }
   return scope;
@@ -76,7 +84,7 @@ function isLoginName(input: HTMLInputElement): boolean {
 export function findLogin(from: Element): Login | null {
   if (!(from instanceof HTMLInputElement) || !isUsable(from)) return null;
   if (!isPassword(from) && !isName(from)) return null;
-  const inputs = inputsIn(scopeOf(from));
+  const inputs = inputsWith(from, scopeOf(from));
   const passwords = inputs.filter(isPassword);
   if (passwords.length === 0) {
     // A new password, hidden for now, is asked by the same form.

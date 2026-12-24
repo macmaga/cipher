@@ -141,4 +141,9 @@ it("link_page_shows_the_code_then_the_result", async () => {
   document.body.innerHTML = "";
   open({ link: state("closed") }, { linking: true });
   await screen.findByText("Cipher est fermé");
+  document.body.innerHTML = "";
+  // Another browser is being linked.
+  open({ link: { type: "error", code: "refused" } }, { linking: true });
+  await screen.findByText(/Une autre demande attend dans Cipher/);
+  screen.getByRole("button", { name: "Recommencer" });
 });

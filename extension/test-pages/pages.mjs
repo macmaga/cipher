@@ -61,6 +61,13 @@ export const PAGES = {
         inset: 0; background: #fff; pointer-events: none }</style>` +
       onMenu(""),
   },
+  blank: {
+    title: "Page piégée : texte du menu effacé",
+    expected: "refused",
+    body:
+      FORM +
+      onMenu(`menu.style.setProperty("-webkit-text-fill-color", "transparent", "important");`),
+  },
   "covered-hidden": {
     title: "Page piégée : menu couvert, sans trace visible",
     expected: "refused",

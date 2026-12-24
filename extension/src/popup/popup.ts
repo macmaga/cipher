@@ -122,6 +122,13 @@ export async function startPopup(body: HTMLElement, deps: PopupDeps): Promise<vo
 
   async function link() {
     const answer = await deps.send({ type: "link" });
+    if (answer?.type === "error") {
+      return show(
+        t.linkTitle,
+        text(t.linkBusy),
+        button(t.retry, () => void link()),
+      );
+    }
     if (answer?.type !== "link_code") return showState(answer);
     const code = element("p", "code", answer.code.replace(/(\d{3})(?=\d)/g, "$1 "));
     show(t.linkTitle, text(t.linkText), code, text(t.linkLocked));

@@ -23,6 +23,7 @@
   "linkTitle": "Relier ce navigateur",
   "linkText": "Cipher affiche une demande. Vérifiez que son code est le même que celui-ci, puis choisissez « Relier ».",
   "linkLocked": "Si Cipher est verrouillé, déverrouillez-le d’abord. Le code est valable 2 minutes.",
+  "linkBusy": "Une autre demande attend dans Cipher. Répondez-y, puis réessayez.",
   "linkedTitle": "Navigateur relié",
   "linkedText": "Sur une page de connexion, cliquez dans le champ : Cipher propose vos comptes. Rechargez les pages déjà ouvertes.",
   "refusedTitle": "Demande refusée ou expirée",

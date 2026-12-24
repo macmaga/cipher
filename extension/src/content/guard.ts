@@ -6,7 +6,9 @@ export const events = { isReal: (event: Event) => event.isTrusted };
 export interface Shown {
   host: HTMLElement;
   /** Where the menu was put. */
-  rect: { left: number; top: number; width: number };
+  rect: { left: number; top: number; width: number; height: number };
+  /** Its own style, as we wrote it: the page may add to it, and blank the text for example. */
+  style: string | null;
   /** What the browser says it really draws; null while unknown or where it cannot tell. */
   seen: boolean | null;
 }
@@ -65,9 +67,10 @@ function inTransition(): boolean {
 /** Rounded corners are not part of the menu. */
 const INSET = 6;
 
-export function isTrustworthy({ host, rect, seen }: Shown): boolean {
+export function isTrustworthy({ host, rect, style, seen }: Shown): boolean {
   if (document.visibilityState !== "visible" || seen === false) return false;
   if (!host.isConnected || !host.matches(":popover-open")) return false;
+  if (host.getAttribute("style") !== style) return false;
   if (![document.documentElement, document.body, host].every(isPlain)) return false;
   if (hasAddedText(host) || inTransition() || document.fullscreenElement) return false;
   for (const scope of scopes(document)) {
@@ -75,8 +78,8 @@ export function isTrustworthy({ host, rect, seen }: Shown): boolean {
       if (other !== host) return false;
     }
   }
-  const { left, top, right, bottom, width } = host.getBoundingClientRect();
-  const moved = [left - rect.left, top - rect.top, width - rect.width];
+  const { left, top, right, bottom, width, height } = host.getBoundingClientRect();
+  const moved = [left - rect.left, top - rect.top, width - rect.width, height - rect.height];
   if (moved.some((distance) => Math.abs(distance) > 1)) return false;
   const points = [
     [left + INSET, top + INSET],

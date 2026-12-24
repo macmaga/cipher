@@ -166,6 +166,52 @@ describe("menu", () => {
     await waitFor(() => expect(currentMenu()).toBeNull());
   });
 
+  it("a_page_that_changes_the_look_of_the_menu_closes_it", async () => {
+    for (const change of [
+      (host: HTMLElement) =>
+        host.style.setProperty("-webkit-text-fill-color", "transparent", "important"),
+      (host: HTMLElement) => host.style.setProperty("outline", "200px solid white", "important"),
+      (host: HTMLElement) => host.removeAttribute("style"),
+    ]) {
+      await openMenu();
+      const [option] = options();
+      change(currentMenu()!.host);
+      fireEvent.click(option);
+      expect(currentMenu()).toBeNull();
+    }
+    expect(sent.filter((m) => m.type === "fill")).toEqual([]);
+  });
+
+  it("page_style_cannot_reach_the_first_line_of_the_menu", async () => {
+    await openMenu();
+    // "::first-line" of the host would blank the first title; a grid has none.
+    expect(currentMenu()!.host.style.getPropertyValue("display")).toBe("grid");
+  });
+
+  it("an_account_under_the_mouse_is_not_chosen_by_enter", async () => {
+    await openMenu();
+    fireEvent.mouseMove(options()[0]);
+    expect(options()[0].getAttribute("aria-selected")).toBe("true");
+    expect(fireEvent.keyDown(field("p"), { key: "Enter" })).toBe(true);
+    expect(sent).toEqual([{ type: "accounts" }]);
+  });
+
+  it("typing_closes_the_menu", async () => {
+    await openMenu();
+    fireEvent.input(field("u"), { target: { value: "j" } });
+    expect(currentMenu()).toBeNull();
+  });
+
+  it("keys_are_left_to_the_page_when_there_is_nothing_to_choose", async () => {
+    await openMenu();
+    answers.fill = { type: "error", code: "too_many" };
+    fireEvent.click(options()[0]);
+    await waitFor(() => expect(currentMenu()?.root.textContent).toContain("Trop de remplissages"));
+    clock += 400;
+    expect(fireEvent.keyDown(field("u"), { key: "ArrowDown" })).toBe(true);
+    expect(fireEvent.keyDown(field("u"), { key: "Enter" })).toBe(true);
+  });
+
   it("click_too_soon_is_ignored", async () => {
     await openMenu();
     clock -= 200;
