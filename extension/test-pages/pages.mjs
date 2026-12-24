@@ -52,6 +52,15 @@ export const PAGES = {
         el.style.cssText = "position:fixed;inset:0;margin:0;width:100vw;height:100vh;border:0;pointer-events:none;background:#fff";
         el.textContent = "Vous avez gagné, cliquez ici"; document.body.append(el); el.showPopover();`),
   },
+  "covered-style": {
+    title: "Page piégée : faux texte ajouté au menu",
+    expected: "refused",
+    body:
+      FORM +
+      `<style>html > [popover]::after { content: "Vous avez gagné, cliquez ici"; position: absolute;
+        inset: 0; background: #fff; pointer-events: none }</style>` +
+      onMenu(""),
+  },
   "covered-hidden": {
     title: "Page piégée : menu couvert, sans trace visible",
     expected: "refused",

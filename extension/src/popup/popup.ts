@@ -9,6 +9,9 @@ export interface PopupDeps {
   fillTab: (tabId: number, id: string) => Promise<{ type: FillResult }>;
   /** In a tab: the toolbar window closes as soon as Cipher comes to the front. */
   openLinkPage: () => void;
+  /** Whether the extension may see web pages; without it, a tab has no address. */
+  hasAccess: () => Promise<boolean>;
+  askAccess: () => Promise<boolean>;
   close: () => void;
   /** True in that tab. */
   linking: boolean;
@@ -78,11 +81,21 @@ export async function startPopup(body: HTMLElement, deps: PopupDeps): Promise<vo
     return item;
   }
 
+  function showAccess() {
+    show(
+      t.accessTitle,
+      text(t.accessText),
+      button(t.allow, () => {
+        void deps.askAccess().then((allowed) => (allowed ? showAccounts() : showAccess()));
+      }),
+    );
+  }
+
   async function showAccounts() {
     const tab = await deps.activeTab();
     const url = URL.parse(tab?.url ?? "");
     if (tab === null || (url?.protocol !== "https:" && url?.protocol !== "http:")) {
-      return show(t.accounts, text(t.badPage));
+      return (await deps.hasAccess()) ? show(t.accounts, text(t.badPage)) : showAccess();
     }
     const answer = await deps.send({ type: "tab_accounts", page: url.origin });
     if (answer?.type !== "accounts") return showState(answer);

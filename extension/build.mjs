@@ -1,15 +1,16 @@
-// Builds the browser extension:
-//   node extension/build.mjs        extension/dist/chromium, shipped with Cipher
-//   node extension/build.mjs test   extension/dist/chromium-test, for the test mode only
+// Builds the browser extension, the same code for all browsers:
+//   node extension/build.mjs        extension/dist/chromium (shipped with Cipher) and firefox
+//   node extension/build.mjs test   extension/dist/chromium-test and firefox-test, test mode only
 // Not minified: anyone can read what runs in the browser.
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import process from "node:process";
 import { build, runnerImport } from "vite";
 
 const root = import.meta.dirname;
 const mode = process.argv[2] === "test" ? "test" : "release";
-const out = resolve(root, "dist", mode === "test" ? "chromium-test" : "chromium");
+const folder = (browser) => resolve(root, "dist", mode === "test" ? `${browser}-test` : browser);
+const out = folder("chromium");
 const { module } = await runnerImport(resolve(root, "manifest.ts"));
 const { version } = JSON.parse(readFileSync(resolve(root, "../package.json"), "utf8"));
 
@@ -30,7 +31,7 @@ for (const [name, entry] of [
       outDir: out,
       emptyOutDir: false,
       minify: false,
-      target: "chrome126",
+      target: ["chrome126", "firefox140"],
       lib: {
         entry: resolve(root, entry),
         formats: ["iife"],
@@ -46,8 +47,13 @@ for (const file of ["popup.html", "popup.css"]) {
 const icons = resolve(root, "../src-tauri/icons");
 copyFileSync(resolve(icons, "32x32.png"), resolve(out, "icon-32.png"));
 copyFileSync(resolve(icons, "128x128.png"), resolve(out, "icon-128.png"));
-writeFileSync(
-  resolve(out, "manifest.json"),
-  `${JSON.stringify(module.manifest(mode, version), null, 2)}\n`,
-);
-console.log(`Extension: ${out}`);
+rmSync(folder("firefox"), { recursive: true, force: true });
+cpSync(out, folder("firefox"), { recursive: true });
+for (const browser of ["chromium", "firefox"]) {
+  const manifest = module.manifest(mode, version, browser);
+  writeFileSync(
+    resolve(folder(browser), "manifest.json"),
+    `${JSON.stringify(manifest, null, 2)}\n`,
+  );
+  console.log(`Extension: ${folder(browser)}`);
+}

@@ -20,6 +20,7 @@ const MARKERS = [
   ["admin_age_outage", "src/admin/adminApi.ts"],
   ["cipher.test", "src-tauri/src/admin_test/fake_mail.rs"],
   ["ajidiandfokmpljfdikancmpaehjnmpi", "extension/ids.json"],
+  ["cipher-test@macmaga", "extension/ids.json"],
   ["Admin / Test", "src/admin/strings.ts"],
   ["identifiants.txt", "src-tauri/src/admin_test.rs"],
   [".admin-test", "src-tauri/src/admin_test.rs"],
@@ -52,8 +53,8 @@ for (const [where, found] of Object.entries(versions)) {
   if (found !== version) problems.push(`version ${found} in ${where}, ${version} in package.json`);
 }
 
-const EXTENSION = "extension/dist/chromium";
-const files = [...walk("dist"), ...walk(EXTENSION), ...process.argv.slice(2)];
+const extension = ["chromium", "firefox"].flatMap((name) => walk(`extension/dist/${name}`));
+const files = [...walk("dist"), ...extension, ...process.argv.slice(2)];
 for (const file of files) {
   const content = readFileSync(file);
   for (const [text] of MARKERS) {
@@ -64,7 +65,7 @@ for (const file of files) {
 // The extension only talks to Cipher, and runs no text as code.
 const FORBIDDEN =
   /\bfetch\s*\(|XMLHttpRequest|WebSocket|WebTransport|EventSource|RTCPeerConnection|sendBeacon|importScripts|\beval\s*\(|new Function|innerHTML|new Image|["'`(]https?:\/\/\w/;
-for (const file of walk(EXTENSION).filter((name) => /\.(js|html|css)$/.test(name))) {
+for (const file of extension.filter((name) => /\.(js|html|css)$/.test(name))) {
   const found = FORBIDDEN.exec(readFileSync(file, "utf8"));
   if (found) problems.push(`"${found[0]}" found in ${file}`);
 }

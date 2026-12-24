@@ -40,6 +40,15 @@ export const covers: Element[] = [];
 // eslint-disable-next-line @typescript-eslint/unbound-method
 const matches = Element.prototype.matches;
 const all = document.querySelectorAll.bind(document);
+const styleOf = window.getComputedStyle.bind(window);
+// eslint-disable-next-line @typescript-eslint/unbound-method
+const inFragment = DocumentFragment.prototype.querySelectorAll;
+
+const simulated = (selector: string) =>
+  selector
+    .replace(":popover-open", "[data-open]")
+    .replace(":modal", "[data-modal]")
+    .replace(":active-view-transition", "[data-transition]");
 
 export function simulateLayout() {
   beforeEach(() => {
@@ -65,11 +74,22 @@ export function simulateLayout() {
       this.toggleAttribute("data-open", false);
     };
     vi.spyOn(Element.prototype, "matches").mockImplementation(function (this: Element, selector) {
-      return matches.call(this, selector.replace(":popover-open", "[data-open]"));
+      return matches.call(this, simulated(selector));
     });
     vi.spyOn(document, "querySelectorAll").mockImplementation((selector: string) =>
-      all(selector.replace(":popover-open", "[data-open]").replace(":modal", "[data-modal]")),
+      all(simulated(selector)),
     );
+    vi.spyOn(DocumentFragment.prototype, "querySelectorAll").mockImplementation(function (
+      this: DocumentFragment,
+      selector: string,
+    ) {
+      return inFragment.call(this, simulated(selector));
+    });
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+      if (!pseudo) return styleOf(el);
+      const content = el.getAttribute(`data-${pseudo.slice(2)}`) ?? "none";
+      return { content } as CSSStyleDeclaration;
+    });
     document.elementsFromPoint = () => [
       ...covers,
       ...all("[data-open]"),

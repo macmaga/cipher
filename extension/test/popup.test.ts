@@ -15,6 +15,8 @@ function open(answers: Record<string, unknown>, extra: Partial<PopupDeps> = {}) 
     activeTab: () => Promise.resolve({ id: 7, url: "https://github.com/login?x=1" }),
     fillTab: () => Promise.resolve({ type: "filled" }),
     openLinkPage: vi.fn(),
+    hasAccess: () => Promise.resolve(true),
+    askAccess: () => Promise.resolve(true),
     close: vi.fn(),
     linking: false,
     ...extra,
@@ -51,6 +53,28 @@ it("popup_lists_accounts_of_the_active_tab", async () => {
   first.click();
   await waitFor(() => expect(deps.close).toHaveBeenCalled());
   expect(fillTab).toHaveBeenCalledWith(7, "1");
+});
+
+it("popup_asks_for_site_access_when_missing", async () => {
+  let allowed = false;
+  const tab = { id: 7, url: "https://github.com/login" };
+  const askAccess = vi.fn(() => Promise.resolve(allowed));
+  open(
+    { status: state("ready"), tab_accounts: list },
+    {
+      // Without the access, the browser does not tell the address of the tab.
+      activeTab: () => Promise.resolve(allowed ? tab : null),
+      hasAccess: () => Promise.resolve(allowed),
+      askAccess,
+    },
+  );
+  const button = await screen.findByRole("button", { name: "Autoriser" });
+  // Refused: still there.
+  button.click();
+  await waitFor(() => expect(askAccess).toHaveBeenCalledTimes(1));
+  allowed = true;
+  (await screen.findByRole("button", { name: "Autoriser" })).click();
+  await screen.findByRole("button", { name: /GitHub/ });
 });
 
 it("popup_says_when_nothing_was_filled", async () => {

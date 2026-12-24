@@ -1,13 +1,9 @@
 import { createBackground, type RelayPort } from "./background-core";
 import { browserName } from "./browser-name";
+import { getToken, setToken } from "./token-store";
 
 /** Set by the build: the relay of Cipher, or the one of its test mode. */
 declare const __HOST_NAME__: string;
-
-const TOKEN = "token";
-
-// Web pages run our content script in their own process: it must not be able to read the token.
-const ready = chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
 
 const background = createBackground({
   connect: (): RelayPort => {
@@ -16,17 +12,8 @@ const background = createBackground({
     port.onDisconnect.addListener(() => void chrome.runtime.lastError);
     return port;
   },
-  getToken: async () => {
-    await ready;
-    const { [TOKEN]: token } = await chrome.storage.local.get(TOKEN);
-    return typeof token === "string" ? token : null;
-  },
-  setToken: async (token) => {
-    await ready;
-    await (token === null
-      ? chrome.storage.local.remove(TOKEN)
-      : chrome.storage.local.set({ [TOKEN]: token }));
-  },
+  getToken,
+  setToken,
   browserName: browserName(navigator),
   ownUrl: chrome.runtime.getURL(""),
 });

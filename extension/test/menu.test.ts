@@ -123,6 +123,40 @@ describe("menu", () => {
     }
   });
 
+  it("top_layer_element_in_a_hidden_root_closes_the_menu", async () => {
+    for (const mode of ["open", "closed"] as const) {
+      await openMenu();
+      const box = document.createElement("div");
+      const root = box.attachShadow({ mode });
+      // Firefox shows the closed ones to extensions.
+      if (mode === "closed") Object.assign(box, { openOrClosedShadowRoot: root });
+      const inner = document.createElement("div");
+      inner.attachShadow({ mode: "open" }).innerHTML = "<div data-open></div>";
+      root.append(inner);
+      document.body.append(box);
+      await waitFor(() => expect(currentMenu(), mode).toBeNull());
+      box.remove();
+    }
+  });
+
+  it("text_drawn_over_the_menu_by_the_page_style_closes_it", async () => {
+    for (const pseudo of ["::before", "::after"]) {
+      await openMenu();
+      const [option] = options();
+      currentMenu()!.host.setAttribute(`data-${pseudo.slice(2)}`, '"Cliquez ici"');
+      fireEvent.click(option);
+      expect(currentMenu(), pseudo).toBeNull();
+    }
+    expect(sent.filter((m) => m.type === "fill")).toEqual([]);
+  });
+
+  it("page_transition_closes_the_menu", async () => {
+    await openMenu();
+    document.documentElement.setAttribute("data-transition", "");
+    await waitFor(() => expect(currentMenu()).toBeNull());
+    document.documentElement.removeAttribute("data-transition");
+  });
+
   it("moved_or_hidden_menu_closes", async () => {
     await openMenu();
     currentMenu()!.host.style.setProperty("left", "900px", "important");

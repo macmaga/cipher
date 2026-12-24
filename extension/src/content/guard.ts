@@ -31,6 +31,37 @@ function isPlain(el: Element): boolean {
   return NEUTRAL.every(([name, values]) => values.includes(style.getPropertyValue(name)));
 }
 
+/** The style of a page can add text to the host itself, over the menu. */
+const hasAddedText = (el: Element) =>
+  ["::before", "::after"].some(
+    (pseudo) => !["none", "normal", ""].includes(getComputedStyle(el, pseudo).content),
+  );
+
+/**
+ * The page and the hidden parts of its elements. Firefox shows the closed ones to extensions, and
+ * does not say what it draws; the others do (see `watchDrawing`).
+ */
+function* scopes(from: Document | ShadowRoot): Generator<Document | ShadowRoot> {
+  yield from;
+  if (canWatchDrawing()) return;
+  for (const el of from.querySelectorAll<Element & { openOrClosedShadowRoot?: ShadowRoot | null }>(
+    "*",
+  )) {
+    const root = el.openOrClosedShadowRoot ?? el.shadowRoot;
+    if (root) yield* scopes(root);
+  }
+}
+
+/** During such a transition, pictures of the page are drawn over everything. */
+function inTransition(): boolean {
+  try {
+    return document.documentElement.matches(":active-view-transition");
+  } catch {
+    // A browser without them.
+    return false;
+  }
+}
+
 /** Rounded corners are not part of the menu. */
 const INSET = 6;
 
@@ -38,10 +69,12 @@ export function isTrustworthy({ host, rect, seen }: Shown): boolean {
   if (document.visibilityState !== "visible" || seen === false) return false;
   if (!host.isConnected || !host.matches(":popover-open")) return false;
   if (![document.documentElement, document.body, host].every(isPlain)) return false;
-  for (const other of document.querySelectorAll(":popover-open, :modal")) {
-    if (other !== host) return false;
+  if (hasAddedText(host) || inTransition() || document.fullscreenElement) return false;
+  for (const scope of scopes(document)) {
+    for (const other of scope.querySelectorAll(":popover-open, :modal")) {
+      if (other !== host) return false;
+    }
   }
-  if (document.fullscreenElement) return false;
   const { left, top, right, bottom, width } = host.getBoundingClientRect();
   const moved = [left - rect.left, top - rect.top, width - rect.width];
   if (moved.some((distance) => Math.abs(distance) > 1)) return false;

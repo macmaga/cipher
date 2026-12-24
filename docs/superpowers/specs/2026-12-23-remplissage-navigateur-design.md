@@ -78,7 +78,7 @@ page ⇄ extension ⇄ cipher-bridge.exe ⇄ Cipher (coffre déverrouillé)
 ```
 
 - **Extension** (`extension/`, TypeScript, Vite) : un seul code, deux paquets (Chromium et Firefox).
-  Permissions : `nativeMessaging`, `storage` et l'accès aux pages, que le navigateur annonce par « lire et
+  Permissions : `nativeMessaging` et l'accès aux pages, que le navigateur annonce par « lire et
   modifier vos données sur tous les sites ». Aucun appel réseau, aucun code chargé d'ailleurs.
 - **Relais** `cipher-bridge.exe` : installé à côté de Cipher. Il transmet les messages, ne garde rien, ne
   lit pas le coffre et peut lancer Cipher.

@@ -1,3 +1,4 @@
+import { askAccess, hasAccess } from "../access";
 import type { FillResult, FillTab, OwnMessage } from "../protocol";
 import { startPopup } from "./popup";
 
@@ -19,6 +20,8 @@ void startPopup(document.body, {
     void chrome.tabs.create({ url: chrome.runtime.getURL(`popup.html${LINK}`) });
     window.close();
   },
+  hasAccess,
+  askAccess,
   close: () => window.close(),
   linking: location.hash === LINK,
 });
