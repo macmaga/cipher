@@ -288,23 +288,37 @@ mod windows_security {
                 Some(&mut descriptor),
             )
             .ok()?;
-            let mut text = PWSTR::null();
-            let converted = ConvertSecurityDescriptorToStringSecurityDescriptorW(
+            let text = text_of(descriptor);
+            LocalFree(Some(HLOCAL(descriptor.0)));
+            text
+        }
+    }
+
+    /// Owner and rights, as Windows writes them.
+    ///
+    /// # Safety
+    /// `descriptor` is a valid security descriptor.
+    unsafe fn text_of(descriptor: PSECURITY_DESCRIPTOR) -> io::Result<String> {
+        let mut text = PWSTR::null();
+        // SAFETY: valid for the whole call, as the caller promises.
+        unsafe {
+            ConvertSecurityDescriptorToStringSecurityDescriptorW(
                 descriptor,
                 SDDL_REVISION_1,
-                wanted,
+                OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
                 &mut text,
                 None,
-            );
-            LocalFree(Some(HLOCAL(descriptor.0)));
-            converted?;
+            )?;
             take_text(text)
         }
     }
 
-    /// Made by `sid`, and open to nobody else.
+    /// Made by `sid`, and open to nobody else. Both texts are written by Windows, which shortens the
+    /// number of some accounts of this computer ("LA" is its built-in administrator).
     pub fn is_ours(rights: &str, sid: &str) -> bool {
-        rights == format!("O:{sid}D:P(A;;FA;;;{sid})")
+        OnlyUser::new(sid)
+            .and_then(|ours| ours.text())
+            .is_ok_and(|ours| ours == rights)
     }
 
     /// Copies then frees a text allocated by Windows.
@@ -338,6 +352,11 @@ mod windows_security {
                 lpSecurityDescriptor: descriptor.0,
                 bInheritHandle: false.into(),
             }))
+        }
+
+        pub fn text(&self) -> io::Result<String> {
+            // SAFETY: the descriptor lives as long as `self`.
+            unsafe { text_of(PSECURITY_DESCRIPTOR(self.0.lpSecurityDescriptor)) }
         }
 
         pub fn as_ptr(&mut self) -> *mut c_void {
@@ -582,18 +601,28 @@ mod tests {
         let (name, _guard, _service) = open(&dir);
         let sid = windows_security::user_sid().unwrap();
         let rights = windows_security::describe(&connect(&name).unwrap()).unwrap();
-        assert_eq!(rights, format!("O:{sid}D:P(A;;FA;;;{sid})"));
+        let ours = windows_security::OnlyUser::new(&sid).unwrap();
+        assert_eq!(rights, ours.text().unwrap());
+        // One account, and nobody else.
+        assert_eq!(rights.matches('(').count(), 1);
+        assert!(rights.contains("D:P(A;;FA;;;"));
         assert!(self::name().unwrap().ends_with(&sid));
     }
 
     #[test]
+    fn the_built_in_administrator_may_use_the_channel() {
+        // Windows writes "LA" for this account, not its number.
+        let user = windows_security::user_sid().unwrap();
+        let sid = format!("{}-500", user.rsplit_once('-').unwrap().0);
+        let rights = windows_security::OnlyUser::new(&sid).unwrap();
+        assert!(windows_security::is_ours(&rights.text().unwrap(), &sid));
+    }
+
+    #[test]
     fn a_channel_of_another_owner_is_refused() {
-        // "Everyone" may open this one, and it does not belong to the user alone.
         let sid = windows_security::user_sid().unwrap();
-        assert!(windows_security::is_ours(
-            &format!("O:{sid}D:P(A;;FA;;;{sid})"),
-            &sid
-        ));
+        let ours = windows_security::OnlyUser::new(&sid).unwrap();
+        assert!(windows_security::is_ours(&ours.text().unwrap(), &sid));
         for other in ["O:SYD:P(A;;FA;;;SY)", "O:BAD:", "", &format!("O:{sid}1D:")] {
             assert!(!windows_security::is_ours(other, &sid), "{other}");
         }
