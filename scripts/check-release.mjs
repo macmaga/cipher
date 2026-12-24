@@ -21,6 +21,7 @@ const MARKERS = [
   ["cipher.test", "src-tauri/src/admin_test/fake_mail.rs"],
   ["ajidiandfokmpljfdikancmpaehjnmpi", "extension/ids.json"],
   ["cipher-test@macmaga", "extension/ids.json"],
+  ["com.macmaga.cipher.test", "src-tauri/src/browser/mod.rs"],
   ["Admin / Test", "src/admin/strings.ts"],
   ["identifiants.txt", "src-tauri/src/admin_test.rs"],
   [".admin-test", "src-tauri/src/admin_test.rs"],

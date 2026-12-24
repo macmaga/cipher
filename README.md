@@ -2,7 +2,8 @@
 
 Cipher est un gestionnaire de mots de passe pour ordinateur, **hors ligne**. Vos mots de passe restent
 chez vous, dans un coffre chiffré qu'ouvre un seul mot de passe : le mot de passe maître. Pas de compte,
-pas de synchronisation, rien n'est envoyé sur Internet.
+pas de synchronisation, rien n'est envoyé sur Internet. Sous Windows, il peut aussi remplir vos mots de
+passe dans le navigateur.
 
 ![Le coffre, avec des données d'exemple](docs/images/coffre.png)
 
@@ -37,9 +38,9 @@ Microsoft.
 Calculez son empreinte et comparez-la à celle du fichier `SHA256SUMS.txt` de la même version :
 
 ```sh
-certutil -hashfile Cipher_0.1.0_x64-setup.exe SHA256   # Windows
-shasum -a 256 Cipher_0.1.0_universal.dmg               # macOS
-sha256sum Cipher_0.1.0_amd64.AppImage                  # Linux
+certutil -hashfile Cipher_0.2.0_x64-setup.exe SHA256   # Windows
+shasum -a 256 Cipher_0.2.0_universal.dmg               # macOS
+sha256sum Cipher_0.2.0_amd64.AppImage                  # Linux
 ```
 
 </details>
@@ -53,12 +54,35 @@ sha256sum Cipher_0.1.0_amd64.AppImage                  # Linux
    export). Supprimez ensuite le fichier CSV : tout le monde peut le lire.
 4. Exportez de temps en temps une **sauvegarde chiffrée** sur une clé USB (Réglages › Import et export).
 
+## Remplir dans le navigateur (Windows)
+
+Sur une page de connexion, un clic dans le champ propose vos comptes de ce site. Un clic sur un compte le
+remplit. Cipher doit être ouvert et déverrouillé, et n'envoie jamais le formulaire à votre place.
+
+1. Dans Cipher, ouvrez Réglages › **Navigateurs** et activez « Remplir dans le navigateur ».
+2. Installez l'extension :
+   - **Chrome, Edge, Brave, Opera, Opera GX :** ouvrez la page des extensions, activez le « Mode
+     développeur », puis « Charger l'extension non empaquetée » et choisissez le dossier que montre Cipher.
+   - **Firefox (140 ou plus récent) :** téléchargez le fichier `.xpi` de la même version sur la
+     [page des versions](https://github.com/macmaga/cipher/releases/latest), puis « Extensions et thèmes »
+     › roue dentée › « Installer un module depuis un fichier… ».
+3. Cliquez sur l'icône de Cipher dans le navigateur, puis sur **Relier à Cipher**. Vérifiez que le code est
+   le même des deux côtés et acceptez.
+
+L'extension est essayée avec Chrome, Edge, Opera GX et Firefox. Brave et Opera devraient marcher de la même
+façon, mais n'ont pas encore été essayés. Un formulaire placé dans un cadre, comme chez Apple, n'est pas
+rempli. Les protections et leurs limites sont expliquées dans [docs/SECURITY.md](docs/SECURITY.md).
+
+Après une mise à jour de Cipher, relancez le navigateur. Dans Firefox, installez aussi le nouveau fichier
+`.xpi`.
+
 ## Fonctionnalités
 
 - Coffre chiffré localement, mot de passe maître, verrouillage automatique.
 - Copie du nom d'utilisateur et du mot de passe sans les afficher, avec effacement automatique du
   presse-papiers (30 s par défaut, seulement si son contenu n'a pas changé).
-- Ouverture du site de l'entrée dans le navigateur.
+- Ouverture du site de l'entrée dans le navigateur et, sous Windows, remplissage des mots de passe sur les
+  pages de connexion.
 - Générateur de mots de passe aléatoires et de phrases de passe, avec estimation de l'entropie.
 - Testeur de robustesse d'un mot de passe, calculé hors ligne : rien n'est envoyé ni enregistré.
 - Réglages : délai de verrouillage automatique et d'effacement du presse-papiers, verrouillage à la
@@ -89,7 +113,9 @@ Le coffre est le fichier `vault.cipher`. Les trois sauvegardes automatiques sont
 protègent pas d'une panne du disque, contrairement à une sauvegarde exportée ailleurs.
 
 **Désinstaller** Cipher garde le coffre. Sous Windows, la case « Supprimer aussi le coffre et tous ses
-mots de passe » l'efface définitivement.
+mots de passe » l'efface définitivement. Retirez aussi l'extension du navigateur. Avec la version `.msi`,
+désactivez d'abord « Remplir dans le navigateur » : sinon, deux petites entrées inutiles, sans mot de passe,
+restent dans Windows.
 
 **Mettre à jour :** installez la nouvelle version par-dessus l'ancienne. Le coffre est conservé.
 
@@ -128,4 +154,6 @@ pnpm tauri build    # produire l'installeur
 - Phrases de passe : [EFF large wordlist](https://www.eff.org/dice) de l'Electronic Frontier Foundation,
   sous licence [CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/).
 - Police : [Inter](https://rsms.me/inter/). Icônes : [Lucide](https://lucide.dev/).
+- Domaines des sites : [Public Suffix List](https://publicsuffix.org/) de Mozilla, sous licence
+  [MPL 2.0](https://mozilla.org/MPL/2.0/).
 - Application : [Tauri](https://tauri.app/). Chiffrement : [RustCrypto](https://github.com/RustCrypto).

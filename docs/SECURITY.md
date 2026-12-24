@@ -4,7 +4,8 @@ Ce document dit contre quoi Cipher protège vos mots de passe, contre quoi il ne
 protéger, et comment signaler une faille.
 
 Cipher n'a pas été vérifié par une société de sécurité indépendante. Un audit interne a été fait
-avant la première version : [audit-2026-12-22.md](audit-2026-12-22.md).
+avant la première version ([audit-2026-12-22.md](audit-2026-12-22.md)), puis un autre pour le remplissage
+dans le navigateur ([audit-2026-12-24.md](audit-2026-12-24.md)).
 
 ## En bref
 
@@ -23,6 +24,7 @@ avant la première version : [audit-2026-12-22.md](audit-2026-12-22.md).
 | Quelqu'un modifie le fichier du coffre | Cipher refuse de l'ouvrir, sans rien révéler. |
 | Vous vous éloignez de l'écran | Le coffre se verrouille après un délai réglable (5 minutes par défaut) et à la mise en veille. |
 | Un mot de passe reste dans le presse-papiers | Il est effacé après 30 secondes (réglable) et au verrouillage, et n'entre pas dans l'historique de Windows. |
+| Un faux site imite un vrai | Le remplissage dans le navigateur ne propose rien : l'adresse n'est pas la même. |
 | Le coffre est abîmé | Cipher garde trois sauvegardes automatiques, chiffrées de la même façon. |
 
 ## Ce que Cipher ne protège pas
@@ -38,6 +40,40 @@ avant la première version : [audit-2026-12-22.md](audit-2026-12-22.md).
 - **Les fichiers exportés en clair (CSV).** Tout le monde peut les lire. Supprimez-les dès que possible.
   Ouvert dans un tableur, un texte qui commence par `=` peut aussi y être pris pour une formule.
 - **Les captures d'écran et le partage d'écran**, qui montrent ce que Cipher affiche.
+
+## Remplissage dans le navigateur
+
+Cette option existe sous Windows et elle est **désactivée par défaut**. L'extension demande à Cipher les
+comptes du site ouvert, par un canal interne à l'ordinateur : aucun port réseau, rien sur Internet.
+
+Ce que Cipher garantit :
+
+- **Un navigateur doit être relié** par vous, dans Cipher déverrouillé, avec le même code des deux côtés.
+  « Retirer » le coupe aussitôt.
+- **Un mot de passe part seulement après votre clic**, pour un seul compte. Cipher vérifie lui-même
+  l'adresse : seule l'adresse exacte enregistrée est remplie. Pour une autre adresse du même site, il vous
+  pose la question. Un compte enregistré en `https` n'est jamais rempli sur une page `http`.
+- **Coffre verrouillé, rien ne sort**, pas même la liste des comptes.
+- Le canal est réservé à votre compte Windows, et Cipher accepte dix remplissages par minute au plus.
+- Le menu se ferme si la page essaie de le cacher ou de le couvrir pour voler un clic. Dans le doute,
+  utilisez le bouton de Cipher dans la barre du navigateur.
+
+Ce que Cipher ne peut pas garantir :
+
+- **Une fois rempli, le mot de passe appartient à la page.** Le site le lit, comme si vous l'aviez tapé. Une
+  autre extension du navigateur, si elle est malveillante, peut le lire aussi : gardez peu d'extensions.
+- **Il reste dans la mémoire du navigateur**, que Cipher ne peut pas effacer.
+- **Un site piraté**, à sa vraie adresse, peut voler le mot de passe que vous y remplissez.
+- **Un logiciel malveillant sur l'ordinateur** peut voler l'autorisation du navigateur et demander des mots
+  de passe tant que le coffre est ouvert. La limite de dix par minute le ralentit, sans l'arrêter.
+- **L'extension voit les pages web** pour y trouver les champs de connexion. Le navigateur l'annonce par
+  « lire et modifier vos données sur tous les sites ». Elle ne transmet que l'adresse du site, à Cipher
+  seulement. Son code, lisible, est dans le dossier `extension`.
+- Dans Firefox, l'extension détecte moins bien un menu couvert : ce navigateur ne dit pas ce qu'il affiche
+  vraiment.
+
+Si vous pensez qu'un navigateur est compromis, retirez-le dans Réglages › Navigateurs, puis changez les mots
+de passe utilisés avec lui.
 
 ## Les anciennes copies
 
@@ -55,7 +91,8 @@ Un fichier supprimé ou remplacé peut parfois être retrouvé sur le disque. Ch
 
 ## Ce qui n'est pas chiffré
 
-À côté du coffre, un fichier contient vos réglages (thème, délais). Le coffre lui-même laisse voir sa
+À côté du coffre, un fichier contient vos réglages (thème, délais). Un autre contient le nom des navigateurs
+reliés, la date et une empreinte qui ne permet pas de retrouver leur autorisation. Le coffre lui-même laisse voir sa
 taille, ses réglages de chiffrement et s'il a une clé de récupération, jamais un titre ni une adresse.
 
 Une personne qui peut écrire dans ce dossier peut supprimer le coffre, ou le remplacer par une version
@@ -72,7 +109,7 @@ principal efface les clés, les mots de passe et les notes. Il reste des limites
 - **La partie web de l'interface** (le moteur de Windows, macOS ou Linux) reçoit ce qui est tapé ou
   affiché. Cipher l'oublie au verrouillage, mais ne peut pas forcer l'effacement : des traces peuvent
   rester jusqu'à la fermeture de Cipher.
-- **Des copies de passage** (échanges avec l'interface, lecture d'un coffre ou d'un CSV,
+- **Des copies de passage** (échanges avec l'interface ou le navigateur, lecture d'un coffre ou d'un CSV,
   presse-papiers) sont libérées sans effacement garanti.
 - **Les titres, adresses et noms d'utilisateur** sont libérés au verrouillage, mais pas effacés.
 - **Le système** peut écrire la mémoire sur le disque : veille prolongée, fichier d'échange, rapport

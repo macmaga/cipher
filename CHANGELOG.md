@@ -1,5 +1,29 @@
 # Journal des versions
 
+## 0.2.0
+
+Cipher peut maintenant remplir vos mots de passe dans le navigateur, sous Windows.
+
+**Avant d'installer :** Cipher n'est pas signé par un certificat payant. Windows et macOS affichent donc un
+avertissement ; le [README](https://github.com/macmaga/cipher#installer) explique quoi faire. Installez
+cette version par-dessus l'ancienne : le coffre est conservé.
+
+### Nouveau
+
+- Sur une page de connexion, Cipher propose vos comptes de ce site et remplit celui que vous choisissez.
+- Pour Chrome, Edge, Brave, Opera, Opera GX et Firefox, avec une petite extension à installer une fois. Brave
+  et Opera n'ont pas encore été essayés.
+- L'option est désactivée au départ. Elle s'active dans Réglages › Navigateurs, qui explique l'installation.
+- Tout se passe sur votre ordinateur : rien n'est envoyé sur Internet.
+
+### Bon à savoir
+
+- Un compte est rempli seulement à l'adresse exacte enregistrée. Pour une autre adresse du même site, Cipher
+  demande d'abord votre accord.
+- Cipher n'enregistre pas encore les mots de passe tapés sur un site, et n'envoie jamais le formulaire.
+- Les formulaires placés dans un cadre, comme chez Apple, ne sont pas remplis.
+- Rien ne change dans le chiffrement ni dans le format du coffre.
+
 ## 0.1.0
 
 Première version.

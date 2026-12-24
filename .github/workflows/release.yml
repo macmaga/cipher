@@ -25,7 +25,7 @@ jobs:
         include:
           - os: windows-latest
             args: --bundles nsis,msi
-            program: src-tauri/target/release/cipher.exe
+            program: src-tauri/target/release/cipher.exe src-tauri/target/release/cipher-bridge.exe
             out: src-tauri/target/release/bundle
           - os: ubuntu-22.04
             args: --bundles appimage,deb
@@ -64,7 +64,7 @@ jobs:
 
       - run: pnpm tauri build ${{ matrix.args }} -- --locked
 
-      - name: Check that the program has no test mode
+      - name: Check that the programs have no test mode
         run: node scripts/check-release.mjs ${{ matrix.program }}
 
       - name: Gather the installers
@@ -79,6 +79,15 @@ jobs:
         with:
           name: installers-${{ runner.os }}
           path: installers/*
+          retention-days: 7
+          if-no-files-found: error
+
+      # Installed from its folder in the other browsers; for Firefox, Mozilla must sign it first.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: runner.os == 'Windows'
+        with:
+          name: extension-firefox
+          path: extension/dist/firefox
           retention-days: 7
           if-no-files-found: error
 
@@ -98,6 +107,11 @@ jobs:
           $picture = New-Object System.Drawing.Bitmap $size.Width, $size.Height
           [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
           $picture.Save("$PWD/screen.png")
+          # What browsers need: the relay, which answers, and the extension of this version.
+          node scripts/check-relay.mjs "$env:LOCALAPPDATA/Cipher/cipher-bridge.exe"
+          if ($LASTEXITCODE -ne 0) { throw "The relay does not answer" }
+          $extension = Get-Content "$env:LOCALAPPDATA/Cipher/extension/manifest.json" | ConvertFrom-Json
+          if ($extension.version -ne (Get-Content package.json | ConvertFrom-Json).version) { throw "Wrong extension" }
           Stop-Process $app
           Start-Sleep 2
           # Removing Cipher keeps the vault, unless the person asks otherwise.
@@ -107,6 +121,7 @@ jobs:
           for ($i = 0; (Test-Path "$env:LOCALAPPDATA/Cipher/cipher.exe") -and $i -lt 30; $i++) { Start-Sleep 1 }
           if (Test-Path "$env:LOCALAPPDATA/Cipher/cipher.exe") { throw "Cipher is still there" }
           if (-not (Test-Path $vault)) { throw "The vault was removed" }
+          if (Test-Path "$env:LOCALAPPDATA/Cipher/cipher-bridge.exe") { throw "The relay is still there" }
 
       - name: Try it (Linux)
         if: runner.os == 'Linux'

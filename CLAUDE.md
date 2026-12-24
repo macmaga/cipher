@@ -25,7 +25,8 @@ propre coffre. Propriétaire : Macmaga (francophone).
   (vérifier : `pnpm build` puis `grep -rl "(exemple)" dist/` ⇒ rien).
 - `pnpm admin` — **mode de test** (« Admin / Test ») : vraie app, coffre de test dans
   `.admin-test/` (ignoré par git ; mot de passe et clé dans `identifiants.txt`). Voir plus bas. Construit aussi
-  le relais des navigateurs ; `pnpm tauri dev` ne le fait pas (`cargo build --bin cipher-bridge` avant).
+  le relais des navigateurs ; `pnpm tauri dev` ne le fait pas (`cargo build --features relay --bin cipher-bridge`
+  avant).
 - `pnpm tauri build` — build de production
 - `pnpm test` — tests front (Vitest) ; `pnpm rust:test` — tests Rust
 - `pnpm lint` / `pnpm format` / `pnpm format:check` / `pnpm typecheck` — qualité front
@@ -124,8 +125,8 @@ propre coffre. Propriétaire : Macmaga (francophone).
   clair exige le mot de passe maître à chaque fois (`export_grant`, un seul usage). Limite : les
   petits tampons internes de la bibliothèque `csv` ne sont pas effacés. Front : `TransferSection`
   (Réglages › Import et export), `OpenBackup` (écran de bienvenue).
-- **Remplissage dans le navigateur** (`browser/`, Windows seulement, option éteinte par défaut ; version 0.2.0,
-  en cours) : l'extension parle au relais `cipher-bridge.exe` (`src/bin`, lancé par le navigateur), qui
+- **Remplissage dans le navigateur** (`browser/`, Windows seulement, option éteinte par défaut ; depuis la
+  version 0.2.0) : l'extension parle au relais `cipher-bridge.exe` (`src/bin`, lancé par le navigateur), qui
   transmet à Cipher par un canal nommé Windows réservé au compte de l'utilisateur (`channel`). Aucun port
   réseau. `service` décide de tout ; `site` compare les adresses (seule l'adresse exacte est remplie, une
   autre adresse du même site demande un oui dans Cipher) ; `links` garde les navigateurs reliés
@@ -138,8 +139,8 @@ propre coffre. Propriétaire : Macmaga (francophone).
   `open_extension_folder` ; événement `browser-request` (sans contenu).
 - **Extension** (`extension/`, TypeScript sans React, textes dans `src/fr.json`) : `node extension/build.mjs`
   (`pnpm ext:build`, lancé par `pnpm build`) écrit `extension/dist/chromium`, livré avec Cipher sous
-  Windows (`tauri.windows.conf.json`), et `firefox`, même code avec un autre manifeste (pas encore livré : Mozilla
-  doit le signer) ; avec `test`, `chromium-test` et `firefox-test` pour le mode de test. Jeton dans `token-store`
+  Windows (`tauri.windows.conf.json`), et `firefox`, même code avec un autre manifeste (à faire signer par
+  Mozilla à chaque version : [docs/firefox.md](docs/firefox.md)) ; avec `test`, `chromium-test` et `firefox-test` pour le mode de test. Jeton dans `token-store`
   (IndexedDB) : jamais dans `chrome.storage`, lisible depuis les pages sous Firefox. `background-core` :
   un seul relais, une question à la fois, jeton jamais donné à une page ; l'adresse vient de `sender`. Le mot
   de passe n'est envoyé qu'en réponse à la page qui le demande. `content/fields` cherche les champs (dans le
@@ -201,6 +202,10 @@ propre coffre. Propriétaire : Macmaga (francophone).
 - Avant un tag : même version dans `package.json`, `tauri.conf.json` et `Cargo.toml` (vérifié par
   `check-release.mjs`), une section `## x.y.z` dans `CHANGELOG.md` (elle devient le texte de la version),
   `node scripts/third-party.mjs` (licences des bibliothèques), et `/security-review`.
+- Le relais n'est fabriqué que sous Windows : fonction Cargo `relay`, allumée par `tauri.windows.conf.json`
+  (pour un Mac universel, Tauri n'assemble que le programme principal et la fabrication échouerait).
+  `scripts/check-relay.mjs` interroge le relais installé. L'extension pour Firefox sort dans
+  `extension-firefox` ; une personne la fait signer et l'ajoute au brouillon.
 - `src-tauri/installer/` : textes français et question de confirmation du désinstallateur Windows, qui
   peut effacer le dossier du coffre. À comparer avec ceux de Tauri à chaque mise à jour de sa CLI.
 - Ne jamais publier un programme compilé sur un ordinateur personnel : il contient le chemin de son dossier
@@ -215,7 +220,9 @@ propre coffre. Propriétaire : Macmaga (francophone).
 - Mot de passe maître et clé de chiffrement **ne quittent jamais le processus Rust** et ne sont
   jamais écrits sur disque, dans les logs ou dans les messages d'erreur.
 - Le front ne reçoit que ce qui est affiché. Le mot de passe d'une entrée n'est demandé à Rust
-  que sur « afficher » ou « copier ».
+  que sur « afficher », « copier » ou « remplir » (navigateur relié, après un vrai clic).
+- **Canal des navigateurs** : jamais de port réseau ; Cipher refait lui-même le contrôle d'adresse ; aucun
+  mot de passe dans la liste des comptes ; coffre verrouillé ⇒ rien d'autre que « verrouillé ».
 - Secrets en mémoire Rust dans `Secret`/`Zeroizing`, effacés au verrouillage. Limite assumée :
   certaines copies intermédiaires (sérialisation JSON) ne sont pas garanties effacées ; effacement
   au mieux, audit `zeroize-audit` en phase 10, limite écrite dans `docs/SECURITY.md`.
@@ -326,7 +333,8 @@ tronqué/vide/version inconnue = erreur propre.
 - Spec (référence) : [PROMPT_gestionnaire_mdp.md](PROMPT_gestionnaire_mdp.md)
 - Design (l'emporte en cas de conflit) : [docs/superpowers/specs/2026-12-21-cipher-design.md](docs/superpowers/specs/2026-12-21-cipher-design.md)
 - Récupération du coffre (clé, puis email) : [docs/superpowers/specs/2026-12-22-recuperation-coffre-design.md](docs/superpowers/specs/2026-12-22-recuperation-coffre-design.md)
-- Sécurité : [docs/SECURITY.md](docs/SECURITY.md) (à tenir à jour), audit : [docs/audit-2026-12-22.md](docs/audit-2026-12-22.md).
+- Sécurité : [docs/SECURITY.md](docs/SECURITY.md) (à tenir à jour), audits : [docs/audit-2026-12-22.md](docs/audit-2026-12-22.md), [docs/audit-2026-12-24.md](docs/audit-2026-12-24.md).
   GitHub Actions : actions fixées par empreinte ; `audit.yml` lance `pnpm audit` et `cargo audit`.
+- Extension pour Firefox, signature par Mozilla : [docs/firefox.md](docs/firefox.md)
 - Remplissage dans le navigateur : [docs/superpowers/specs/2026-12-23-remplissage-navigateur-design.md](docs/superpowers/specs/2026-12-23-remplissage-navigateur-design.md)
 - Plans : [docs/superpowers/plans/](docs/superpowers/plans/)
