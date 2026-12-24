@@ -346,7 +346,7 @@
     "browsers": {
       "option": "Remplir dans le navigateur",
       "optionHint": "Sur une page de connexion, l’extension Cipher propose vos comptes de ce site et remplit celui que vous choisissez. Cipher doit être ouvert et déverrouillé.",
-      "installTitle": "Installer l’extension",
+      "installTitle": "Installer dans Chrome, Edge, Brave, Opera ou Opera GX",
       "installSteps": [
         "Dans le navigateur, ouvrez la page des extensions.",
         "Activez le « Mode développeur ».",
@@ -354,6 +354,13 @@
         "Cliquez sur l’icône de Cipher dans le navigateur, puis sur « Relier à Cipher »."
       ],
       "openFolder": "Ouvrir le dossier de l’extension",
+      "firefoxTitle": "Installer dans Firefox",
+      "firefoxSteps": [
+        "Sur la page de Cipher, ouvrez « Releases », puis téléchargez le fichier qui finit par « .xpi ».",
+        "Dans Firefox, ouvrez « Extensions et thèmes », puis la roue dentée et « Installer un module depuis un fichier… ».",
+        "Cliquez sur l’icône de Cipher dans Firefox, puis sur « Relier à Cipher »."
+      ],
+      "openPage": "Ouvrir la page de Cipher",
       "linkedTitle": "Navigateurs reliés",
       "none": "Aucun navigateur relié.",
       "linkedAt": "Relié le {date}",

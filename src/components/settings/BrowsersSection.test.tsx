@@ -28,7 +28,7 @@ describe("BrowsersSection", () => {
   it("browser_fill_is_off_by_default", async () => {
     await setup();
     expect(await option()).toHaveAttribute("aria-checked", "false");
-    expect(screen.queryByText("Installer l’extension")).toBeNull();
+    expect(screen.queryByRole("heading", { name: /^Installer dans/ })).toBeNull();
   });
 
   it("turning_on_shows_how_to_install", async () => {
@@ -36,9 +36,24 @@ describe("BrowsersSection", () => {
     const open = vi.spyOn(client, "openExtensionFolder");
     await user.click(await option());
     await waitFor(async () => expect(await option()).toHaveAttribute("aria-checked", "true"));
-    expect(screen.getByText("Installer l’extension")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", {
+        name: "Installer dans Chrome, Edge, Brave, Opera ou Opera GX",
+      }),
+    ).toBeInTheDocument();
     expect(screen.getByText("Aucun navigateur relié.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Ouvrir le dossier de l’extension" }));
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it("firefox_has_its_own_steps_and_opens_the_page_of_cipher", async () => {
+    const { client, user } = await setup();
+    const open = vi.spyOn(client, "openSourcePage");
+    await user.click(await option());
+    const title = await screen.findByRole("heading", { name: "Installer dans Firefox" });
+    const card = within(title.closest("section")!);
+    expect(card.getByText(/\.xpi/)).toBeInTheDocument();
+    await user.click(card.getByRole("button", { name: "Ouvrir la page de Cipher" }));
     expect(open).toHaveBeenCalledTimes(1);
   });
 

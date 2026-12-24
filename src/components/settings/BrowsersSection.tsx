@@ -62,23 +62,20 @@ export function BrowsersSection() {
       ) : null}
       {status?.enabled ? (
         <>
-          <section className={cardStyles.card}>
-            <h4 className={cardStyles.title}>{text.installTitle}</h4>
-            <ol className={styles.steps}>
-              {text.installSteps.map((step) => (
-                <li key={step}>{step}</li>
-              ))}
-            </ol>
-            <div className={cardStyles.actions}>
-              <Button
-                variant="secondary"
-                disabled={pending}
-                onClick={() => void run(() => client.openExtensionFolder())}
-              >
-                {text.openFolder}
-              </Button>
-            </div>
-          </section>
+          <InstallCard
+            title={text.installTitle}
+            steps={text.installSteps}
+            action={text.openFolder}
+            disabled={pending}
+            onAction={() => void run(() => client.openExtensionFolder())}
+          />
+          <InstallCard
+            title={text.firefoxTitle}
+            steps={text.firefoxSteps}
+            action={text.openPage}
+            disabled={pending}
+            onAction={() => void run(() => client.openSourcePage())}
+          />
           <LinkedBrowsers
             browsers={status.browsers}
             disabled={pending}
@@ -87,6 +84,32 @@ export function BrowsersSection() {
         </>
       ) : null}
     </div>
+  );
+}
+
+interface InstallCardProps {
+  title: string;
+  steps: string[];
+  action: string;
+  disabled: boolean;
+  onAction: () => void;
+}
+
+function InstallCard({ title, steps, action, disabled, onAction }: InstallCardProps) {
+  return (
+    <section className={cardStyles.card}>
+      <h4 className={cardStyles.title}>{title}</h4>
+      <ol className={styles.steps}>
+        {steps.map((step) => (
+          <li key={step}>{step}</li>
+        ))}
+      </ol>
+      <div className={cardStyles.actions}>
+        <Button variant="secondary" disabled={disabled} onClick={onAction}>
+          {action}
+        </Button>
+      </div>
+    </section>
   );
 }
 
