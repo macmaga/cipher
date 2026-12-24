@@ -36,6 +36,16 @@ export function BrowsersSection() {
   // A browser may be linked while this is on screen.
   useBrowserRequests(load);
 
+  async function change(enabled: boolean) {
+    try {
+      setStatus(await client.setBrowserFill(enabled));
+    } catch (e) {
+      // Shows what is really on.
+      load();
+      throw e;
+    }
+  }
+
   const text = t.settings.browsers;
   const shownError = error ?? loadError;
   return (
@@ -47,9 +57,7 @@ export function BrowsersSection() {
               <SwitchControl
                 id={id}
                 checked={status.enabled}
-                onChange={(enabled) =>
-                  void run(async () => setStatus(await client.setBrowserFill(enabled)))
-                }
+                onChange={(enabled) => void run(() => change(enabled))}
               />
             )}
           </SettingRow>

@@ -84,7 +84,8 @@ pub async fn browser_status(state: State<'_, BrowserState>) -> Result<BrowserSta
     blocking(&state, |switch| Ok(status(switch))).await
 }
 
-/// The choice is saved only once it works, and turning it off always stops the channel first.
+/// On: saved only once it works. Off: the channel stops first, and the choice is saved even when the
+/// registration cannot be removed, so that the option does not come back at the next start.
 #[tauri::command]
 pub async fn set_browser_fill(
     app: AppHandle,
@@ -96,14 +97,14 @@ pub async fn set_browser_fill(
         let failed = |_| SessionError::BrowserFillFailed;
         if enabled {
             switch.turn_on().map_err(failed)?;
-        } else {
-            switch.turn_off().map_err(failed)?;
-        }
-        if preferences::set_browser_fill_file(&path, enabled).is_err() {
-            if enabled {
+            if let Err(e) = preferences::set_browser_fill_file(&path, true) {
                 let _ = switch.turn_off();
+                return Err(failed(e));
             }
-            return Err(SessionError::BrowserFillFailed);
+        } else {
+            let removed = switch.turn_off();
+            preferences::set_browser_fill_file(&path, false).map_err(failed)?;
+            removed.map_err(failed)?;
         }
         Ok(status(switch))
     })

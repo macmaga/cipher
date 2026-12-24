@@ -68,6 +68,19 @@ describe("BrowsersSection", () => {
     expect(await option()).toHaveAttribute("aria-checked", "false");
   });
 
+  it("a_failed_change_shows_what_is_really_on", async () => {
+    const { client, user } = await setup(true);
+    await waitFor(async () => expect(await option()).toHaveAttribute("aria-checked", "true"));
+    const off = client.setBrowserFill;
+    vi.spyOn(client, "setBrowserFill").mockImplementationOnce(async (enabled) => {
+      await off(enabled);
+      throw Object.assign(new Error("Impossible de modifier"), { code: "browser_fill_failed" });
+    });
+    await user.click(await option());
+    expect(await screen.findByRole("alert")).toHaveTextContent("Impossible de modifier");
+    await waitFor(async () => expect(await option()).toHaveAttribute("aria-checked", "false"));
+  });
+
   it("linked_browsers_can_be_removed_after_confirmation", async () => {
     const { client, user } = await setup(true);
     const list = await screen.findByRole("list", { name: "Navigateurs reliés" });

@@ -349,9 +349,9 @@
       "installTitle": "Installer dans Chrome, Edge, Brave, Opera ou Opera GX",
       "installSteps": [
         "Dans le navigateur, ouvrez la page des extensions.",
-        "Activez le « Mode développeur ».",
+        "Activez le « Mode développeur », et laissez-le activé.",
         "Choisissez « Charger l’extension non empaquetée », puis le dossier de l’extension.",
-        "Cliquez sur l’icône de Cipher dans le navigateur, puis sur « Relier à Cipher »."
+        "Cliquez sur l’icône de Cipher dans le navigateur (au besoin, dans le menu en forme de pièce de puzzle), puis sur « Relier à Cipher »."
       ],
       "openFolder": "Ouvrir le dossier de l’extension",
       "firefoxTitle": "Installer dans Firefox",
