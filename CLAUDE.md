@@ -147,7 +147,8 @@ propre coffre. Propriétaire : Macmaga (francophone).
   le cache ou le couvre (Firefox ne dit pas ce qu'il dessine : `guard` cherche aussi dans les racines fermées).
   Aucun appel réseau : vérifié par `check-release.mjs` et par la CSP du manifeste.
   Essai réel : `node scripts/try-extension.mjs` dans un **terminal ordinaire** (Edge ne démarre pas depuis
-  l'application Claude), coffre de test seulement ; `--pages` sert les pages d'essai pour un essai à la main.
+  l'application Claude), Firefox compris, coffre de test seulement ; `--pause` essaie aussi après la mise en
+  veille de l'extension ; `--pages` sert les pages d'essai pour un essai à la main.
 - **Fenêtre** (`window.rs`) : remplissage automatique du moteur web désactivé, navigation limitée aux
   pages de Cipher (`is_own_page`), aucune nouvelle fenêtre.
 - **Permissions** : jamais de `:default` dans `capabilities/default.json` ; `src/capabilities.test.ts`

@@ -2,6 +2,7 @@
 // vault only:
 //   node scripts/try-extension.mjs              every installed browser
 //   node scripts/try-extension.mjs chrome edge  these ones
+//   node scripts/try-extension.mjs --pause      also fills after the browser put the extension to sleep
 //   node scripts/try-extension.mjs --pages      only serves the pages, for a trial by hand
 // Each browser gets a new, temporary profile. What was started is stopped at the end.
 import { Buffer } from "node:buffer";
@@ -18,13 +19,18 @@ const ROOT = resolve(import.meta.dirname, "..");
 const PORT = 1441;
 const CIPHER_PORT = 9333;
 const SITE = `http://essai.localhost:${PORT}`;
-const { chromium: ID } = JSON.parse(readFileSync(join(ROOT, "extension/ids.json"), "utf8")).test;
+const IDS = JSON.parse(readFileSync(join(ROOT, "extension/ids.json"), "utf8")).test;
+const ID = IDS.chromium;
+const FIREFOX_PORT = 9444;
+/** Firefox gives extensions a random address: fixed here, in the temporary profile. */
+const FIREFOX_UUID = "6f1c1f0e-3f5a-4a53-9d38-6a1f6f0c1a11";
 const { ProgramFiles, "ProgramFiles(x86)": ProgramFiles86, LOCALAPPDATA } = process.env;
 const BROWSERS = {
   chrome: join(ProgramFiles, "Google/Chrome/Application/chrome.exe"),
   edge: join(ProgramFiles86, "Microsoft/Edge/Application/msedge.exe"),
   operagx: join(LOCALAPPDATA, "Programs/Opera GX/opera.exe"),
   opera: join(LOCALAPPDATA, "Programs/Opera/opera.exe"),
+  firefox: join(ProgramFiles, "Mozilla Firefox/firefox.exe"),
   brave: join(ProgramFiles, "BraveSoftware/Brave-Browser/Application/brave.exe"),
 };
 
@@ -76,8 +82,10 @@ function protocol(write) {
   let last = 0;
   return {
     receive(text) {
-      const { id, result, error } = JSON.parse(text);
-      waiting.get(id)?.(error ? Promise.reject(new Error(error.message)) : result);
+      const { id, result, error, message } = JSON.parse(text);
+      waiting.get(id)?.(
+        error ? Promise.reject(new Error(error.message ?? `${error}: ${message}`)) : result,
+      );
       waiting.delete(id);
     },
     send: (method, params = {}, sessionId = undefined) =>
@@ -152,7 +160,20 @@ async function startCipher() {
   return { app, run, unlock, ready, close: () => socket.close() };
 }
 
-async function startBrowser(name) {
+/** Closes a browser started here and removes its profile. */
+async function end(child, profile, close) {
+  await Promise.race([close().catch(() => {}), wait(3000)]);
+  await wait(1000);
+  kill(child);
+  await wait(500);
+  try {
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+  } catch {
+    console.warn(`left behind: ${profile}`);
+  }
+}
+
+async function startChromium(name) {
   const profile = mkdtempSync(join(tmpdir(), `cipher-try-${name}-`));
   const args = [
     `--user-data-dir=${profile}`,
@@ -197,7 +218,7 @@ async function startBrowser(name) {
     await command("Page.bringToFront").catch(() => {});
     return {
       run: (code) => evaluate(command, code),
-      command,
+      screenshot: async () => (await command("Page.captureScreenshot")).data,
       close: () => send("Target.closeTarget", { targetId }),
       async click(x, y) {
         for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
@@ -219,25 +240,99 @@ async function startBrowser(name) {
     await worker.run(`await chrome.action.openPopup()`);
     return attach((await until("toolbar window", () => find(null, "popup.html"))).targetId);
   }
-  async function stop() {
-    await Promise.race([send("Browser.close").catch(() => {}), wait(3000)]);
-    await wait(1000);
-    kill(child);
-    await wait(500);
-    try {
-      rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
-    } catch {
-      console.warn(`left behind: ${profile}`);
-    }
+  const stop = () => end(child, profile, () => send("Browser.close"));
+  return { product, pages: `chrome-extension://${ID}`, open, openToolbar, stop };
+}
+
+/** The same with Firefox, which has its own protocol (WebDriver BiDi). */
+async function startFirefox() {
+  const profile = mkdtempSync(join(tmpdir(), "cipher-try-firefox-"));
+  const preferences = {
+    "extensions.webextensions.uuids": JSON.stringify({ [IDS.firefox]: FIREFOX_UUID }),
+    "datareporting.policy.dataSubmissionEnabled": false,
+    "browser.shell.checkDefaultBrowser": false,
+    "browser.aboutwelcome.enabled": false,
+  };
+  const lines = Object.entries(preferences).map(
+    ([name, value]) => `user_pref(${JSON.stringify(name)}, ${JSON.stringify(value)});`,
+  );
+  writeFileSync(join(profile, "user.js"), lines.join("\n"));
+  const args = ["-headless", "-no-remote", "-profile", profile];
+  const size = ["-width", "900", "-height", "700"];
+  const child = spawn(
+    BROWSERS.firefox,
+    [...args, ...size, `--remote-debugging-port=${FIREFOX_PORT}`],
+    // Without this, pages of extensions cannot be opened.
+    { stdio: "ignore", env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1" } },
+  );
+  const connect = () =>
+    new Promise((done) => {
+      const socket = new WebSocket(`ws://127.0.0.1:${FIREFOX_PORT}/session`);
+      socket.onopen = () => done(socket);
+      socket.onerror = () => done(null);
+    });
+  const socket = await until("Firefox", connect, 30_000);
+  const { send, receive } = protocol((text) => socket.send(text));
+  socket.onmessage = (message) => receive(message.data);
+  const { capabilities } = await send("session.new", { capabilities: {} });
+  await send("webExtension.install", {
+    extensionData: { type: "path", path: join(ROOT, "extension/dist/firefox-test") },
+  });
+  const pages = `moz-extension://${FIREFOX_UUID}`;
+  async function open(url) {
+    const { context } = await send("browsingContext.create", { type: "tab" });
+    await send("browsingContext.navigate", { context, url, wait: "complete" });
+    return {
+      async run(code) {
+        const { result, exceptionDetails } = await send("script.evaluate", {
+          expression: `(async () => JSON.stringify(await (async () => { ${code} })()) ?? "null")()`,
+          target: { context },
+          awaitPromise: true,
+        });
+        if (exceptionDetails) throw new Error(exceptionDetails.text);
+        return JSON.parse(result.value);
+      },
+      screenshot: async () => (await send("browsingContext.captureScreenshot", { context })).data,
+      close: () => send("browsingContext.close", { context }),
+      front: () => send("browsingContext.activate", { context }),
+      click: (x, y) =>
+        send("input.performActions", {
+          context,
+          actions: [
+            {
+              type: "pointer",
+              id: "mouse",
+              actions: [
+                { type: "pointerMove", x: Math.round(x), y: Math.round(y) },
+                { type: "pointerDown", button: 0 },
+                { type: "pointerUp", button: 0 },
+              ],
+            },
+          ],
+        }),
+    };
   }
-  return { product, open, openToolbar, stop };
+  /** Reached from a page of the extension: the protocol does not list the toolbar window. */
+  async function openToolbar(tab) {
+    const helper = await open(`${pages}/popup.css`);
+    await tab.front();
+    await helper.run(`await browser.action.openPopup()`);
+    const popup = `const [popup] = browser.extension.getViews({ type: "popup" });
+      const document = popup?.document; if (!document) return false;`;
+    return {
+      run: (code) => helper.run(`${popup} ${code}`),
+      screenshot: () => null,
+    };
+  }
+  const stop = () => end(child, profile, () => send("browser.close"));
+  return { product: `Firefox/${capabilities.browserVersion}`, pages, open, openToolbar, stop };
 }
 
 /** A picture of the page, when `SHOTS` names a folder. */
 async function picture(tab, name) {
   if (!process.env.SHOTS) return;
-  const { data } = await tab.command("Page.captureScreenshot");
-  writeFileSync(join(process.env.SHOTS, `${name}.png`), Buffer.from(data, "base64"));
+  const data = await tab.screenshot();
+  if (data) writeFileSync(join(process.env.SHOTS, `${name}.png`), Buffer.from(data, "base64"));
 }
 
 /** Clicks in a field, then on the first account under it. */
@@ -261,11 +356,11 @@ const VALUES = `const doc = document.querySelector("iframe")?.contentDocument ??
     + (doc.querySelector("#kept") ? "=" + doc.querySelector("#kept").textContent : "")`;
 
 async function tryBrowser(name, cipher) {
-  const browser = await startBrowser(name);
+  const browser = await (name === "firefox" ? startFirefox() : startChromium(name));
   const results = [];
   try {
     await wait(1500);
-    const link = await browser.open(`chrome-extension://${ID}/popup.html#relier`);
+    const link = await browser.open(`${browser.pages}/popup.html#relier`);
     const code = await until("code", () =>
       link.run(`return document.querySelector(".code")?.textContent`),
     );
@@ -298,20 +393,31 @@ async function tryBrowser(name, cipher) {
     }
     const tab = await browser.open(`${SITE}/one-page`);
     await wait(500);
-    const toolbar = await browser.openToolbar();
+    const toolbar = await browser.openToolbar(tab);
     await until("account", () => toolbar.run(`return document.querySelector(".account") !== null`));
     await picture(toolbar, `${name}-toolbar`);
     toolbar.run(`document.querySelector(".account").click()`).catch(() => {});
     await wait(700);
     const result = (await tab.run(VALUES)) === "essai/secret-1" ? "filled" : "refused";
     results.push({ page: "toolbar", result, ok: result === "filled", menu: true, sprung: true });
+    if (process.argv.includes("--pause")) {
+      await tab.close();
+      await wait(45_000);
+      const later = await browser.open(`${SITE}/one-page`);
+      later.name = `${name}-pause`;
+      await wait(500);
+      const menu = await fillFrom(later, "#u");
+      const filled = (await later.run(VALUES)) === "essai/secret-1";
+      const again = filled ? "filled" : "refused";
+      results.push({ page: "after a pause", result: again, ok: filled, menu, sprung: true });
+    }
   } finally {
     await browser.stop();
   }
   return { product: browser.product, results };
 }
 
-const asked = process.argv.slice(2);
+const asked = process.argv.slice(2).filter((name) => !name.startsWith("--"));
 const names = Object.keys(BROWSERS).filter(
   (name) => existsSync(BROWSERS[name]) && (asked.length === 0 || asked.includes(name)),
 );
