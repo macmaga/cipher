@@ -29,12 +29,20 @@ mod pipe {
     use super::{Arc, Service, io, windows_security};
     use crate::format::sized_json;
     use std::fs::File;
+    use std::os::windows::io::{AsHandle, AsRawHandle, FromRawHandle, OwnedHandle};
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::{Duration, Instant};
     use tauri::async_runtime;
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::io::AsyncReadExt;
     use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
     use uuid::Uuid;
+    use windows::Win32::Foundation::{ERROR_IO_PENDING, HANDLE};
+    use windows::Win32::Storage::FileSystem::WriteFile;
+    use windows::Win32::System::IO::{
+        CancelIoEx, GetOverlappedResult, GetOverlappedResultEx, OVERLAPPED,
+    };
+    use windows::Win32::System::Threading::CreateEventW;
+    use windows::core::PCWSTR;
     use zeroize::Zeroizing;
 
     /// Relays connected at the same time: one per open browser.
@@ -134,24 +142,57 @@ mod pipe {
             pipe.read_exact(&mut json).await?;
             let request: Request = serde_json::from_slice(&json).map_err(bad)?;
             let (conn, service) = (connection.0, Arc::clone(&connection.1));
+            // Our own handle: this task may end while the answer is written.
+            let (to, open) = (pipe.as_handle().try_clone_to_owned()?, Arc::clone(&open));
             // The vault may be busy for a second (Argon2): never on an async thread.
-            let answer: Response = async_runtime::spawn_blocking(move || {
-                service.handle(conn, request, Instant::now())
+            async_runtime::spawn_blocking(move || {
+                let answer: Response = service.handle(conn, request, Instant::now());
+                let json = sized_json(&answer).map_err(bad)?;
+                if json.len() > MAX_MESSAGE || !open.load(Ordering::SeqCst) {
+                    return Err(io::ErrorKind::InvalidData.into());
+                }
+                let mut message = Zeroizing::new(Vec::with_capacity(4 + json.len()));
+                message.extend_from_slice(&(json.len() as u32).to_le_bytes());
+                message.extend_from_slice(&json);
+                send(&to, &message)
             })
             .await
-            .map_err(|_| io::Error::from(io::ErrorKind::Other))?;
-            if !open.load(Ordering::SeqCst) {
-                return Ok(());
-            }
-            let json = sized_json(&answer).map_err(bad)?;
-            if json.len() > MAX_MESSAGE {
-                return Err(io::ErrorKind::InvalidData.into());
-            }
-            let mut message = Zeroizing::new(Vec::with_capacity(4 + json.len()));
-            message.extend_from_slice(&(json.len() as u32).to_le_bytes());
-            message.extend_from_slice(&json);
-            pipe.write_all(&message).await?;
+            .map_err(|_| io::Error::from(io::ErrorKind::Other))??;
         }
+    }
+
+    /// Writes straight from `message`, which its owner wipes: tokio would first copy it into a buffer
+    /// that nobody wipes, and passwords would stay in memory after the vault is locked.
+    fn send(to: &OwnedHandle, message: &[u8]) -> io::Result<()> {
+        /// A relay reads at once.
+        const LONGEST_MS: u32 = 5_000;
+        let pipe = HANDLE(to.as_raw_handle());
+        let mut written = 0;
+        // SAFETY: `message` and `state` outlive the write: either it is done, or it is cancelled and
+        // waited for. The event is closed once, after that.
+        unsafe {
+            let event = CreateEventW(None, true, false, PCWSTR::null())?;
+            let event = OwnedHandle::from_raw_handle(event.0);
+            let mut state = OVERLAPPED {
+                // The lowest bit: only this event tells the end, tokio hears nothing of it.
+                hEvent: HANDLE(event.as_raw_handle().map_addr(|address| address | 1)),
+                ..Default::default()
+            };
+            if let Err(e) = WriteFile(pipe, Some(message), None, Some(&mut state))
+                && e.code() != ERROR_IO_PENDING.to_hresult()
+            {
+                return Err(e.into());
+            }
+            if let Err(e) = GetOverlappedResultEx(pipe, &state, &mut written, LONGEST_MS, false) {
+                let _ = CancelIoEx(pipe, Some(&state));
+                let _ = GetOverlappedResult(pipe, &state, &mut written, true);
+                return Err(e.into());
+            }
+        }
+        if written as usize != message.len() {
+            return Err(io::ErrorKind::WriteZero.into());
+        }
+        Ok(())
     }
 
     /// Opens the channel, after checking that it was made by the user's own account.
@@ -315,16 +356,19 @@ mod windows_security {
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
-    use crate::browser::links::Links;
+    use crate::browser::links::{LinkOutcome, Links};
     use crate::browser::protocol::{read_message, write_message};
     use crate::browser::service::Notifier;
     use crate::crypto::KdfParams;
+    use crate::dto::{EntryFieldsInput, EntryInput};
     use crate::session::Session;
+    use crate::vault::SecretText;
     use std::io::Write;
     use std::sync::Mutex;
     use std::time::{Duration, Instant};
     use tempfile::TempDir;
     use uuid::Uuid;
+    use zeroize::{Zeroize, Zeroizing};
 
     struct Quiet;
     impl Notifier for Quiet {
@@ -426,6 +470,103 @@ mod tests {
             assert!(Instant::now() < deadline, "still pending");
             std::thread::sleep(Duration::from_millis(10));
         }
+    }
+
+    /// How often a text is in the memory of this program. It is given masked, so that the search
+    /// does not find itself.
+    fn copies_in_memory(masked: &[u8]) -> usize {
+        use windows::Win32::System::Diagnostics::Debug::ReadProcessMemory;
+        use windows::Win32::System::Memory::{
+            MEM_COMMIT, MEMORY_BASIC_INFORMATION, PAGE_GUARD, PAGE_READWRITE, VirtualQuery,
+        };
+        use windows::Win32::System::Threading::GetCurrentProcess;
+        let mut found = 0;
+        let mut at = 0usize;
+        loop {
+            let mut region = MEMORY_BASIC_INFORMATION::default();
+            // SAFETY: Windows copies what it can read, and says how much; nothing is dereferenced.
+            unsafe {
+                let size = size_of::<MEMORY_BASIC_INFORMATION>();
+                if VirtualQuery(Some(at as _), &mut region, size) == 0 {
+                    return found;
+                }
+                at = region.BaseAddress as usize + region.RegionSize;
+                let used = region.State == MEM_COMMIT
+                    && region.Protect.contains(PAGE_READWRITE)
+                    && !region.Protect.contains(PAGE_GUARD);
+                if !used {
+                    continue;
+                }
+                let mut bytes = Zeroizing::new(vec![0u8; region.RegionSize]);
+                let mut read = 0;
+                let _ = ReadProcessMemory(
+                    GetCurrentProcess(),
+                    region.BaseAddress,
+                    bytes.as_mut_ptr().cast(),
+                    bytes.len(),
+                    Some(&mut read),
+                );
+                let first = masked[0] ^ MASK;
+                found += (0..read.saturating_sub(masked.len()))
+                    .filter(|&i| bytes[i] == first)
+                    .filter(|&i| masked.iter().zip(&bytes[i..]).all(|(m, b)| m ^ MASK == *b))
+                    .count();
+            }
+        }
+    }
+    const MASK: u8 = 0xA5;
+
+    #[test]
+    fn a_filled_password_leaves_no_copy_behind() {
+        let dir = TempDir::new().unwrap();
+        let (name, guard, service) = open(&dir);
+        let mut text = [0u8; 32];
+        Uuid::new_v4().simple().encode_lower(&mut text[..]);
+        let masked: Vec<u8> = text.iter().map(|b| b ^ MASK).collect();
+        let password = SecretText::new(std::str::from_utf8(&text[..]).unwrap());
+        // In place: moving it would leave a copy here.
+        text.zeroize();
+        let now = Instant::now();
+        let conn = Uuid::new_v4();
+        let (id, token) = {
+            let mut session = service.session().lock().unwrap();
+            session
+                .create(&SecretText::new("correct horse"), now)
+                .unwrap();
+            let entry = EntryInput {
+                title: "Site".into(),
+                favorite: false,
+                tags: vec![],
+                folder: None,
+                fields: EntryFieldsInput::Login {
+                    url: "https://site.example".into(),
+                    username: "user".into(),
+                    password: Some(password),
+                    notes: SecretText::default(),
+                },
+            };
+            let id = session.create_entry(entry, 0).unwrap().summary.id;
+            let mut links = service.links();
+            links.begin(conn, "Chrome", now).unwrap();
+            links.answer(true, now, 0).unwrap();
+            let LinkOutcome::Linked(token) = links.poll(conn, now) else {
+                panic!("not linked")
+            };
+            (id, token)
+        };
+        let mut pipe = connect(&name).unwrap();
+        let fill = format!(
+            r#"{{"type":"fill","token":"{}","page":"https://site.example","id":"{id}"}}"#,
+            token.expose()
+        );
+        write_message(&mut pipe, fill.as_bytes()).unwrap();
+        let answer = read_message(&mut pipe).unwrap().unwrap();
+        assert!(answer.starts_with(br#"{"type":"credentials""#));
+        assert!(copies_in_memory(&masked) > 0, "the search works");
+        drop(answer);
+        service.session().lock().unwrap().lock();
+        drop((pipe, guard));
+        assert_eq!(copies_in_memory(&masked), 0);
     }
 
     #[test]

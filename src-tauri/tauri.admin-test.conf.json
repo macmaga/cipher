@@ -6,7 +6,8 @@
     "beforeDevCommand": "pnpm exec vite --mode admin-test --port 1440 --strictPort",
     "devUrl": "http://localhost:1440",
     "features": [
-      "admin-test"
+      "admin-test",
+      "relay"
     ]
   },
   "app": {

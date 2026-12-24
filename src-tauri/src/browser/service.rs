@@ -119,6 +119,11 @@ impl Service {
         }
     }
 
+    #[cfg(test)]
+    pub fn session(&self) -> &Mutex<Session> {
+        &self.session
+    }
+
     pub fn closed(&self, conn: Uuid) {
         self.links().closed(conn);
     }

@@ -1,11 +1,10 @@
 [package]
 name = "cipher"
-version = "0.1.0"
+version = "0.2.0"
 description = "Cipher, an offline password manager"
 authors = ["Macmaga"]
 license = "MIT"
 edition = "2024"
-# `src/bin/cipher-bridge.rs` is the relay started by browsers.
 default-run = "cipher"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
@@ -17,7 +16,22 @@ default-run = "cipher"
 name = "cipher_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[[bin]]
+name = "cipher"
+path = "src/main.rs"
+
+# The relay started by browsers. Windows only for now: `tauri.windows.conf.json` turns it on.
+[[bin]]
+name = "cipher-bridge"
+path = "src/bin/cipher-bridge.rs"
+required-features = ["relay"]
+
+[[test]]
+name = "browser_bridge"
+required-features = ["relay"]
+
 [features]
+relay = []
 # Developer test mode ("Admin / Test"): never in a release (`compile_error!` in lib.rs).
 admin-test = []
 
@@ -61,12 +75,16 @@ all = { level = "deny", priority = -1 }
 [dev-dependencies]
 tempfile = "3.27.0"
 
+# A test looks for passwords in its own memory.
+[target.'cfg(windows)'.dev-dependencies]
+windows = { version = "0.62", features = ["Win32_System_Diagnostics_Debug", "Win32_System_Memory"] }
+
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-single-instance = "2"
 
 # Already used by tauri: one message to keep the blur of an inactive window.
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Security_Authorization", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
 # Local channel with the browser relay (named pipes); already used by tauri.
 tokio = { version = "1", features = ["io-util", "net", "rt", "time"] }
 

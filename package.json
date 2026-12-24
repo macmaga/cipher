@@ -1,7 +1,7 @@
 {
   "name": "cipher",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,16 +9,16 @@
     "ext:build": "node extension/build.mjs",
     "preview": "vite preview",
     "tauri": "tauri",
-    "admin": "node extension/build.mjs test && cargo build --manifest-path src-tauri/Cargo.toml --bin cipher-bridge --features admin-test && tauri dev --config src-tauri/tauri.admin-test.conf.json",
+    "admin": "node extension/build.mjs test && cargo build --manifest-path src-tauri/Cargo.toml --bin cipher-bridge --features admin-test,relay && tauri dev --config src-tauri/tauri.admin-test.conf.json",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p extension",
     "test": "vitest run",
     "rust:fmt": "cargo fmt --manifest-path src-tauri/Cargo.toml --check",
-    "rust:lint": "cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings",
+    "rust:lint": "cargo clippy --manifest-path src-tauri/Cargo.toml --features relay --all-targets -- -D warnings",
     "rust:lint:admin": "cargo clippy --manifest-path src-tauri/Cargo.toml --features admin-test --all-targets -- -D warnings",
-    "rust:test": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "rust:test": "cargo test --manifest-path src-tauri/Cargo.toml --features relay",
     "rust:test:admin": "cargo test --manifest-path src-tauri/Cargo.toml --features admin-test --lib admin_test",
     "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build && pnpm rust:fmt && pnpm rust:lint && pnpm rust:test && pnpm rust:lint:admin && pnpm rust:test:admin"
   },
