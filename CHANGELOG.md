@@ -1,5 +1,13 @@
 # Journal des versions
 
+## 0.3.0 (en préparation)
+
+### Nouveau
+
+- Sous Windows, « Importer des mots de passe » (Réglages › Import et export) ouvre Chrome, Edge, Brave, Opera,
+  Opera GX ou Firefox, montre comment exporter, puis trouve le fichier dans Téléchargements.
+- Après un import, Cipher peut supprimer le fichier CSV, que tout le monde peut lire.
+
 ## 0.2.0
 
 Cipher peut maintenant remplir vos mots de passe dans le navigateur, sous Windows.

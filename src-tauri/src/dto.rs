@@ -255,6 +255,8 @@ pub enum SessionError {
     ExportInVaultFolder,
     #[error("Impossible de modifier le remplissage dans le navigateur")]
     BrowserFillFailed,
+    #[error("Impossible de supprimer ce fichier. Supprimez-le vous-même.")]
+    DeleteFailed,
 }
 
 impl SessionError {
@@ -281,6 +283,7 @@ impl SessionError {
             Self::ExportFailed => "export_failed",
             Self::ExportInVaultFolder => "export_in_vault_folder",
             Self::BrowserFillFailed => "browser_fill_failed",
+            Self::DeleteFailed => "delete_failed",
         }
     }
 }

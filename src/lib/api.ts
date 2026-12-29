@@ -71,7 +71,8 @@ export type ApiErrorCode =
   | "open_failed"
   | "export_failed"
   | "export_in_vault_folder"
-  | "browser_fill_failed";
+  | "browser_fill_failed"
+  | "delete_failed";
 
 export interface ApiError {
   code: ApiErrorCode;
@@ -210,10 +211,21 @@ export const importBackup = (password: string) =>
 export const openBackup = (password: string) => invoke<void>("open_backup", { password });
 export const chooseCsv = () => invoke<CsvPreview | null>("choose_csv");
 export const importCsv = () => invoke<ImportResult>("import_csv");
-/** Forgets the chosen file. */
+/** Forgets the chosen file, and stops waiting for a browser export. */
 export const cancelImport = () => invoke<void>("cancel_import");
 /** Opens the folder of the last CSV read. */
 export const openImportFolder = () => invoke<void>("open_import_folder");
+/** Deletes for good the CSV file that was just imported, if it has not changed. */
+export const deleteImportFile = () => invoke<void>("delete_import_file");
+
+export type ExportBrowser = "chrome" | "edge" | "brave" | "opera" | "operagx" | "firefox";
+/** The installed ones. Empty where the guided import does not exist. */
+export const exportBrowsers = () => invoke<ExportBrowser[]>("export_browsers");
+/** Opens the browser (the address to paste is copied, except for Firefox) and waits for its file. */
+export const openBrowserExport = (browser: ExportBrowser) =>
+  invoke<void>("open_browser_export", { browser });
+/** The file it wrote, ready for `importCsv`. Null: not yet. `not_found`: the wait is over. */
+export const findBrowserExport = () => invoke<CsvPreview | null>("find_browser_export");
 /** Returns the name of the file written. */
 export const exportBackup = () => invoke<string | null>("export_backup");
 /** Every password readable: `password` (master) is checked before the dialog. */

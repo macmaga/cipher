@@ -123,8 +123,15 @@ propre coffre. Propriétaire : Macmaga (francophone).
   absents (par identifiant), n'en remplace aucun ; `open_backup` n'est accepté que sans coffre ni
   `.bak`. Ses essais de mot de passe ont leur propre ralentissement (`import_throttle`). L'export en
   clair exige le mot de passe maître à chaque fois (`export_grant`, un seul usage). Limite : les
-  petits tampons internes de la bibliothèque `csv` ne sont pas effacés. Front : `TransferSection`
+  petits tampons internes de la bibliothèque `csv` ne sont pas effacés. Front : `TransferSection`, `CsvCard`
   (Réglages › Import et export), `OpenBackup` (écran de bienvenue).
+- **Import guidé depuis un navigateur** (`browser_export`, Windows, version 0.3.0) : Cipher ne lit **jamais** les
+  mots de passe rangés par un navigateur ; la personne les exporte elle-même. `export_browsers` (ceux que le
+  registre connaît), `open_browser_export` (ouvre le navigateur ; seul Firefox accepte d'ouvrir sa page, pour les
+  autres l'adresse est copiée), `find_browser_export` (sondée toutes les 1,5 s, passive : un `.csv` nouveau, fini
+  d'écrire, du bon format, dans Téléchargements ; 15 min au plus, arrêtée par `cancel_import` ou le verrouillage),
+  `delete_import_file` (seulement le fichier importé et inchangé, effacé pour de bon). Le verrou `ImportFiles` se
+  prend avant celui de session. Front : `CsvCard`. Essai : `CIPHER_TEST_DOWNLOADS` (mode de test seulement).
 - **Remplissage dans le navigateur** (`browser/`, Windows seulement, option éteinte par défaut ; depuis la
   version 0.2.0) : l'extension parle au relais `cipher-bridge.exe` (`src/bin`, lancé par le navigateur), qui
   transmet à Cipher par un canal nommé Windows réservé au compte de l'utilisateur (`channel`). Aucun port
@@ -341,4 +348,5 @@ tronqué/vide/version inconnue = erreur propre.
   GitHub Actions : actions fixées par empreinte ; `audit.yml` lance `pnpm audit` et `cargo audit`.
 - Extension pour Firefox, signature par Mozilla : [docs/firefox.md](docs/firefox.md)
 - Remplissage dans le navigateur : [docs/superpowers/specs/2026-12-23-remplissage-navigateur-design.md](docs/superpowers/specs/2026-12-23-remplissage-navigateur-design.md)
+- Import guidé depuis les navigateurs : [docs/superpowers/specs/2026-12-29-import-navigateurs-design.md](docs/superpowers/specs/2026-12-29-import-navigateurs-design.md)
 - Plans : [docs/superpowers/plans/](docs/superpowers/plans/)

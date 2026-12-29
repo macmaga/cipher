@@ -14,7 +14,7 @@ use crate::email::{EmailGate, EmailStatus, Purpose};
 use crate::format::{self, UnlockedVault};
 use crate::recovery::RecoveryKey;
 use crate::storage;
-use crate::transfer;
+use crate::transfer::{self, CsvSource};
 use crate::vault::{Entry, EntryKind, SecretText, VaultData};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -711,9 +711,22 @@ impl Session {
 
     /// Reads a CSV file and says what it would add. Nothing is written yet.
     pub fn stage_csv(&mut self, bytes: &[u8], now: i64) -> Result<CsvPreview, SessionError> {
+        self.stage_csv_from(bytes, now, None)
+    }
+
+    /// The same, for a file that must come from `source`.
+    pub fn stage_csv_from(
+        &mut self,
+        bytes: &[u8],
+        now: i64,
+        source: Option<CsvSource>,
+    ) -> Result<CsvPreview, SessionError> {
         self.pending_import = None;
         let current = &self.vault()?.data().entries;
         let parsed = transfer::parse_csv(bytes, now)?;
+        if source.is_some_and(|source| source != parsed.source) {
+            return Err(SessionError::InvalidFile);
+        }
         let known = transfer::duplicates(current, &parsed.entries);
         let duplicates = known.iter().filter(|known| **known).count();
         let preview = CsvPreview {
@@ -2672,6 +2685,20 @@ mod tests {
             before,
             "one write"
         );
+    }
+
+    #[test]
+    fn a_file_of_another_browser_is_not_kept() {
+        let dir = TempDir::new().unwrap();
+        let mut s = open_vault(&dir, Instant::now());
+        s.stage_csv(CSV, 5).unwrap();
+        assert!(matches!(
+            s.stage_csv_from(CSV, 5, Some(CsvSource::Firefox)),
+            Err(SessionError::InvalidFile)
+        ));
+        assert!(matches!(s.import_csv(), Err(SessionError::InvalidInput)));
+        s.stage_csv_from(CSV, 5, Some(CsvSource::Chrome)).unwrap();
+        assert_eq!(s.import_csv().unwrap().added, 2);
     }
 
     #[test]

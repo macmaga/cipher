@@ -49,6 +49,7 @@ const MESSAGES: Record<string, string> = {
   export_failed: "Impossible d’écrire le fichier",
   export_in_vault_folder: "Choisissez un autre dossier que celui du coffre",
   browser_fill_failed: "Impossible de modifier le remplissage dans le navigateur",
+  delete_failed: "Impossible de supprimer ce fichier. Supprimez-le vous-même.",
 };
 
 const LOWER = "abcdefghijklmnopqrstuvwxyz";
@@ -153,6 +154,8 @@ export function createDemoClient(options: DemoOptions = {}): ApiClient {
   let pendingKey: string | null = null;
   let recoveryGrant = false;
   let chosen: "backup" | "csv" | null = null;
+  /** Looks left before the export of the browser "appears". Null: nobody waits. */
+  let looks: number | null = null;
   let nextId = 1;
   const entries = new Map<string, Stored>();
   const listeners = new Set<() => void>();
@@ -554,8 +557,31 @@ export function createDemoClient(options: DemoOptions = {}): ApiClient {
     cancelImport: () =>
       call(() => {
         chosen = null;
+        looks = null;
       }),
     openImportFolder: () => call(() => {}),
+    deleteImportFile: () => call(requireUnlocked),
+    exportBrowsers: () => call(() => ["chrome", "edge", "firefox"] as const).then((b) => [...b]),
+    openBrowserExport: () =>
+      call(() => {
+        requireUnlocked();
+        looks = 2;
+      }),
+    findBrowserExport: () =>
+      call(() => {
+        requireUnlocked();
+        if (looks === null) return fail("not_found");
+        if (--looks > 0) return null;
+        looks = null;
+        chosen = "csv";
+        return {
+          fileName: "Mots de passe.csv",
+          source: "chrome" as const,
+          newEntries: 1,
+          duplicates: 2,
+          rejected: [],
+        };
+      }),
     exportBackup: () =>
       call(() => {
         requireUnlocked();

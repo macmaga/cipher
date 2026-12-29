@@ -41,6 +41,10 @@ export interface ApiClient {
   importCsv: typeof api.importCsv;
   cancelImport: typeof api.cancelImport;
   openImportFolder: typeof api.openImportFolder;
+  deleteImportFile: typeof api.deleteImportFile;
+  exportBrowsers: typeof api.exportBrowsers;
+  openBrowserExport: typeof api.openBrowserExport;
+  findBrowserExport: typeof api.findBrowserExport;
   exportBackup: typeof api.exportBackup;
   exportCsv: typeof api.exportCsv;
   getPreferences: typeof api.getPreferences;
@@ -100,6 +104,10 @@ export const realClient: ApiClient = {
   importCsv: api.importCsv,
   cancelImport: api.cancelImport,
   openImportFolder: api.openImportFolder,
+  deleteImportFile: api.deleteImportFile,
+  exportBrowsers: api.exportBrowsers,
+  openBrowserExport: api.openBrowserExport,
+  findBrowserExport: api.findBrowserExport,
   exportBackup: api.exportBackup,
   exportCsv: api.exportCsv,
   getPreferences: api.getPreferences,

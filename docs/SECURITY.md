@@ -38,6 +38,8 @@ dans le navigateur ([audit-2026-12-24.md](audit-2026-12-24.md)).
 - **Une clé de récupération mal rangée.** Avec le fichier du coffre, elle suffit à tout ouvrir, sans
   mot de passe. Gardez-la sur papier, loin de l'ordinateur.
 - **Les fichiers exportés en clair (CSV).** Tout le monde peut les lire. Supprimez-les dès que possible.
+  Cipher peut supprimer celui qu'il vient d'importer, mais une copie peut rester dans une sauvegarde ou un
+  dossier synchronisé. Il ne lit jamais lui-même les mots de passe rangés par un navigateur.
   Ouvert dans un tableur, un texte qui commence par `=` peut aussi y être pris pour une formule.
 - **Les captures d'écran et le partage d'écran**, qui montrent ce que Cipher affiche.
 

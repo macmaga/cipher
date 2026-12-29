@@ -2,22 +2,35 @@
 //! the front) and never while the session mutex is held: the auto-lock keeps working behind them.
 //! The front receives file names and counts, never a full path nor a secret.
 
-use crate::commands::{Activity, SessionState, call};
+use crate::browser_export::{self, Browser, ReadFile, Watch};
+use crate::commands::{Activity, SessionState, acquire, call};
 use crate::dto::{CsvPreview, ImportResult, SessionError, VaultStatus};
 use crate::files;
 use crate::transfer::MAX_FILE_BYTES;
 use crate::vault::{SecretText, now_millis};
 use serde::Serialize;
-use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder};
 use tauri_plugin_opener::OpenerExt;
 
-/// Folder of the last CSV read, for `open_import_folder`.
+/// The wait for a browser export and the last CSV read. Taken before the session mutex.
 #[derive(Default)]
-pub struct ImportFolder(Mutex<Option<PathBuf>>);
+pub struct CsvFiles {
+    watch: Option<Watch>,
+    last: Option<ReadFile>,
+}
+
+#[derive(Default, Clone)]
+pub struct ImportFiles(Arc<Mutex<CsvFiles>>);
+
+impl ImportFiles {
+    fn lock(&self) -> MutexGuard<'_, CsvFiles> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
 
 struct FileKind {
     label: &'static str,
@@ -170,31 +183,157 @@ pub async fn open_backup(
 pub async fn choose_csv(
     app: AppHandle,
     state: State<'_, SessionState>,
-    folder: State<'_, ImportFolder>,
+    files: State<'_, ImportFiles>,
 ) -> Result<Option<ChosenCsv>, SessionError> {
     check_status(&state, &[VaultStatus::Unlocked]).await?;
     let Some((path, bytes)) = pick(&app, &CSV).await? else {
         return Ok(None);
     };
-    let preview = call(&state.0, Activity::Touch, move |s| {
-        s.stage_csv(&bytes, now_millis())
+    let file_name = files::name(&path);
+    let files = files.inner().clone();
+    call(&state.0, Activity::Touch, move |s| {
+        let preview = s.stage_csv(&bytes, now_millis())?;
+        Ok((
+            ReadFile::new(path, &bytes, preview.new_entries == 0),
+            preview,
+        ))
+    })
+    .await
+    .map(|(file, preview)| {
+        *files.lock() = CsvFiles {
+            watch: None,
+            last: Some(file),
+        };
+        Some(ChosenCsv { file_name, preview })
+    })
+}
+
+/// Installed browsers that Cipher knows. Empty: no guided import on this system.
+#[tauri::command]
+pub async fn export_browsers() -> Result<Vec<Browser>, SessionError> {
+    blocking(|| {
+        Ok(Browser::ALL
+            .into_iter()
+            .filter(|browser| browser.find().is_some())
+            .collect())
+    })
+    .await
+}
+
+/// Opens a browser, on its passwords or with the address of that page in the clipboard, and starts
+/// to wait for the file it will write.
+#[tauri::command]
+pub async fn open_browser_export(
+    app: AppHandle,
+    state: State<'_, SessionState>,
+    files: State<'_, ImportFiles>,
+    browser: Browser,
+) -> Result<(), SessionError> {
+    check_status(&state, &[VaultStatus::Unlocked]).await?;
+    let files = files.inner().clone();
+    blocking(move || {
+        let program = browser.find().ok_or(SessionError::NotFound)?;
+        let folder = downloads(&app)?;
+        files.lock().watch = Some(Watch::start(folder, browser, Instant::now()));
+        let mut command = std::process::Command::new(program);
+        if browser.opens_page() {
+            command.arg(browser.page());
+        } else {
+            // Not a secret: an ordinary copy, that stays.
+            arboard::Clipboard::new()
+                .and_then(|mut clipboard| clipboard.set_text(browser.page()))
+                .map_err(|_| SessionError::ClipboardUnavailable)?;
+        }
+        command.spawn().map_err(|_| SessionError::OpenFailed)?;
+        Ok(())
+    })
+    .await
+}
+
+fn downloads(app: &AppHandle) -> Result<PathBuf, SessionError> {
+    // The test mode can wait for its files elsewhere than among those of the person.
+    #[cfg(feature = "admin-test")]
+    if let Some(folder) = std::env::var_os("CIPHER_TEST_DOWNLOADS") {
+        return Ok(folder.into());
+    }
+    app.path()
+        .download_dir()
+        .map_err(|_| SessionError::NotFound)
+}
+
+/// The file written since `open_browser_export`, read like `choose_csv` does. `None`: not yet.
+/// Asked by the interface on its own: it does not postpone the auto-lock.
+#[tauri::command]
+pub async fn find_browser_export(
+    state: State<'_, SessionState>,
+    files: State<'_, ImportFiles>,
+) -> Result<Option<ChosenCsv>, SessionError> {
+    let session = Arc::clone(&state.0);
+    let files = files.inner().clone();
+    blocking(move || {
+        // Held to the end: a cancel comes before the file is read, or forgets it.
+        let mut files = files.lock();
+        if !acquire(&session)?.is_unlocked() {
+            files.watch = None;
+            return Err(SessionError::Locked);
+        }
+        let found = browser_export::look(&mut files.watch, Instant::now(), |bytes, source| {
+            acquire(&session)?.stage_csv_from(bytes, now_millis(), Some(source))
+        })?;
+        Ok(found.map(|(file, preview)| {
+            let file_name = files::name(&file.path);
+            files.last = Some(file);
+            ChosenCsv { file_name, preview }
+        }))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn import_csv(
+    state: State<'_, SessionState>,
+    files: State<'_, ImportFiles>,
+) -> Result<ImportResult, SessionError> {
+    let result = call(&state.0, Activity::Touch, |s| s.import_csv()).await?;
+    if let Some(file) = &mut files.lock().last {
+        file.spent = true;
+    }
+    Ok(result)
+}
+
+/// Deletes the CSV file whose passwords were just imported.
+#[tauri::command]
+pub async fn delete_import_file(
+    state: State<'_, SessionState>,
+    files: State<'_, ImportFiles>,
+) -> Result<(), SessionError> {
+    check_status(&state, &[VaultStatus::Unlocked]).await?;
+    let files = files.inner().clone();
+    blocking(move || {
+        let mut files = files.lock();
+        files
+            .last
+            .as_ref()
+            .ok_or(SessionError::DeleteFailed)?
+            .delete()?;
+        files.last = None;
+        Ok(())
+    })
+    .await
+}
+
+/// Forgets the chosen file, and stops waiting for one.
+#[tauri::command]
+pub async fn cancel_import(
+    state: State<'_, SessionState>,
+    files: State<'_, ImportFiles>,
+) -> Result<(), SessionError> {
+    let files = files.inner().clone();
+    blocking(move || {
+        files.lock().watch = None;
+        Ok(())
     })
     .await?;
-    *folder.0.lock().unwrap_or_else(PoisonError::into_inner) = path.parent().map(Path::to_path_buf);
-    Ok(Some(ChosenCsv {
-        file_name: files::name(&path),
-        preview,
-    }))
-}
-
-#[tauri::command]
-pub async fn import_csv(state: State<'_, SessionState>) -> Result<ImportResult, SessionError> {
-    call(&state.0, Activity::Touch, |s| s.import_csv()).await
-}
-
-/// Forgets the chosen file.
-#[tauri::command]
-pub async fn cancel_import(state: State<'_, SessionState>) -> Result<(), SessionError> {
     call(&state.0, Activity::Touch, |s| {
         s.cancel_transfer();
         Ok(())
@@ -206,14 +345,15 @@ pub async fn cancel_import(state: State<'_, SessionState>) -> Result<(), Session
 #[tauri::command]
 pub async fn open_import_folder(
     app: AppHandle,
-    folder: State<'_, ImportFolder>,
+    files: State<'_, ImportFiles>,
 ) -> Result<(), SessionError> {
-    let folder = folder
-        .0
+    let folder = files
         .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .clone()
-        .ok_or(SessionError::NotFound)?;
+        .last
+        .as_ref()
+        .and_then(|file| file.path.parent())
+        .ok_or(SessionError::NotFound)?
+        .to_path_buf();
     blocking(move || {
         app.opener()
             .open_path(folder.to_string_lossy(), None::<&str>)

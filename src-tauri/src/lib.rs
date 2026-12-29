@@ -1,6 +1,7 @@
 #[cfg(feature = "admin-test")]
 pub mod admin_test;
 pub mod browser;
+pub mod browser_export;
 pub mod clipboard;
 pub mod commands;
 pub mod crypto;
@@ -115,6 +116,10 @@ pub fn run() {
             import_export::import_csv,
             import_export::cancel_import,
             import_export::open_import_folder,
+            import_export::export_browsers,
+            import_export::open_browser_export,
+            import_export::find_browser_export,
+            import_export::delete_import_file,
             import_export::export_backup,
             import_export::export_csv,
             browser::commands::browser_status,
@@ -166,7 +171,7 @@ pub fn run() {
             );
             let session = Arc::new(Mutex::new(session));
             app.manage(SessionState(Arc::clone(&session)));
-            app.manage(import_export::ImportFolder::default());
+            app.manage(import_export::ImportFiles::default());
             let fill = prefs.browser_fill.unwrap_or(false);
             browser::commands::start(app.handle(), Arc::clone(&session), fill)?;
             // The real clipboard is only opened on the first copy.

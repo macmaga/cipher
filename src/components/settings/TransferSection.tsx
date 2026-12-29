@@ -1,17 +1,16 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { format, t } from "../../i18n";
-import type { CsvPreview, ImportResult } from "../../lib/api";
+import type { ImportResult } from "../../lib/api";
 import { useClient } from "../../lib/ClientContext";
 import { useVault } from "../../store/VaultStore";
 import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { TextField } from "../ui/TextField";
+import { CsvCard } from "./CsvCard";
 import sectionStyles from "./Section.module.css";
 import styles from "./SecuritySection.module.css";
+import { Hint, Messages } from "./TransferParts";
 import { useAction } from "./useAction";
-
-/** Rejected lines listed one by one, at most. */
-const SHOWN_LINES = 10;
 
 /** Encrypted backups, CSV import, readable export. Rust opens the file dialogs. */
 export function TransferSection() {
@@ -27,26 +26,7 @@ export function TransferSection() {
   );
 }
 
-function Messages({ error, done }: { error: string | null; done: string | null }) {
-  return (
-    <>
-      {error !== null ? (
-        <p role="alert" className={sectionStyles.error}>
-          {error}
-        </p>
-      ) : null}
-      {done !== null ? (
-        <p role="status" className={styles.success}>
-          {done}
-        </p>
-      ) : null}
-    </>
-  );
-}
-
 const resultText = (result: ImportResult) => format(t.settings.transfer.imported, { ...result });
-
-const Hint = ({ children }: { children: ReactNode }) => <p className={styles.hint}>{children}</p>;
 
 function BackupCard() {
   const client = useClient();
@@ -133,100 +113,6 @@ function BackupCard() {
         </form>
       )}
       <Messages error={error} done={done} />
-    </section>
-  );
-}
-
-function rejectedLines(lines: number[]) {
-  const shown = lines.slice(0, SHOWN_LINES).join(", ");
-  const count = lines.length - SHOWN_LINES;
-  return count > 0 ? format(t.settings.transfer.csvMore, { lines: shown, count }) : shown;
-}
-
-function CsvCard() {
-  const client = useClient();
-  const { refreshEntries } = useVault();
-  const { pending, error, run } = useAction();
-  const [preview, setPreview] = useState<CsvPreview | null>(null);
-  const [result, setResult] = useState<ImportResult | null>(null);
-
-  const choose = () =>
-    void run(async () => {
-      const chosen = await client.chooseCsv();
-      if (chosen === null) return;
-      setResult(null);
-      setPreview(chosen);
-    });
-
-  const importCsv = () =>
-    void run(async () => {
-      const added = await client.importCsv();
-      setPreview(null);
-      setResult(added);
-      await refreshEntries();
-    });
-
-  const cancel = () => {
-    setPreview(null);
-    void run(() => client.cancelImport());
-  };
-
-  return (
-    <section className={styles.card}>
-      <h4 className={styles.title}>{t.settings.transfer.csvTitle}</h4>
-      {preview === null ? (
-        <>
-          <Hint>{t.settings.transfer.csvHint}</Hint>
-          <div className={styles.actions}>
-            <Button variant="secondary" disabled={pending} onClick={choose}>
-              {t.settings.transfer.csvChoose}
-            </Button>
-          </div>
-        </>
-      ) : (
-        <>
-          <p role="status" className={styles.hint}>
-            {format(t.settings.transfer.csvPreview, {
-              name: preview.fileName,
-              source: t.settings.transfer.sources[preview.source],
-              added: preview.newEntries,
-              known: preview.duplicates,
-            })}
-          </p>
-          {preview.rejected.length > 0 ? (
-            <p className={sectionStyles.error}>
-              {format(t.settings.transfer.csvRejected, { lines: rejectedLines(preview.rejected) })}
-            </p>
-          ) : null}
-          <div className={styles.actions}>
-            <Button variant="plain" disabled={pending} onClick={cancel}>
-              {t.settings.transfer.cancel}
-            </Button>
-            <Button
-              variant="primary"
-              disabled={pending || preview.newEntries === 0}
-              onClick={importCsv}
-            >
-              {t.settings.transfer.import}
-            </Button>
-          </div>
-        </>
-      )}
-      <Messages error={error} done={result === null ? null : resultText(result)} />
-      {result !== null || preview?.newEntries === 0 ? (
-        <>
-          <p className={sectionStyles.error}>{t.settings.transfer.csvDelete}</p>
-          <div className={styles.actions}>
-            <Button
-              variant="secondary"
-              disabled={pending}
-              onClick={() => void run(() => client.openImportFolder())}
-            >
-              {t.settings.transfer.csvFolder}
-            </Button>
-          </div>
-        </>
-      ) : null}
     </section>
   );
 }
