@@ -21,8 +21,9 @@ Téléchargez la dernière version sur la [page des versions](https://github.com
 | Linux                          | `.AppImage`, ou `.deb` pour Debian et Ubuntu   | Pas encore testé à la main |
 
 **Sur Mac**, la version à installer reste la
-[0.1.0](https://github.com/macmaga/cipher/releases/tag/v0.1.0). La 0.2.0 n'y ajoute rien de nouveau ; elle
-viendra quand elle aura pu être fabriquée et essayée sur un Mac.
+[0.1.0](https://github.com/macmaga/cipher/releases/tag/v0.1.0). La 0.3.0 n'ajoute rien de nouveau sur Mac
+(ses nouveautés sont réservées à Windows) ; une version Mac viendra quand elle aura pu être fabriquée et
+essayée sur un Mac.
 
 Cipher n'est pas signé par un certificat payant : votre système affiche un avertissement au premier
 lancement. Ne continuez que si le fichier vient bien d'une des pages ci-dessus.
@@ -42,9 +43,9 @@ Microsoft.
 Calculez son empreinte et comparez-la à celle du fichier `SHA256SUMS.txt` de la même version :
 
 ```sh
-certutil -hashfile Cipher_0.2.0_x64-setup.exe SHA256   # Windows
+certutil -hashfile Cipher_0.3.0_x64-setup.exe SHA256   # Windows
 shasum -a 256 Cipher_0.1.0_universal.dmg               # macOS
-sha256sum Cipher_0.2.0_amd64.AppImage                  # Linux
+sha256sum Cipher_0.3.0_amd64.AppImage                  # Linux
 ```
 
 </details>
@@ -68,11 +69,7 @@ remplit. Cipher doit être ouvert et déverrouillé, et n'envoie jamais le formu
    - **Chrome, Edge, Brave, Opera, Opera GX :** ouvrez la page des extensions, activez le « Mode
      développeur » (et laissez-le activé), puis « Charger l'extension non empaquetée » et choisissez le
      dossier que montre Cipher.
-   - **Firefox (140 ou plus récent) :** téléchargez le fichier `.xpi` de la même version sur la
-     [page des versions](https://github.com/macmaga/cipher/releases/latest), puis « Extensions et thèmes »
-     › roue dentée › « Installer un module depuis un fichier… ». Firefox annonce que l'extension utilise
-     votre activité de navigation : c'est l'adresse de la page de connexion, donnée à Cipher sur votre
-     ordinateur, jamais sur Internet.
+   - **Firefox :** le support arrive bientôt (l'extension doit d'abord être signée par Mozilla).
 3. Cliquez sur l'icône de Cipher dans le navigateur (au besoin, dans le menu en forme de pièce de puzzle),
    puis sur **Relier à Cipher**. Vérifiez que le code est
    le même des deux côtés et acceptez.

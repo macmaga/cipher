@@ -1,12 +1,40 @@
 # Journal des versions
 
-## 0.3.0 (en préparation)
+## 0.3.0
 
-### Nouveau
+Cipher peut maintenant remplir vos mots de passe dans le navigateur et importer ceux qui y sont déjà
+enregistrés. Sous Windows.
 
-- Sous Windows, « Importer des mots de passe » (Réglages › Import et export) ouvre Chrome, Edge, Brave, Opera,
-  Opera GX ou Firefox, montre comment exporter, puis trouve le fichier dans Téléchargements.
-- Après un import, Cipher peut supprimer le fichier CSV, que tout le monde peut lire.
+**Avant d'installer :** Cipher n'est pas signé par un certificat payant. Windows affiche donc un
+avertissement ; le [README](https://github.com/macmaga/cipher#installer) explique quoi faire. Installez
+cette version par-dessus l'ancienne : le coffre est conservé.
+
+**Sur Mac :** cette version n'est pas encore disponible, car elle n'a pas pu être essayée sur un Mac, et
+ses nouveautés sont de toute façon réservées à Windows. Gardez la
+[0.1.0](https://github.com/macmaga/cipher/releases/tag/v0.1.0).
+
+### Remplir dans le navigateur (Windows)
+
+- Sur une page de connexion, Cipher propose vos comptes de ce site et remplit celui que vous choisissez,
+  après un clic de votre part.
+- Pour Chrome, Edge, Brave, Opera et Opera GX, avec une petite extension à installer une fois (Réglages ›
+  Navigateurs). Le support de Firefox arrive bientôt.
+- L'option est désactivée au départ. Tout se passe sur votre ordinateur : rien n'est envoyé sur Internet.
+
+### Importer depuis un navigateur (Windows)
+
+- « Importer des mots de passe » (Réglages › Import et export) ouvre Chrome, Edge, Brave, Opera, Opera GX
+  ou Firefox, montre comment exporter vos mots de passe, puis trouve le fichier dans Téléchargements.
+- Après l'import, Cipher peut supprimer ce fichier, que tout le monde peut lire.
+- Cipher ne lit jamais lui-même les mots de passe rangés par un navigateur : c'est vous qui les exportez.
+
+### Bon à savoir
+
+- Un compte n'est rempli qu'à l'adresse exacte enregistrée. Pour une autre adresse du même site, Cipher
+  demande d'abord votre accord. Il ne remplit pas les champs cachés, ni les codes de double
+  authentification, ni les formulaires dans un cadre (comme chez Apple), et n'envoie jamais le formulaire.
+- Sous macOS et Linux, cette version n'apporte pas de nouveauté.
+- Rien ne change dans le chiffrement ni dans le format du coffre.
 
 ## 0.2.0
 
